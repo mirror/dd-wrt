@@ -1003,12 +1003,12 @@ new_rule:
 			STRUCT_STANDARD_TARGET *t;
 
 			t = (STRUCT_STANDARD_TARGET *)GET_TARGET(e);
-			if (t->target.u.target_size
+/*			if (t->target.u.target_size
 			    != ALIGN(sizeof(STRUCT_STANDARD_TARGET))) {
 				errno = EINVAL;
 				free(r);
 				return -1;
-			}
+			}*/
 
 			if (t->verdict < 0) {
 				DEBUGP_C("standard, verdict=%d\n", t->verdict);
@@ -1664,11 +1664,11 @@ iptcc_standard_map(struct rule_head *r, int verdict)
 
 	t = (STRUCT_STANDARD_TARGET *)GET_TARGET(e);
 
-	if (t->target.u.target_size
+/*	if (t->target.u.target_size
 	    != ALIGN(sizeof(STRUCT_STANDARD_TARGET))) {
 		errno = EINVAL;
 		return 0;
-	}
+	}*/
 	/* memset for memcmp convenience on delete/replace */
 	memset(t->target.u.user.name, 0, XT_EXTENSION_MAXNAMELEN);
 	strcpy(t->target.u.user.name, STANDARD_TARGET);
