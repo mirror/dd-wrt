@@ -643,6 +643,7 @@ ifneq ($(CONFIG_QCA99X0),y)
 ifneq ($(CONFIG_QCA9984),y)
 	rm -rf $(INSTALLDIR)/ath9k/lib/firmware/ath10k/QCA9984
 endif
+	rm -rf $(INSTALLDIR)/ath9k/lib/firmware/ath10k/QCA9984/hw1.0/mr9000
 else
 ifeq ($(CONFIG_G10),y)
 	cp $(TOP)/firmwares/wireless/g10-boarddata/* $(INSTALLDIR)/ath9k/lib/firmware/ath10k/QCA99X0/hw2.0
