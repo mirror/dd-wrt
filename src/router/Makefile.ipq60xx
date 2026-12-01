@@ -738,7 +738,43 @@ ifeq ($(CONFIG_IPQ95XX),y)
 		hlos $(TOP)/$(ARCH)-uclibc/Image.itb \
 		rootfs $(TOP)/$(ARCH)-uclibc/root.fs
 	mkimage -f $(TOP)/$(ARCH)-uclibc/Image.its $(TOP)/$(ARCH)-uclibc/kiwi-factory-nor.bin
+#	cd $(TOP)/$(ARCH)-uclibc && ../tools/qcom/mkits-emmc.sh linksys-ln6001.img.its hlos Image.itb rootfs root.fs
+#	cd $(TOP)/$(ARCH)-uclibc && mkimage -f linksys-ln6001.img.its linksys-ln6001.img
+
+
 	./tools/qcom/mmcimage "8devices Kiwi" 0:HLOS $(ARCH)-uclibc/Image.itb rootfs $(TOP)/$(ARCH)-uclibc/root.fs $(TOP)/$(ARCH)-uclibc/kiwi-webupgrade.img
+	-./tools/trx_n -m 184000000 -o $(ARCH)-uclibc/kiwi-webflash.bin $(TOP)/$(ARCH)-uclibc/kiwi-webupgrade.img
+
+
+
+	cp $(LINUXDIR)/arch/arm64/boot/Image $(ARCH)-uclibc/
+	cp $(ARCH)-uclibc/Image $(ARCH)-uclibc/Image.itb
+	libdeflate-gzip -f -12 -c $(ARCH)-uclibc/Image.itb > $(ARCH)-uclibc/Image.itb.new
+	mv $(ARCH)-uclibc/Image.itb.new $(ARCH)-uclibc/Image.itb
+	tools/qcom/mkits.sh \
+		-D 8devices_kiwi-dvk \
+		-o $(TOP)/$(ARCH)-uclibc/Image.itb.its \
+		-k $(TOP)/$(ARCH)-uclibc/Image.itb \
+		-C gzip \
+		-d $(LINUXDIR)/arch/arm64/boot/dts/qcom/ipq9554-linksys-ln6001.dtb \
+		-a 0x41000000 \
+		-e 0x41000000 \
+		-c config@1 \
+		-A arm64 \
+		-v $(KERNELRELEASE)
+	mkimage -f $(TOP)/$(ARCH)-uclibc/Image.itb.its $(TOP)/$(ARCH)-uclibc/Image.itb.new
+	dd if=$(TOP)/$(ARCH)-uclibc/Image.itb.new of=$(TOP)/$(ARCH)-uclibc/Image.itb bs=256k conv=sync
+#	mv $(TOP)/$(ARCH)-uclibc/Image.itb.new $(TOP)/$(ARCH)-uclibc/Image.itb
+#	./tools/qcom/mkits-qsdk-ipq-image.sh \
+#		$(ARCH)-uclibc/Image.its \
+#		hlos $(TOP)/$(ARCH)-uclibc/Image.itb \
+#		rootfs $(TOP)/$(ARCH)-uclibc/root.fs
+#	mkimage -f $(TOP)/$(ARCH)-uclibc/Image.its $(TOP)/$(ARCH)-uclibc/kiwi-factory-nor.bin
+	cd $(TOP)/$(ARCH)-uclibc && ../tools/qcom/mkits-emmc.sh linksys-ln6001.img.its hlos Image.itb rootfs root.fs
+	cd $(TOP)/$(ARCH)-uclibc && mkimage -f linksys-ln6001.img.its linksys-ln6001.img
+
+
+	./tools/qcom/mmcimage "Linksys LN6001" 0:HLOS $(ARCH)-uclibc/Image.itb rootfs $(TOP)/$(ARCH)-uclibc/root.fs $(TOP)/$(ARCH)-uclibc/kiwi-webupgrade.img
 	-./tools/trx_n -m 184000000 -o $(ARCH)-uclibc/kiwi-webflash.bin $(TOP)/$(ARCH)-uclibc/kiwi-webupgrade.img
 
 
@@ -787,7 +823,7 @@ ifeq ($(CONFIG_IPQ95XX),y)
 	mv $(TOP)/$(ARCH)-uclibc/Image.itb.new $(TOP)/$(ARCH)-uclibc/Image.itb
 	tools/qcom/ubinize-image.sh --kernel $(TOP)/$(ARCH)-uclibc/Image.itb --rootfs $(TOP)/$(ARCH)-uclibc/root.fs $(TOP)/$(ARCH)-uclibc/be7000-factory.bin  -p 128KiB  -m 2048
 	-./tools/trx_n -m 184000000 -o $(ARCH)-uclibc/be7000-webflash.bin $(TOP)/$(ARCH)-uclibc/be7000-factory.bin
-
+	
 ifeq ($(CONFIG_INITRD_COMPRESSED),y)
 	$(MAKE) -f Makefile.ipq60xx kernel-initramfs MAKEEXT=ipq60xx KBUILD_TARGETS="Image dtbs" ARCH=aarch64
 	cp $(LINUXDIR)/arch/arm64/boot/Image $(ARCH)-uclibc/
