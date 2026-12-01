@@ -890,6 +890,8 @@
 
 #define ROUTER_BOARD_VENICE_GW7400 0x1310ff
 
+#define ROUTER_LINKSYS_LN6001 0x1320ff
+
 #define NVROUTER "DD_BOARD"
 #define NVROUTER_ALT "alternate_name"
 

@@ -678,7 +678,9 @@ void start_setup_affinity(void)
 	int brand = getRouterBrand();
 	if (!nvram_match("ath11k_affinity", "0")) {
 		switch (brand) {
+		case ROUTER_LINKSYS_LN6001:
 		case ROUTER_XIAOMI_BE7000:
+		case ROUTER_8DEVICES_KIWI:
 			sysprintf("echo 3 > /proc/sys/net/edma/rps_num_cores");
 			set_named_smp_affinity("reo2host-destination-ring1", 0, 1);
 			set_named_smp_affinity("reo2host-destination-ring2", 1, 1);
@@ -692,8 +694,6 @@ void start_setup_affinity(void)
 			set_named_smp_affinity("ppdu-end-interrupts-mac1", 1, 1);
 			set_named_smp_affinity("ppdu-end-interrupts-mac2", 2, 1);
 			set_named_smp_affinity("ppdu-end-interrupts-mac3", 3, 1);
-		case ROUTER_8DEVICES_KIWI:
-			sysprintf("echo 3 > /proc/sys/net/edma/rps_num_cores");
 			set_named_smp_affinity("edma_rxdesc", 0, 1);
 			set_named_smp_affinity("edma_rxdesc", 1, 2);
 			set_named_smp_affinity("edma_rxdesc", 2, 3);
@@ -943,6 +943,7 @@ void start_sys_devinit(void)
 	int brand = getRouterBrand();
 	switch (brand) {
 	case ROUTER_8DEVICES_KIWI:
+	case ROUTER_8DEVICES_LN6001:
 		insmod("nvram-mmc");
 		break;
 	default:
@@ -972,6 +973,7 @@ void start_sysinit(void)
 	int profile = 512;
 	switch (brand) {
 	case ROUTER_XIAOMI_BE7000:
+	case ROUTER_LINKSYS_LN6001:
 		fwlen = 0x20000;
 		load_nss_ipq95xx(1024);
 		break;
@@ -1882,6 +1884,7 @@ void start_wifi_drivers(void)
 		case ROUTER_XIAOMI_BE7000:
 		case ROUTER_ASUS_AX89X:
 		case ROUTER_8DEVICES_KIWI:
+		case ROUTER_LINKSYS_LN6001:
 			//		case ROUTER_GLINET_AX1800:
 			profile = 1024;
 			wifi_devicecount = 2;
@@ -1919,6 +1922,13 @@ void start_wifi_drivers(void)
 			writeproc("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "performance");
 		} break;
 		case ROUTER_8DEVICES_KIWI: {
+			load_ath12k_internal(profile, 0, 0, nvram_default_geti("ath12k_frame_mode", 2), cert_region, 1);
+			wait_for_wifi(1);
+			load_ath11k_internal(profile, 0, 0, is_wdssta(1) ? 1 : nvram_default_geti("ath11k_frame_mode", 2),
+					     cert_region, 1);
+			wait_for_wifi(2);
+		} break;
+		case ROUTER_LINKSYS_LN6001: {
 			load_ath12k_internal(profile, 0, 0,
 					     (is_wdssta(0) || is_wdssta(1)) ? 1 : nvram_default_geti("ath12k_frame_mode", 2),
 					     cert_region, 1);

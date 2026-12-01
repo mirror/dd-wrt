@@ -1,4 +1,3 @@
-/*
  * detect.c
  *
  * Copyright (C) 2017 - 2024 Sebastian Gottschall <s.gottschall@dd-wrt.com>
@@ -1788,6 +1787,10 @@ generic:;
 	if (!strcmp(modelstr, "Kiwi-DVK")) {
 		setRouter("8devices Kiwi-DVK");
 		return ROUTER_8DEVICES_KIWI;
+	}
+	if (!strcmp(modelstr, "LN6001")) {
+		setRouter("Linksys LN6001");
+		return ROUTER_LINKSYS_LN6001;
 	}
 	if (!strcmp(modelstr, "BE7000")) {
 		setRouter("Xiaomi BE7000");
