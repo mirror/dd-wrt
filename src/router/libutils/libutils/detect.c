@@ -1,3 +1,4 @@
+/*
  * detect.c
  *
  * Copyright (C) 2017 - 2024 Sebastian Gottschall <s.gottschall@dd-wrt.com>
