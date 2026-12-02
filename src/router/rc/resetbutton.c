@@ -256,6 +256,8 @@ static int getbuttonstate()
 		return !get_gpio(18);
 	case ROUTER_XIAOMI_BE7000:
 		return !get_gpio(44);
+	case ROUTER_LINKSYS_LN6001:
+		return !get_gpio(40);
 	case ROUTER_BUFFALO_WXR5950AX12:
 		return !get_gpio(54);
 	default:
