@@ -293,6 +293,7 @@ struct bootcounter {
 
 static char page[4096];
 
+int mmc_resetbc(const char *mtd);
 int mtd_resetbc(const char *mtd)
 {
 	struct mtd_info_user mtd_info;
@@ -308,9 +309,7 @@ int mtd_resetbc(const char *mtd)
 	fd = mtd_open(mtd, O_RDWR | O_SYNC);
 
 	if (ioctl(fd, MEMGETINFO, &mtd_info) < 0) {
-		fprintf(stderr, "Unable to obtain mtd_info for given partition name.");
-
-		retval = -1;
+		retval = mmc_resetbc(mtd);
 		goto out;
 	}
 
@@ -392,6 +391,92 @@ int mtd_resetbc(const char *mtd)
 
 out:
 	close(fd);
+	return retval;
+}
+
+int mmc_resetbc(const char *mtd)
+{
+	struct bootcounter *curr = (struct bootcounter *)page;
+	unsigned int i;
+	unsigned int bc_offset_increment;
+	int last_count = 0;
+	int num_bc;
+	FILE *fp;
+	int ret;
+	int retval = 0;
+	char *fname = getgptpartitionbyname("/dev/mmcblk0", mtd);
+	if (!fname) {
+		fprintf(stderr, "Unable to obtain info for given partition name.");
+		return -1;
+	}
+	fp = fopen(fname, "r+b");
+	if (!fp) {
+		fprintf(stderr, "Unable to obtain info for given partition name.");
+		return -1;
+	}
+	bc_offset_increment = 0x200; // read / write size is 0x200 by default
+	num_bc = 0x40000 / bc_offset_increment; // default size is 256kb so far
+
+	for (i = 0; i < num_bc; i++) {
+		fseek(fp, i * bc_offset_increment, SEEK_SET);
+		fread(curr, 1, sizeof(*curr), fp);
+
+		/* Existing code assumes erase is to 0xff; left as-is (2019) */
+
+		if (curr->magic != BOOTCOUNT_MAGIC && curr->magic != 0xffffffff) {
+			fprintf(stderr, "Unexpected magic %08x at offset %08x; aborting.", curr->magic, i * bc_offset_increment);
+
+			retval = -2;
+			goto out;
+		}
+
+		if (curr->magic == 0xffffffff)
+			break;
+
+		last_count = curr->count;
+	}
+
+	if (last_count == 0) { /* bootcount is already 0 */
+
+		retval = 0;
+		goto out;
+	}
+
+	if (i == num_bc) {
+		fprintf(stdout, "Boot-count log full with %i entries; erasing (expected occasionally).", i);
+		fseek(fp, 0, SEEK_SET);
+		int c;
+		for (c = 0; c < 0x40000; c++)
+			putc(c, fp);
+		i = 0;
+	}
+
+	memset(curr, 0xff, bc_offset_increment);
+
+	curr->magic = BOOTCOUNT_MAGIC;
+	curr->count = 0;
+	curr->checksum = BOOTCOUNT_MAGIC;
+
+	/* Assumes bc_offset_increment is a multiple of mtd_info.writesize */
+
+	fseek(fp, i * bc_offset_increment, SEEK_SET);
+	fwrite(curr, 1, bc_offset_increment, fp);
+	if (ret != bc_offset_increment) {
+		fprintf(stderr, "Failed to write boot-count log entry; fwrite() returned %i", errno);
+		retval = -4;
+		goto out;
+
+	} else {
+		sync();
+
+		fprintf(stdout, "Boot count sucessfully reset to zero.\n");
+
+		retval = 0;
+		goto out;
+	}
+
+out:
+	fclose(fp);
 	return retval;
 }
 
