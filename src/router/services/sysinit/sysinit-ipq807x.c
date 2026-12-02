@@ -947,8 +947,10 @@ void start_sys_devinit(void)
 	int brand = getRouterBrand();
 	switch (brand) {
 	case ROUTER_8DEVICES_KIWI:
-	case ROUTER_LINKSYS_LN6001:
 		insmod("nvram-mmc");
+		break;
+	case ROUTER_LINKSYS_LN6001:
+		eval("insmod", "nvram-mmc", "mmcdev=/dev/mmcblk0p33");
 		break;
 	default:
 		insmod("nvram-mtd");
