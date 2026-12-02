@@ -1127,6 +1127,9 @@ void start_sysinit(void)
 	case ROUTER_ASUS_AX89X:
 		sprintf(mtdpath, "/dev/ubi0_1");
 		break;
+	case ROUTER_LINKSYS_LN6001:
+		sprintf(mtdpath, getgptpartitionbyname("/dev/mmcblk0", "0:ART"));
+		break;
 	default:
 		sprintf(mtdpath, "/dev/mtd%d", mtd);
 		break;
@@ -1181,6 +1184,21 @@ void start_sysinit(void)
 			fclose(out);
 			break;
 		}
+		case ROUTER_LINKSYS_LN6001: {
+			fseek(fp, 0x8a800+6, SEEK_SET);
+			unsigned char newmac2[6];
+			fread(newmac2, 6, 1, fp);
+			static char tempaddr[32];
+			maddr = tempaddr;
+			sprintf(maddr, "%02X:%02X:%02X:%02X:%02X:%02X", newmac2[0] & 0xff, newmac2[1] & 0xff, newmac2[2] & 0xff,
+				newmac2[3] & 0xff, newmac2[4] & 0xff, newmac2[5] & 0xff);
+			fseek(fp, 0x8a800, SEEK_SET);
+			out = fopen("/tmp/cal-pci-0002:01:00.0.bin", "wb");
+			for (i = 0; i < 184320; i++)
+				putc(getc(fp), out);
+			fclose(out);
+			break;
+		}
 		case ROUTER_XIAOMI_BE7000: {
 			fseek(fp, 6, SEEK_SET);
 			unsigned char newmac2[6];
@@ -1201,36 +1219,6 @@ void start_sysinit(void)
 				putc(getc(fp), out);
 			fclose(out);
 			break;
-
-#if 0
-                    if [ "$is_5g_split" -eq 0 ]; then
-                        dd if=${mtdblock} of=${apdk}/qcn9224/caldata_3.bin bs=1 count=$WKK_FILESIZE skip=413696 #0x65000
-                    else
-                        dd if=${mtdblock} of=${apdk}/qcn9224/caldata_3.bin bs=1 count=$WKK_FILESIZE skip=208896 #0x33000
-                    fi
-
-
-
-                    echo "no found 9574/caldata.bin in /lib/firmware, re create" >/dev/console
-                    AL_BD_FILENAME=/lib/firmware/IPQ9574/bdwlan.bin
-                    mkdir -p ${apdk}/IPQ9574
-                    if [ -f "$AL_BD_FILENAME" ]; then
-                        FILESIZE=$(stat -Lc%s "$AL_BD_FILENAME")
-                    else
-                        FILESIZE=131072
-                    fi
-                    dd if=${mtdblock} of=${apdk}/IPQ9574/caldata.bin bs=1 count=$FILESIZE skip=4096
-                    WKK_FILESIZE=184320
-                    mkdir -p ${apdk}/qcn9224
-
-	#miwifi add for 5G split phy
-                    is_5g_split=$(/usr/sbin/wifi_5g_split get 2>/dev/null)
-                    if [ "$is_5g_split" -eq 0 ]; then
-                        dd if=${mtdblock} of=${apdk}/qcn9224/caldata_3.bin bs=1 count=$WKK_FILESIZE skip=413696 #0x65000
-                    else
-                        dd if=${mtdblock} of=${apdk}/qcn9224/caldata_3.bin bs=1 count=$WKK_FILESIZE skip=208896 #0x33000
-                    fi
-#endif
 		}
 		case ROUTER_LINKSYS_MX8500: {
 			fseek(fp, 0x26800, SEEK_SET);
@@ -1355,6 +1343,9 @@ void start_sysinit(void)
 		MAC_SUB(ethaddr);
 	}
 	switch (brand) {
+	case ROUTER_LINKSYS_LN6001:
+
+		break;
 	case ROUTER_XIAOMI_BE7000:
 		MAC_ADD(ethaddr);
 		MAC_ADD(ethaddr);
