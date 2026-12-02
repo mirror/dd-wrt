@@ -1460,6 +1460,23 @@
 };
 
 
+&q6_region {
+	status = "okay";
+};
+
+&m3_dump {
+	status = "okay";
+};
+
+&q6_caldb_region {
+	status = "okay";
+};
+
+&q6_etr_dump {
+	status = "okay";
+};
+
+
 &wifi {
 	status = "okay";
 	qcom,ath11k-calibration-variant = "Linksys-LN6001";
@@ -1488,6 +1505,7 @@
 		reg = <0 0 0 0 0>;
 
 		wifi6: pcie@0 {
+			qcom,ath12k-calibration-variant = "Linksys-LN6001";
 			compatible = "pci17cb,1109";
 			reg = <0 0 0 0 0>;
 /*			qcom,board_id = <0x2>;*/
