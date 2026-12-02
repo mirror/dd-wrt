@@ -12,6 +12,7 @@
 / {
 	model = "Linksys LN6001";
 	compatible = "linksys,ln6001", "qcom,ipq9574";
+	bootargs-append = " pci=pcie_bus_perf clk_ignore_unused mitigations=off";
 
 	aliases {
 		serial0 = &blsp1_uart2;
@@ -43,7 +44,7 @@
 		};
 	};
 
-	keys {
+/*	keys {
 		compatible = "gpio-keys";
 		pinctrl-0 = <&keys_pins>;
 		pinctrl-names = "default";
@@ -60,6 +61,7 @@
 			gpios = <&tlmm 37 GPIO_ACTIVE_LOW>;
 		};
 	};
+*/
 
 	leds {
 		compatible = "pwm-leds";
