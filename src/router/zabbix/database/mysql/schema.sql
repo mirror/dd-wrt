@@ -32,6 +32,7 @@ CREATE TABLE `users` (
 	`roleid`                 bigint unsigned DEFAULT NULL              NULL,
 	`userdirectoryid`        bigint unsigned DEFAULT NULL              NULL,
 	`ts_provisioned`         integer         DEFAULT '0'               NOT NULL,
+	`default_maintenance_period` varchar(32)     DEFAULT '1h'              NOT NULL,
 	PRIMARY KEY (userid)
 ) ENGINE=InnoDB;
 CREATE UNIQUE INDEX `users_1` ON `users` (`username`);
@@ -302,6 +303,11 @@ CREATE TABLE `items` (
 	`lifetime_type`          integer         DEFAULT '0'               NOT NULL,
 	`enabled_lifetime_type`  integer         DEFAULT '2'               NOT NULL,
 	`enabled_lifetime`       varchar(255)    DEFAULT '0'               NOT NULL,
+	`query`                  text                                      NOT NULL,
+	`time_shift`             varchar(255)    DEFAULT '15s'             NOT NULL,
+	`lookback_limit`         varchar(255)    DEFAULT '10m'             NOT NULL,
+	`granularity`            varchar(255)    DEFAULT '15s'             NOT NULL,
+	`storage_mode`           integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (itemid)
 ) ENGINE=InnoDB;
 CREATE INDEX `items_1` ON `items` (`hostid`,`key_`(764));
@@ -404,6 +410,8 @@ CREATE TABLE `usrgrp` (
 	`userdirectoryid`        bigint unsigned DEFAULT NULL              NULL,
 	`mfa_status`             integer         DEFAULT '0'               NOT NULL,
 	`mfaid`                  bigint unsigned                           NULL,
+	`proxy_mode`             integer         DEFAULT '1'               NOT NULL,
+	`proxy_group_mode`       integer         DEFAULT '1'               NOT NULL,
 	PRIMARY KEY (usrgrpid)
 ) ENGINE=InnoDB;
 CREATE UNIQUE INDEX `usrgrp_1` ON `usrgrp` (`name`);
@@ -592,21 +600,17 @@ CREATE TABLE `triggers` (
 	`description`            varchar(255)    DEFAULT ''                NOT NULL,
 	`url`                    varchar(2048)   DEFAULT ''                NOT NULL,
 	`status`                 integer         DEFAULT '0'               NOT NULL,
-	`value`                  integer         DEFAULT '0'               NOT NULL,
 	`priority`               integer         DEFAULT '0'               NOT NULL,
-	`lastchange`             integer         DEFAULT '0'               NOT NULL,
 	`comments`               text                                      NOT NULL,
-	`error`                  varchar(2048)   DEFAULT ''                NOT NULL,
 	`templateid`             bigint unsigned                           NULL,
 	`type`                   integer         DEFAULT '0'               NOT NULL,
-	`state`                  integer         DEFAULT '0'               NOT NULL,
 	`flags`                  integer         DEFAULT '0'               NOT NULL,
 	`recovery_mode`          integer         DEFAULT '0'               NOT NULL,
 	`recovery_expression`    varchar(2048)   DEFAULT ''                NOT NULL,
 	`correlation_mode`       integer         DEFAULT '0'               NOT NULL,
 	`correlation_tag`        varchar(255)    DEFAULT ''                NOT NULL,
 	`manual_close`           integer         DEFAULT '0'               NOT NULL,
-	`opdata`                 varchar(255)    DEFAULT ''                NOT NULL,
+	`opdata`                 varchar(2048)   DEFAULT ''                NOT NULL,
 	`discover`               integer         DEFAULT '0'               NOT NULL,
 	`event_name`             varchar(2048)   DEFAULT ''                NOT NULL,
 	`uuid`                   varchar(32)     DEFAULT ''                NOT NULL,
@@ -614,7 +618,6 @@ CREATE TABLE `triggers` (
 	PRIMARY KEY (triggerid)
 ) ENGINE=InnoDB;
 CREATE INDEX `triggers_1` ON `triggers` (`status`);
-CREATE INDEX `triggers_2` ON `triggers` (`value`,`lastchange`);
 CREATE INDEX `triggers_3` ON `triggers` (`templateid`);
 CREATE INDEX `triggers_4` ON `triggers` (`uuid`);
 CREATE TABLE `trigger_depends` (
@@ -986,6 +989,14 @@ CREATE TABLE `maintenances_groups` (
 ) ENGINE=InnoDB;
 CREATE UNIQUE INDEX `maintenances_groups_1` ON `maintenances_groups` (`maintenanceid`,`groupid`);
 CREATE INDEX `maintenances_groups_2` ON `maintenances_groups` (`groupid`);
+CREATE TABLE `maintenance_trigger` (
+	`maintenance_triggerid`  bigint unsigned                           NOT NULL,
+	`maintenanceid`          bigint unsigned                           NOT NULL,
+	`triggerid`              bigint unsigned                           NOT NULL,
+	PRIMARY KEY (maintenance_triggerid)
+) ENGINE=InnoDB;
+CREATE UNIQUE INDEX `maintenance_trigger_1` ON `maintenance_trigger` (`maintenanceid`,`triggerid`);
+CREATE INDEX `maintenance_trigger_2` ON `maintenance_trigger` (`triggerid`);
 CREATE TABLE `timeperiods` (
 	`timeperiodid`           bigint unsigned                           NOT NULL,
 	`timeperiod_type`        integer         DEFAULT '0'               NOT NULL,
@@ -1010,13 +1021,14 @@ CREATE TABLE `regexps` (
 	`regexpid`               bigint unsigned                           NOT NULL,
 	`name`                   varchar(128)    DEFAULT ''                NOT NULL,
 	`test_string`            text                                      NOT NULL,
+	`description`            text                                      NOT NULL,
 	PRIMARY KEY (regexpid)
 ) ENGINE=InnoDB;
 CREATE UNIQUE INDEX `regexps_1` ON `regexps` (`name`);
 CREATE TABLE `expressions` (
 	`expressionid`           bigint unsigned                           NOT NULL,
 	`regexpid`               bigint unsigned                           NOT NULL,
-	`expression`             varchar(255)    DEFAULT ''                NOT NULL,
+	`expression`             varchar(2048)   DEFAULT ''                NOT NULL,
 	`expression_type`        integer         DEFAULT '0'               NOT NULL,
 	`exp_delimiter`          varchar(1)      DEFAULT ''                NOT NULL,
 	`case_sensitive`         integer         DEFAULT '0'               NOT NULL,
@@ -1103,6 +1115,13 @@ CREATE TABLE `history_bin` (
 	`value`                  longblob                                  NOT NULL,
 	PRIMARY KEY (itemid,clock,ns)
 ) ENGINE=InnoDB;
+CREATE TABLE `history_json` (
+	`itemid`                 bigint unsigned                           NOT NULL,
+	`clock`                  integer         DEFAULT '0'               NOT NULL,
+	`ns`                     integer         DEFAULT '0'               NOT NULL,
+	`value`                  json                                      NOT NULL,
+	PRIMARY KEY (itemid,clock,ns)
+) ENGINE=InnoDB;
 CREATE TABLE `proxy_history` (
 	`id`                     bigint unsigned                           NOT NULL,
 	`itemid`                 bigint unsigned                           NOT NULL,
@@ -1147,6 +1166,7 @@ CREATE TABLE `events` (
 	`ns`                     integer         DEFAULT '0'               NOT NULL,
 	`name`                   varchar(2048)   DEFAULT ''                NOT NULL,
 	`severity`               integer         DEFAULT '0'               NOT NULL,
+	`flags`                  integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (eventid)
 ) ENGINE=InnoDB;
 CREATE INDEX `events_1` ON `events` (`source`,`object`,`objectid`,`clock`);
@@ -1177,7 +1197,7 @@ CREATE TABLE `trends_uint` (
 ) ENGINE=InnoDB;
 CREATE TABLE `acknowledges` (
 	`acknowledgeid`          bigint unsigned                           NOT NULL,
-	`userid`                 bigint unsigned                           NOT NULL,
+	`userid`                 bigint unsigned                           NULL,
 	`eventid`                bigint unsigned                           NOT NULL,
 	`clock`                  integer         DEFAULT '0'               NOT NULL,
 	`message`                varchar(2048)   DEFAULT ''                NOT NULL,
@@ -1186,6 +1206,9 @@ CREATE TABLE `acknowledges` (
 	`new_severity`           integer         DEFAULT '0'               NOT NULL,
 	`suppress_until`         integer         DEFAULT '0'               NOT NULL,
 	`taskid`                 bigint unsigned                           NULL,
+	`maintenanceid`          bigint unsigned                           NULL,
+	`details`                varchar(2048)   DEFAULT ''                NOT NULL,
+	`cep_ruleid`             bigint unsigned                           NULL,
 	PRIMARY KEY (acknowledgeid)
 ) ENGINE=InnoDB;
 CREATE INDEX `acknowledges_1` ON `acknowledges` (`userid`);
@@ -1379,10 +1402,9 @@ CREATE TABLE `host_inventory` (
 	PRIMARY KEY (hostid)
 ) ENGINE=InnoDB;
 CREATE TABLE `housekeeper` (
-	`housekeeperid`          bigint unsigned                           NOT NULL,
-	`tablename`              varchar(64)     DEFAULT ''                NOT NULL,
-	`field`                  varchar(64)     DEFAULT ''                NOT NULL,
-	`value`                  bigint unsigned                           NOT NULL,
+	`housekeeperid`          bigint unsigned                           NOT NULL auto_increment,
+	`object`                 integer                                   NOT NULL,
+	`objectid`               bigint unsigned                           NOT NULL,
 	PRIMARY KEY (housekeeperid)
 ) ENGINE=InnoDB;
 CREATE TABLE `images` (
@@ -1496,6 +1518,7 @@ CREATE TABLE `trigger_tag` (
 	`triggerid`              bigint unsigned                           NOT NULL,
 	`tag`                    varchar(255)    DEFAULT ''                NOT NULL,
 	`value`                  varchar(255)    DEFAULT ''                NOT NULL,
+	`automatic`              integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (triggertagid)
 ) ENGINE=InnoDB;
 CREATE INDEX `trigger_tag_1` ON `trigger_tag` (`triggerid`);
@@ -1523,6 +1546,8 @@ CREATE TABLE `problem` (
 	`acknowledged`           integer         DEFAULT '0'               NOT NULL,
 	`severity`               integer         DEFAULT '0'               NOT NULL,
 	`cause_eventid`          bigint unsigned                           NULL,
+	`cep_ruleid`             bigint unsigned                           NULL,
+	`flags`                  integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (eventid)
 ) ENGINE=InnoDB;
 CREATE INDEX `problem_1` ON `problem` (`source`,`object`,`objectid`);
@@ -1553,6 +1578,7 @@ CREATE TABLE `event_recovery` (
 	`c_eventid`              bigint unsigned                           NULL,
 	`correlationid`          bigint unsigned                           NULL,
 	`userid`                 bigint unsigned                           NULL,
+	`cep_ruleid`             bigint unsigned                           NULL,
 	PRIMARY KEY (eventid)
 ) ENGINE=InnoDB;
 CREATE INDEX `event_recovery_1` ON `event_recovery` (`r_eventid`);
@@ -1732,7 +1758,7 @@ CREATE TABLE `dashboard` (
 	`private`                integer         DEFAULT '1'               NOT NULL,
 	`templateid`             bigint unsigned                           NULL,
 	`display_period`         integer         DEFAULT '30'              NOT NULL,
-	`auto_start`             integer         DEFAULT '1'               NOT NULL,
+	`auto_start`             integer         DEFAULT '0'               NOT NULL,
 	`uuid`                   varchar(32)     DEFAULT ''                NOT NULL,
 	PRIMARY KEY (dashboardid)
 ) ENGINE=InnoDB;
@@ -1785,7 +1811,7 @@ CREATE TABLE `widget_field` (
 	`type`                   integer         DEFAULT '0'               NOT NULL,
 	`name`                   varchar(255)    DEFAULT ''                NOT NULL,
 	`value_int`              integer         DEFAULT '0'               NOT NULL,
-	`value_str`              varchar(2048)   DEFAULT ''                NOT NULL,
+	`value_str`              text                                      NOT NULL,
 	`value_groupid`          bigint unsigned                           NULL,
 	`value_hostid`           bigint unsigned                           NULL,
 	`value_itemid`           bigint unsigned                           NULL,
@@ -1820,12 +1846,14 @@ CREATE TABLE `event_suppress` (
 	`maintenanceid`          bigint unsigned                           NULL,
 	`suppress_until`         integer         DEFAULT '0'               NOT NULL,
 	`userid`                 bigint unsigned                           NULL,
+	`cep_ruleid`             bigint unsigned                           NULL,
 	PRIMARY KEY (event_suppressid)
 ) ENGINE=InnoDB;
 CREATE UNIQUE INDEX `event_suppress_1` ON `event_suppress` (`eventid`,`maintenanceid`);
 CREATE INDEX `event_suppress_2` ON `event_suppress` (`suppress_until`);
 CREATE INDEX `event_suppress_3` ON `event_suppress` (`maintenanceid`);
 CREATE INDEX `event_suppress_4` ON `event_suppress` (`userid`);
+CREATE INDEX `event_suppress_5` ON `event_suppress` (`cep_ruleid`);
 CREATE TABLE `maintenance_tag` (
 	`maintenancetagid`       bigint unsigned                           NOT NULL,
 	`maintenanceid`          bigint unsigned                           NOT NULL,
@@ -1835,6 +1863,14 @@ CREATE TABLE `maintenance_tag` (
 	PRIMARY KEY (maintenancetagid)
 ) ENGINE=InnoDB;
 CREATE INDEX `maintenance_tag_1` ON `maintenance_tag` (`maintenanceid`);
+CREATE TABLE `maintenance_eventname` (
+	`maintenance_eventnameid` bigint unsigned                           NOT NULL,
+	`maintenanceid`          bigint unsigned                           NOT NULL,
+	`operator`               integer         DEFAULT '2'               NOT NULL,
+	`value`                  varchar(2048)   DEFAULT ''                NOT NULL,
+	PRIMARY KEY (maintenance_eventnameid)
+) ENGINE=InnoDB;
+CREATE INDEX `maintenance_eventname_1` ON `maintenance_eventname` (`maintenanceid`);
 CREATE TABLE `lld_macro_path` (
 	`lld_macro_pathid`       bigint unsigned                           NOT NULL,
 	`itemid`                 bigint unsigned                           NOT NULL,
@@ -1852,6 +1888,12 @@ CREATE TABLE `host_tag` (
 	PRIMARY KEY (hosttagid)
 ) ENGINE=InnoDB;
 CREATE INDEX `host_tag_1` ON `host_tag` (`hostid`);
+CREATE TABLE `host_template_cache` (
+	`hostid`                 bigint unsigned                           NOT NULL,
+	`link_hostid`            bigint unsigned                           NOT NULL,
+	PRIMARY KEY (hostid,link_hostid)
+) ENGINE=InnoDB;
+CREATE INDEX `host_template_cache_1` ON `host_template_cache` (`link_hostid`);
 CREATE TABLE `config_autoreg_tls` (
 	`autoreg_tlsid`          bigint unsigned                           NOT NULL,
 	`tls_psk_identity`       varchar(128)    DEFAULT ''                NOT NULL,
@@ -1879,7 +1921,8 @@ CREATE TABLE `interface_snmp` (
 	`authprotocol`           integer         DEFAULT '0'               NOT NULL,
 	`privprotocol`           integer         DEFAULT '0'               NOT NULL,
 	`contextname`            varchar(255)    DEFAULT ''                NOT NULL,
-	`max_repetitions`        integer         DEFAULT '10'              NOT NULL,
+	`max_repetitions`        varchar(255)    DEFAULT '10'              NOT NULL,
+	`retries`                varchar(255)    DEFAULT '5'               NOT NULL,
 	PRIMARY KEY (interfaceid)
 ) ENGINE=InnoDB;
 CREATE TABLE `lld_override` (
@@ -1984,7 +2027,7 @@ CREATE TABLE `role_rule` (
 	`type`                   integer         DEFAULT '0'               NOT NULL,
 	`name`                   varchar(255)    DEFAULT ''                NOT NULL,
 	`value_int`              integer         DEFAULT '0'               NOT NULL,
-	`value_str`              varchar(255)    DEFAULT ''                NOT NULL,
+	`value_str`              varchar(2048)   DEFAULT ''                NOT NULL,
 	`value_moduleid`         bigint unsigned                           NULL,
 	`value_serviceid`        bigint unsigned                           NULL,
 	PRIMARY KEY (role_ruleid)
@@ -2003,10 +2046,11 @@ CREATE TABLE `token` (
 	`expires_at`             integer         DEFAULT '0'               NOT NULL,
 	`created_at`             integer         DEFAULT '0'               NOT NULL,
 	`creator_userid`         bigint unsigned                           NULL,
+	`auth_scheme`            integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (tokenid)
 ) ENGINE=InnoDB;
 CREATE INDEX `token_1` ON `token` (`name`);
-CREATE UNIQUE INDEX `token_2` ON `token` (`userid`,`name`);
+CREATE UNIQUE INDEX `token_2` ON `token` (`userid`,`auth_scheme`,`name`);
 CREATE UNIQUE INDEX `token_3` ON `token` (`token`);
 CREATE INDEX `token_4` ON `token` (`creator_userid`);
 CREATE TABLE `item_tag` (
@@ -2017,6 +2061,12 @@ CREATE TABLE `item_tag` (
 	PRIMARY KEY (itemtagid)
 ) ENGINE=InnoDB;
 CREATE INDEX `item_tag_1` ON `item_tag` (`itemid`);
+CREATE TABLE `item_template_cache` (
+	`itemid`                 bigint unsigned                           NOT NULL,
+	`link_hostid`            bigint unsigned                           NOT NULL,
+	PRIMARY KEY (itemid,link_hostid)
+) ENGINE=InnoDB;
+CREATE INDEX `item_template_cache_1` ON `item_template_cache` (`link_hostid`);
 CREATE TABLE `httptest_tag` (
 	`httptesttagid`          bigint unsigned                           NOT NULL,
 	`httptestid`             bigint unsigned                           NOT NULL,
@@ -2212,17 +2262,20 @@ CREATE TABLE `userdirectory_saml` (
 	`username_attribute`     varchar(128)    DEFAULT ''                NOT NULL,
 	`sp_entityid`            varchar(1024)   DEFAULT ''                NOT NULL,
 	`nameid_format`          varchar(2048)   DEFAULT ''                NOT NULL,
-	`sign_messages`          integer         DEFAULT '0'               NOT NULL,
-	`sign_assertions`        integer         DEFAULT '0'               NOT NULL,
-	`sign_authn_requests`    integer         DEFAULT '0'               NOT NULL,
-	`sign_logout_requests`   integer         DEFAULT '0'               NOT NULL,
-	`sign_logout_responses`  integer         DEFAULT '0'               NOT NULL,
+	`sign_messages`          integer         DEFAULT '1'               NOT NULL,
+	`sign_assertions`        integer         DEFAULT '1'               NOT NULL,
+	`sign_authn_requests`    integer         DEFAULT '1'               NOT NULL,
+	`sign_logout_requests`   integer         DEFAULT '1'               NOT NULL,
+	`sign_logout_responses`  integer         DEFAULT '1'               NOT NULL,
 	`encrypt_nameid`         integer         DEFAULT '0'               NOT NULL,
 	`encrypt_assertions`     integer         DEFAULT '0'               NOT NULL,
 	`group_name`             varchar(255)    DEFAULT ''                NOT NULL,
 	`user_username`          varchar(255)    DEFAULT ''                NOT NULL,
 	`user_lastname`          varchar(255)    DEFAULT ''                NOT NULL,
 	`scim_status`            integer         DEFAULT '0'               NOT NULL,
+	`idp_certificate`        text                                      NOT NULL,
+	`sp_certificate`         text                                      NOT NULL,
+	`sp_private_key`         text                                      NOT NULL,
 	PRIMARY KEY (userdirectoryid)
 ) ENGINE=InnoDB;
 CREATE TABLE `userdirectory_media` (
@@ -2343,6 +2396,8 @@ CREATE TABLE `proxy` (
 	`local_port`             varchar(64)     DEFAULT '10051'           NOT NULL,
 	`proxy_groupid`          bigint unsigned                           NULL,
 	`timeout_browser`        varchar(255)    DEFAULT ''                NOT NULL,
+	`timeout_telemetry_query` varchar(255)    DEFAULT ''                NOT NULL,
+	`apm`                    text                                      NOT NULL,
 	PRIMARY KEY (proxyid)
 ) ENGINE=InnoDB;
 CREATE UNIQUE INDEX `proxy_1` ON `proxy` (`name`);
@@ -2384,6 +2439,31 @@ CREATE TABLE `host_proxy` (
 CREATE UNIQUE INDEX `host_proxy_1` ON `host_proxy` (`hostid`);
 CREATE INDEX `host_proxy_2` ON `host_proxy` (`proxyid`);
 CREATE INDEX `host_proxy_3` ON `host_proxy` (`revision`);
+CREATE TABLE `usrgrp_proxy` (
+	`usrgrp_proxyid`         bigint unsigned                           NOT NULL,
+	`usrgrpid`               bigint unsigned                           NOT NULL,
+	`proxyid`                bigint unsigned                           NOT NULL,
+	PRIMARY KEY (usrgrp_proxyid)
+) ENGINE=InnoDB;
+CREATE UNIQUE INDEX `usrgrp_proxy_1` ON `usrgrp_proxy` (`usrgrpid`,`proxyid`);
+CREATE INDEX `usrgrp_proxy_2` ON `usrgrp_proxy` (`proxyid`);
+CREATE TABLE `usrgrp_proxy_group` (
+	`usrgrp_proxy_groupid`   bigint unsigned                           NOT NULL,
+	`usrgrpid`               bigint unsigned                           NOT NULL,
+	`proxy_groupid`          bigint unsigned                           NOT NULL,
+	PRIMARY KEY (usrgrp_proxy_groupid)
+) ENGINE=InnoDB;
+CREATE UNIQUE INDEX `usrgrp_proxy_group_1` ON `usrgrp_proxy_group` (`usrgrpid`,`proxy_groupid`);
+CREATE INDEX `usrgrp_proxy_group_2` ON `usrgrp_proxy_group` (`proxy_groupid`);
+CREATE TABLE `usrgrp_apm_filter` (
+	`usrgrp_apm_filterid`    bigint unsigned                           NOT NULL,
+	`usrgrpid`               bigint unsigned                           NOT NULL,
+	`attribute_key`          varchar(255)    DEFAULT ''                NOT NULL,
+	`value`                  varchar(255)    DEFAULT ''                NOT NULL,
+	`signal_type`            integer         DEFAULT '-1'              NOT NULL,
+	PRIMARY KEY (usrgrp_apm_filterid)
+) ENGINE=InnoDB;
+CREATE INDEX `usrgrp_apm_filter_1` ON `usrgrp_apm_filter` (`usrgrpid`);
 CREATE TABLE `mfa` (
 	`mfaid`                  bigint unsigned                           NOT NULL,
 	`type`                   integer         DEFAULT '0'               NOT NULL,
@@ -2430,13 +2510,168 @@ CREATE TABLE `lld_macro_export` (
 	PRIMARY KEY (lld_macro_exportid)
 ) ENGINE=InnoDB;
 CREATE INDEX `lld_macro_export_1` ON `lld_macro_export` (`itemid`);
+CREATE TABLE `dpop_jti_cache` (
+	`jti`                    varchar(36)     DEFAULT ''                NOT NULL,
+	`expires_at`             integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (jti)
+) ENGINE=InnoDB;
+CREATE TABLE `device` (
+	`deviceid`               bigint unsigned                           NOT NULL,
+	`userid`                 bigint unsigned                           NULL,
+	`uuid`                   varchar(36)     DEFAULT ''                NOT NULL,
+	`name`                   varchar(255)    DEFAULT ''                NOT NULL,
+	`status`                 integer         DEFAULT '0'               NOT NULL,
+	`push_token`             varchar(255)    DEFAULT ''                NOT NULL,
+	`activated_at`           integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (deviceid)
+) ENGINE=InnoDB;
+CREATE INDEX `device_1` ON `device` (`userid`);
+CREATE UNIQUE INDEX `device_2` ON `device` (`uuid`);
+CREATE TABLE `token_device` (
+	`tokenid`                bigint unsigned                           NOT NULL,
+	`deviceid`               bigint unsigned                           NOT NULL,
+	PRIMARY KEY (tokenid)
+) ENGINE=InnoDB;
+CREATE INDEX `token_device_1` ON `token_device` (`deviceid`);
+CREATE TABLE `device_key` (
+	`device_keyid`           bigint unsigned                           NOT NULL,
+	`deviceid`               bigint unsigned                           NOT NULL,
+	`scope`                  integer         DEFAULT '0'               NOT NULL,
+	`kid`                    varchar(255)    DEFAULT ''                NOT NULL,
+	`key_`                   varchar(512)    DEFAULT ''                NOT NULL,
+	`active`                 integer         DEFAULT '0'               NOT NULL,
+	`created_at`             integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (device_keyid)
+) ENGINE=InnoDB;
+CREATE INDEX `device_key_1` ON `device_key` (`deviceid`);
+CREATE INDEX `device_key_2` ON `device_key` (`kid`);
+CREATE TABLE `device_enrollment_token` (
+	`deviceid`               bigint unsigned                           NOT NULL,
+	`token`                  varchar(128)    DEFAULT ''                NOT NULL,
+	`expires_at`             integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (deviceid)
+) ENGINE=InnoDB;
+CREATE UNIQUE INDEX `device_enrollment_token_1` ON `device_enrollment_token` (`token`);
+CREATE TABLE `trigger_rtdata` (
+	`triggerid`              bigint unsigned                           NOT NULL,
+	`value`                  integer         DEFAULT '0'               NOT NULL,
+	`state`                  integer         DEFAULT '0'               NOT NULL,
+	`lastchange`             integer         DEFAULT '0'               NOT NULL,
+	`error`                  varchar(2048)   DEFAULT ''                NOT NULL,
+	PRIMARY KEY (triggerid)
+) ENGINE=InnoDB;
+CREATE INDEX `trigger_rtdata_1` ON `trigger_rtdata` (`value`,`lastchange`);
+CREATE TABLE `cep_rule` (
+	`cep_ruleid`             bigint unsigned                           NOT NULL,
+	`name`                   varchar(255)    DEFAULT ''                NOT NULL,
+	`description`            text                                      NOT NULL,
+	`evaltype`               integer         DEFAULT '0'               NOT NULL,
+	`formula`                varchar(255)    DEFAULT ''                NOT NULL,
+	`status`                 integer         DEFAULT '0'               NOT NULL,
+	`stop`                   integer         DEFAULT '0'               NOT NULL,
+	`sortorder`              integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_ruleid)
+) ENGINE=InnoDB;
+CREATE TABLE `cep_rule_rtdata` (
+	`cep_ruleid`             bigint unsigned                           NOT NULL,
+	`error`                  varchar(2048)   DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_ruleid)
+) ENGINE=InnoDB;
+CREATE TABLE `cep_condition` (
+	`cep_conditionid`        bigint unsigned                           NOT NULL,
+	`cep_ruleid`             bigint unsigned                           NOT NULL,
+	`type`                   integer         DEFAULT '25'              NOT NULL,
+	`operator`               integer         DEFAULT '12'              NOT NULL,
+	`event_name`             varchar(2048)   DEFAULT ''                NOT NULL,
+	`tag`                    varchar(255)    DEFAULT ''                NOT NULL,
+	`tag_value`              varchar(255)    DEFAULT ''                NOT NULL,
+	`host_name`              varchar(128)    DEFAULT ''                NOT NULL,
+	`host_group_name`        varchar(255)    DEFAULT ''                NOT NULL,
+	`time_period`            varchar(255)    DEFAULT ''                NOT NULL,
+	`severity`               integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_conditionid)
+) ENGINE=InnoDB;
+CREATE INDEX `cep_condition_1` ON `cep_condition` (`cep_ruleid`);
+CREATE TABLE `cep_rule_window` (
+	`cep_ruleid`             bigint unsigned                           NOT NULL,
+	`type`                   integer         DEFAULT '1'               NOT NULL,
+	`duration`               varchar(255)    DEFAULT '10m'             NOT NULL,
+	`capacity`               varchar(255)    DEFAULT '0'               NOT NULL,
+	`script`                 text                                      NOT NULL,
+	`group_by_host_group`    integer         DEFAULT '0'               NOT NULL,
+	`group_by_host`          integer         DEFAULT '0'               NOT NULL,
+	`group_by_tags`          integer         DEFAULT '0'               NOT NULL,
+	`tags`                   varchar(255)    DEFAULT ''                NOT NULL,
+	`event_count_tag`        varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_ruleid)
+) ENGINE=InnoDB;
+CREATE INDEX `cep_rule_window_1` ON `cep_rule_window` (`cep_ruleid`);
+CREATE TABLE `cep_window` (
+	`cep_windowid`           bigint unsigned                           NOT NULL,
+	`cep_ruleid`             bigint unsigned                           NOT NULL,
+	`group_by`               integer         DEFAULT '0'               NOT NULL,
+	`groupid`                bigint unsigned                           NULL,
+	`hostid`                 bigint unsigned                           NULL,
+	`tags`                   text                                      NOT NULL,
+	`tags_value`             varchar(255)    DEFAULT ''                NOT NULL,
+	`created_at`             integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_windowid)
+) ENGINE=InnoDB;
+CREATE INDEX `cep_window_1` ON `cep_window` (`cep_ruleid`);
+CREATE TABLE `cep_window_event` (
+	`cep_windowid`           bigint unsigned                           NOT NULL,
+	`eventid`                bigint unsigned                           NOT NULL,
+	`event_index`            bigint unsigned DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_windowid,eventid)
+) ENGINE=InnoDB;
+CREATE INDEX `cep_window_event_1` ON `cep_window_event` (`eventid`);
+CREATE TABLE `cep_operation` (
+	`cep_operationid`        bigint unsigned                           NOT NULL,
+	`cep_ruleid`             bigint unsigned                           NOT NULL,
+	`execute_when`           integer         DEFAULT '0'               NOT NULL,
+	`type`                   integer         DEFAULT '1'               NOT NULL,
+	`evaltype`               integer         DEFAULT '0'               NOT NULL,
+	`formula`                varchar(255)    DEFAULT ''                NOT NULL,
+	`event_name`             varchar(2048)   DEFAULT ''                NOT NULL,
+	`tag`                    varchar(255)    DEFAULT ''                NOT NULL,
+	`new_tag`                varchar(255)    DEFAULT ''                NOT NULL,
+	`tag_value`              varchar(255)    DEFAULT ''                NOT NULL,
+	`severity`               integer         DEFAULT '0'               NOT NULL,
+	`suppress_duration`      varchar(32)     DEFAULT '0'               NOT NULL,
+	`sortorder`              integer         DEFAULT '0'               NOT NULL,
+	`scope`                  integer         DEFAULT '0'               NOT NULL,
+	`scope_evaltype`         integer         DEFAULT '0'               NOT NULL,
+	`scope_formula`          varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_operationid)
+) ENGINE=InnoDB;
+CREATE INDEX `cep_operation_1` ON `cep_operation` (`cep_ruleid`);
+CREATE TABLE `cep_operation_condition` (
+	`cep_operation_conditionid` bigint unsigned                           NOT NULL,
+	`cep_operationid`        bigint unsigned                           NOT NULL,
+	`type`                   integer         DEFAULT '29'              NOT NULL,
+	`operator`               integer         DEFAULT '10'              NOT NULL,
+	`tag`                    varchar(255)    DEFAULT ''                NOT NULL,
+	`tag_value`              varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_operation_conditionid)
+) ENGINE=InnoDB;
+CREATE INDEX `cep_operation_condition_1` ON `cep_operation_condition` (`cep_operationid`);
+CREATE TABLE `cep_operation_scope_condition` (
+	`cep_operation_scope_conditionid` bigint unsigned                           NOT NULL,
+	`cep_operationid`        bigint unsigned                           NOT NULL,
+	`type`                   integer         DEFAULT '29'              NOT NULL,
+	`operator`               integer         DEFAULT '10'              NOT NULL,
+	`tag`                    varchar(255)    DEFAULT ''                NOT NULL,
+	`tag_value`              varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_operation_scope_conditionid)
+) ENGINE=InnoDB;
+CREATE INDEX `cep_operation_scope_condition_1` ON `cep_operation_scope_condition` (`cep_operationid`);
 CREATE TABLE `dbversion` (
 	`dbversionid`            bigint unsigned                           NOT NULL,
 	`mandatory`              integer         DEFAULT '0'               NOT NULL,
 	`optional`               integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (dbversionid)
 ) ENGINE=InnoDB;
-INSERT INTO dbversion VALUES ('1','7040000','7040011');
+INSERT INTO dbversion VALUES ('1','8000000','8000000');
 DELIMITER $$
 create trigger hosts_insert after insert on hosts
 for each row
@@ -2540,6 +2775,11 @@ for each row
 insert into changelog (object,objectid,operation,clock)
 values (3,old.itemid,3,unix_timestamp());
 $$
+create trigger items_housekeeping before delete on items
+for each row
+insert into housekeeper (object,objectid)
+values (0,old.itemid);
+$$
 create trigger httpstepitem_insert after insert on httpstepitem
 for each row
 insert into changelog (object,objectid,operation,clock)
@@ -2585,6 +2825,26 @@ for each row
 insert into changelog (object,objectid,operation,clock)
 values (5,old.triggerid,3,unix_timestamp());
 $$
+create trigger triggers_housekeeping before delete on triggers
+for each row
+insert into housekeeper (object,objectid)
+values (1,old.triggerid);
+$$
+create trigger trigger_depends_insert after insert on trigger_depends
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (22,new.triggerdepid,1,unix_timestamp());
+$$
+create trigger trigger_depends_update after update on trigger_depends
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (22,old.triggerdepid,2,unix_timestamp());
+$$
+create trigger trigger_depends_delete before delete on trigger_depends
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (22,old.triggerdepid,3,unix_timestamp());
+$$
 create trigger functions_insert after insert on functions
 for each row
 insert into changelog (object,objectid,operation,clock)
@@ -2599,6 +2859,21 @@ create trigger functions_delete before delete on functions
 for each row
 insert into changelog (object,objectid,operation,clock)
 values (7,old.functionid,3,unix_timestamp());
+$$
+create trigger services_housekeeping before delete on services
+for each row
+insert into housekeeper (object,objectid)
+values (2,old.serviceid);
+$$
+create trigger dhosts_housekeeping before delete on dhosts
+for each row
+insert into housekeeper (object,objectid)
+values (3,old.dhostid);
+$$
+create trigger dservices_housekeeping before delete on dservices
+for each row
+insert into housekeeper (object,objectid)
+values (4,old.dserviceid);
 $$
 create trigger trigger_tag_insert after insert on trigger_tag
 for each row
@@ -2765,6 +3040,96 @@ for each row
 insert into changelog (object,objectid,operation,clock)
 values (21,old.hostproxyid,3,unix_timestamp());
 $$
+create trigger cep_rule_insert after insert on cep_rule
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (23,new.cep_ruleid,1,unix_timestamp());
+$$
+create trigger cep_rule_update after update on cep_rule
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (23,old.cep_ruleid,2,unix_timestamp());
+$$
+create trigger cep_rule_delete before delete on cep_rule
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (23,old.cep_ruleid,3,unix_timestamp());
+$$
+create trigger cep_condition_insert after insert on cep_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (24,new.cep_conditionid,1,unix_timestamp());
+$$
+create trigger cep_condition_update after update on cep_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (24,old.cep_conditionid,2,unix_timestamp());
+$$
+create trigger cep_condition_delete before delete on cep_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (24,old.cep_conditionid,3,unix_timestamp());
+$$
+create trigger cep_rule_window_insert after insert on cep_rule_window
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (25,new.cep_ruleid,1,unix_timestamp());
+$$
+create trigger cep_rule_window_update after update on cep_rule_window
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (25,old.cep_ruleid,2,unix_timestamp());
+$$
+create trigger cep_rule_window_delete before delete on cep_rule_window
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (25,old.cep_ruleid,3,unix_timestamp());
+$$
+create trigger cep_operation_insert after insert on cep_operation
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (26,new.cep_operationid,1,unix_timestamp());
+$$
+create trigger cep_operation_update after update on cep_operation
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (26,old.cep_operationid,2,unix_timestamp());
+$$
+create trigger cep_operation_delete before delete on cep_operation
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (26,old.cep_operationid,3,unix_timestamp());
+$$
+create trigger cep_operation_condition_insert after insert on cep_operation_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (27,new.cep_operation_conditionid,1,unix_timestamp());
+$$
+create trigger cep_operation_condition_update after update on cep_operation_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (27,old.cep_operation_conditionid,2,unix_timestamp());
+$$
+create trigger cep_operation_condition_delete before delete on cep_operation_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (27,old.cep_operation_conditionid,3,unix_timestamp());
+$$
+create trigger cep_operation_scope_condition_insert after insert on cep_operation_scope_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (28,new.cep_operation_scope_conditionid,1,unix_timestamp());
+$$
+create trigger cep_operation_scope_condition_update after update on cep_operation_scope_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (28,old.cep_operation_scope_conditionid,2,unix_timestamp());
+$$
+create trigger cep_operation_scope_condition_delete before delete on cep_operation_scope_condition
+for each row
+insert into changelog (object,objectid,operation,clock)
+values (28,old.cep_operation_scope_conditionid,3,unix_timestamp());
+$$
 DELIMITER ;
 ALTER TABLE `users` ADD CONSTRAINT `c_users_1` FOREIGN KEY (`roleid`) REFERENCES `role` (`roleid`) ON DELETE CASCADE;
 ALTER TABLE `users` ADD CONSTRAINT `c_users_2` FOREIGN KEY (`userdirectoryid`) REFERENCES `userdirectory` (`userdirectoryid`);
@@ -2832,8 +3197,8 @@ ALTER TABLE `optemplate` ADD CONSTRAINT `c_optemplate_2` FOREIGN KEY (`templatei
 ALTER TABLE `opconditions` ADD CONSTRAINT `c_opconditions_1` FOREIGN KEY (`operationid`) REFERENCES `operations` (`operationid`) ON DELETE CASCADE;
 ALTER TABLE `conditions` ADD CONSTRAINT `c_conditions_1` FOREIGN KEY (`actionid`) REFERENCES `actions` (`actionid`) ON DELETE CASCADE;
 ALTER TABLE `triggers` ADD CONSTRAINT `c_triggers_1` FOREIGN KEY (`templateid`) REFERENCES `triggers` (`triggerid`);
-ALTER TABLE `trigger_depends` ADD CONSTRAINT `c_trigger_depends_1` FOREIGN KEY (`triggerid_down`) REFERENCES `triggers` (`triggerid`) ON DELETE CASCADE;
-ALTER TABLE `trigger_depends` ADD CONSTRAINT `c_trigger_depends_2` FOREIGN KEY (`triggerid_up`) REFERENCES `triggers` (`triggerid`) ON DELETE CASCADE;
+ALTER TABLE `trigger_depends` ADD CONSTRAINT `c_trigger_depends_1` FOREIGN KEY (`triggerid_down`) REFERENCES `triggers` (`triggerid`);
+ALTER TABLE `trigger_depends` ADD CONSTRAINT `c_trigger_depends_2` FOREIGN KEY (`triggerid_up`) REFERENCES `triggers` (`triggerid`);
 ALTER TABLE `functions` ADD CONSTRAINT `c_functions_1` FOREIGN KEY (`itemid`) REFERENCES `items` (`itemid`);
 ALTER TABLE `functions` ADD CONSTRAINT `c_functions_2` FOREIGN KEY (`triggerid`) REFERENCES `triggers` (`triggerid`);
 ALTER TABLE `graphs` ADD CONSTRAINT `c_graphs_1` FOREIGN KEY (`templateid`) REFERENCES `graphs` (`graphid`) ON DELETE CASCADE;
@@ -2885,6 +3250,8 @@ ALTER TABLE `maintenances_hosts` ADD CONSTRAINT `c_maintenances_hosts_1` FOREIGN
 ALTER TABLE `maintenances_hosts` ADD CONSTRAINT `c_maintenances_hosts_2` FOREIGN KEY (`hostid`) REFERENCES `hosts` (`hostid`) ON DELETE CASCADE;
 ALTER TABLE `maintenances_groups` ADD CONSTRAINT `c_maintenances_groups_1` FOREIGN KEY (`maintenanceid`) REFERENCES `maintenances` (`maintenanceid`) ON DELETE CASCADE;
 ALTER TABLE `maintenances_groups` ADD CONSTRAINT `c_maintenances_groups_2` FOREIGN KEY (`groupid`) REFERENCES `hstgrp` (`groupid`) ON DELETE CASCADE;
+ALTER TABLE `maintenance_trigger` ADD CONSTRAINT `c_maintenance_trigger_1` FOREIGN KEY (`maintenanceid`) REFERENCES `maintenances` (`maintenanceid`) ON DELETE CASCADE;
+ALTER TABLE `maintenance_trigger` ADD CONSTRAINT `c_maintenance_trigger_2` FOREIGN KEY (`triggerid`) REFERENCES `triggers` (`triggerid`) ON DELETE CASCADE;
 ALTER TABLE `maintenances_windows` ADD CONSTRAINT `c_maintenances_windows_1` FOREIGN KEY (`maintenanceid`) REFERENCES `maintenances` (`maintenanceid`) ON DELETE CASCADE;
 ALTER TABLE `maintenances_windows` ADD CONSTRAINT `c_maintenances_windows_2` FOREIGN KEY (`timeperiodid`) REFERENCES `timeperiods` (`timeperiodid`) ON DELETE CASCADE;
 ALTER TABLE `expressions` ADD CONSTRAINT `c_expressions_1` FOREIGN KEY (`regexpid`) REFERENCES `regexps` (`regexpid`) ON DELETE CASCADE;
@@ -2896,13 +3263,12 @@ ALTER TABLE `alerts` ADD CONSTRAINT `c_alerts_5` FOREIGN KEY (`p_eventid`) REFER
 ALTER TABLE `alerts` ADD CONSTRAINT `c_alerts_6` FOREIGN KEY (`acknowledgeid`) REFERENCES `acknowledges` (`acknowledgeid`) ON DELETE CASCADE;
 ALTER TABLE `event_symptom` ADD CONSTRAINT `c_event_symptom_1` FOREIGN KEY (`eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
 ALTER TABLE `event_symptom` ADD CONSTRAINT `c_event_symptom_2` FOREIGN KEY (`cause_eventid`) REFERENCES `events` (`eventid`);
-ALTER TABLE `acknowledges` ADD CONSTRAINT `c_acknowledges_1` FOREIGN KEY (`userid`) REFERENCES `users` (`userid`) ON DELETE CASCADE;
 ALTER TABLE `acknowledges` ADD CONSTRAINT `c_acknowledges_2` FOREIGN KEY (`eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
 ALTER TABLE `service_alarms` ADD CONSTRAINT `c_service_alarms_1` FOREIGN KEY (`serviceid`) REFERENCES `services` (`serviceid`) ON DELETE CASCADE;
 ALTER TABLE `autoreg_host` ADD CONSTRAINT `c_autoreg_host_1` FOREIGN KEY (`proxyid`) REFERENCES `proxy` (`proxyid`) ON DELETE CASCADE;
-ALTER TABLE `dhosts` ADD CONSTRAINT `c_dhosts_1` FOREIGN KEY (`druleid`) REFERENCES `drules` (`druleid`) ON DELETE CASCADE;
-ALTER TABLE `dservices` ADD CONSTRAINT `c_dservices_1` FOREIGN KEY (`dhostid`) REFERENCES `dhosts` (`dhostid`) ON DELETE CASCADE;
-ALTER TABLE `dservices` ADD CONSTRAINT `c_dservices_2` FOREIGN KEY (`dcheckid`) REFERENCES `dchecks` (`dcheckid`) ON DELETE CASCADE;
+ALTER TABLE `dhosts` ADD CONSTRAINT `c_dhosts_1` FOREIGN KEY (`druleid`) REFERENCES `drules` (`druleid`);
+ALTER TABLE `dservices` ADD CONSTRAINT `c_dservices_1` FOREIGN KEY (`dhostid`) REFERENCES `dhosts` (`dhostid`);
+ALTER TABLE `dservices` ADD CONSTRAINT `c_dservices_2` FOREIGN KEY (`dcheckid`) REFERENCES `dchecks` (`dcheckid`);
 ALTER TABLE `graph_discovery` ADD CONSTRAINT `c_graph_discovery_1` FOREIGN KEY (`graphid`) REFERENCES `graphs` (`graphid`) ON DELETE CASCADE;
 ALTER TABLE `graph_discovery` ADD CONSTRAINT `c_graph_discovery_2` FOREIGN KEY (`parent_graphid`) REFERENCES `graphs` (`graphid`);
 ALTER TABLE `host_inventory` ADD CONSTRAINT `c_host_inventory_1` FOREIGN KEY (`hostid`) REFERENCES `hosts` (`hostid`) ON DELETE CASCADE;
@@ -2925,13 +3291,13 @@ ALTER TABLE `opinventory` ADD CONSTRAINT `c_opinventory_1` FOREIGN KEY (`operati
 ALTER TABLE `trigger_tag` ADD CONSTRAINT `c_trigger_tag_1` FOREIGN KEY (`triggerid`) REFERENCES `triggers` (`triggerid`);
 ALTER TABLE `event_tag` ADD CONSTRAINT `c_event_tag_1` FOREIGN KEY (`eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
 ALTER TABLE `problem` ADD CONSTRAINT `c_problem_1` FOREIGN KEY (`eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
-ALTER TABLE `problem` ADD CONSTRAINT `c_problem_2` FOREIGN KEY (`r_eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
+ALTER TABLE `problem` ADD CONSTRAINT `c_problem_2` FOREIGN KEY (`r_eventid`) REFERENCES `events` (`eventid`);
 ALTER TABLE `problem` ADD CONSTRAINT `c_problem_3` FOREIGN KEY (`cause_eventid`) REFERENCES `events` (`eventid`);
 ALTER TABLE `problem_tag` ADD CONSTRAINT `c_problem_tag_1` FOREIGN KEY (`eventid`) REFERENCES `problem` (`eventid`) ON DELETE CASCADE;
 ALTER TABLE `tag_filter` ADD CONSTRAINT `c_tag_filter_1` FOREIGN KEY (`usrgrpid`) REFERENCES `usrgrp` (`usrgrpid`) ON DELETE CASCADE;
 ALTER TABLE `tag_filter` ADD CONSTRAINT `c_tag_filter_2` FOREIGN KEY (`groupid`) REFERENCES `hstgrp` (`groupid`) ON DELETE CASCADE;
 ALTER TABLE `event_recovery` ADD CONSTRAINT `c_event_recovery_1` FOREIGN KEY (`eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
-ALTER TABLE `event_recovery` ADD CONSTRAINT `c_event_recovery_2` FOREIGN KEY (`r_eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
+ALTER TABLE `event_recovery` ADD CONSTRAINT `c_event_recovery_2` FOREIGN KEY (`r_eventid`) REFERENCES `events` (`eventid`);
 ALTER TABLE `event_recovery` ADD CONSTRAINT `c_event_recovery_3` FOREIGN KEY (`c_eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
 ALTER TABLE `corr_condition` ADD CONSTRAINT `c_corr_condition_1` FOREIGN KEY (`correlationid`) REFERENCES `correlation` (`correlationid`) ON DELETE CASCADE;
 ALTER TABLE `corr_condition_tag` ADD CONSTRAINT `c_corr_condition_tag_1` FOREIGN KEY (`corr_conditionid`) REFERENCES `corr_condition` (`corr_conditionid`) ON DELETE CASCADE;
@@ -2974,11 +3340,13 @@ ALTER TABLE `widget_field` ADD CONSTRAINT `c_widget_field_10` FOREIGN KEY (`valu
 ALTER TABLE `widget_field` ADD CONSTRAINT `c_widget_field_11` FOREIGN KEY (`value_mediatypeid`) REFERENCES `media_type` (`mediatypeid`) ON DELETE CASCADE;
 ALTER TABLE `task_check_now` ADD CONSTRAINT `c_task_check_now_1` FOREIGN KEY (`taskid`) REFERENCES `task` (`taskid`) ON DELETE CASCADE;
 ALTER TABLE `event_suppress` ADD CONSTRAINT `c_event_suppress_1` FOREIGN KEY (`eventid`) REFERENCES `events` (`eventid`) ON DELETE CASCADE;
-ALTER TABLE `event_suppress` ADD CONSTRAINT `c_event_suppress_2` FOREIGN KEY (`maintenanceid`) REFERENCES `maintenances` (`maintenanceid`) ON DELETE CASCADE;
 ALTER TABLE `event_suppress` ADD CONSTRAINT `c_event_suppress_3` FOREIGN KEY (`userid`) REFERENCES `users` (`userid`) ON DELETE CASCADE;
 ALTER TABLE `maintenance_tag` ADD CONSTRAINT `c_maintenance_tag_1` FOREIGN KEY (`maintenanceid`) REFERENCES `maintenances` (`maintenanceid`) ON DELETE CASCADE;
+ALTER TABLE `maintenance_eventname` ADD CONSTRAINT `c_maintenance_eventname_1` FOREIGN KEY (`maintenanceid`) REFERENCES `maintenances` (`maintenanceid`) ON DELETE CASCADE;
 ALTER TABLE `lld_macro_path` ADD CONSTRAINT `c_lld_macro_path_1` FOREIGN KEY (`itemid`) REFERENCES `items` (`itemid`) ON DELETE CASCADE;
 ALTER TABLE `host_tag` ADD CONSTRAINT `c_host_tag_1` FOREIGN KEY (`hostid`) REFERENCES `hosts` (`hostid`);
+ALTER TABLE `host_template_cache` ADD CONSTRAINT `c_host_template_cache_1` FOREIGN KEY (`hostid`) REFERENCES `hosts` (`hostid`) ON DELETE CASCADE;
+ALTER TABLE `host_template_cache` ADD CONSTRAINT `c_host_template_cache_2` FOREIGN KEY (`link_hostid`) REFERENCES `hosts` (`hostid`) ON DELETE CASCADE;
 ALTER TABLE `interface_snmp` ADD CONSTRAINT `c_interface_snmp_1` FOREIGN KEY (`interfaceid`) REFERENCES `interface` (`interfaceid`) ON DELETE CASCADE;
 ALTER TABLE `lld_override` ADD CONSTRAINT `c_lld_override_1` FOREIGN KEY (`itemid`) REFERENCES `items` (`itemid`) ON DELETE CASCADE;
 ALTER TABLE `lld_override_condition` ADD CONSTRAINT `c_lld_override_condition_1` FOREIGN KEY (`lld_overrideid`) REFERENCES `lld_override` (`lld_overrideid`) ON DELETE CASCADE;
@@ -3000,6 +3368,8 @@ ALTER TABLE `role_rule` ADD CONSTRAINT `c_role_rule_3` FOREIGN KEY (`value_servi
 ALTER TABLE `token` ADD CONSTRAINT `c_token_1` FOREIGN KEY (`userid`) REFERENCES `users` (`userid`) ON DELETE CASCADE;
 ALTER TABLE `token` ADD CONSTRAINT `c_token_2` FOREIGN KEY (`creator_userid`) REFERENCES `users` (`userid`);
 ALTER TABLE `item_tag` ADD CONSTRAINT `c_item_tag_1` FOREIGN KEY (`itemid`) REFERENCES `items` (`itemid`);
+ALTER TABLE `item_template_cache` ADD CONSTRAINT `c_item_template_cache_1` FOREIGN KEY (`itemid`) REFERENCES `items` (`itemid`) ON DELETE CASCADE;
+ALTER TABLE `item_template_cache` ADD CONSTRAINT `c_item_template_cache_2` FOREIGN KEY (`link_hostid`) REFERENCES `hosts` (`hostid`) ON DELETE CASCADE;
 ALTER TABLE `httptest_tag` ADD CONSTRAINT `c_httptest_tag_1` FOREIGN KEY (`httptestid`) REFERENCES `httptest` (`httptestid`) ON DELETE CASCADE;
 ALTER TABLE `sysmaps_element_tag` ADD CONSTRAINT `c_sysmaps_element_tag_1` FOREIGN KEY (`selementid`) REFERENCES `sysmaps_elements` (`selementid`) ON DELETE CASCADE;
 ALTER TABLE `report` ADD CONSTRAINT `c_report_1` FOREIGN KEY (`userid`) REFERENCES `users` (`userid`) ON DELETE CASCADE;
@@ -3036,6 +3406,11 @@ ALTER TABLE `proxy_rtdata` ADD CONSTRAINT `c_proxy_rtdata_1` FOREIGN KEY (`proxy
 ALTER TABLE `proxy_group_rtdata` ADD CONSTRAINT `c_proxy_group_rtdata_1` FOREIGN KEY (`proxy_groupid`) REFERENCES `proxy_group` (`proxy_groupid`) ON DELETE CASCADE;
 ALTER TABLE `host_proxy` ADD CONSTRAINT `c_host_proxy_1` FOREIGN KEY (`hostid`) REFERENCES `hosts` (`hostid`);
 ALTER TABLE `host_proxy` ADD CONSTRAINT `c_host_proxy_2` FOREIGN KEY (`proxyid`) REFERENCES `proxy` (`proxyid`);
+ALTER TABLE `usrgrp_proxy` ADD CONSTRAINT `c_usrgrp_proxy_1` FOREIGN KEY (`usrgrpid`) REFERENCES `usrgrp` (`usrgrpid`) ON DELETE CASCADE;
+ALTER TABLE `usrgrp_proxy` ADD CONSTRAINT `c_usrgrp_proxy_2` FOREIGN KEY (`proxyid`) REFERENCES `proxy` (`proxyid`) ON DELETE CASCADE;
+ALTER TABLE `usrgrp_proxy_group` ADD CONSTRAINT `c_usrgrp_proxy_group_1` FOREIGN KEY (`usrgrpid`) REFERENCES `usrgrp` (`usrgrpid`) ON DELETE CASCADE;
+ALTER TABLE `usrgrp_proxy_group` ADD CONSTRAINT `c_usrgrp_proxy_group_2` FOREIGN KEY (`proxy_groupid`) REFERENCES `proxy_group` (`proxy_groupid`) ON DELETE CASCADE;
+ALTER TABLE `usrgrp_apm_filter` ADD CONSTRAINT `c_usrgrp_apm_filter_1` FOREIGN KEY (`usrgrpid`) REFERENCES `usrgrp` (`usrgrpid`) ON DELETE CASCADE;
 ALTER TABLE `mfa_totp_secret` ADD CONSTRAINT `c_mfa_totp_secret_1` FOREIGN KEY (`mfaid`) REFERENCES `mfa` (`mfaid`) ON DELETE CASCADE;
 ALTER TABLE `mfa_totp_secret` ADD CONSTRAINT `c_mfa_totp_secret_2` FOREIGN KEY (`userid`) REFERENCES `users` (`userid`) ON DELETE CASCADE;
 ALTER TABLE `settings` ADD CONSTRAINT `c_settings_2` FOREIGN KEY (`value_usrgrpid`) REFERENCES `usrgrp` (`usrgrpid`);
@@ -3043,3 +3418,15 @@ ALTER TABLE `settings` ADD CONSTRAINT `c_settings_3` FOREIGN KEY (`value_hostgro
 ALTER TABLE `settings` ADD CONSTRAINT `c_settings_4` FOREIGN KEY (`value_userdirectoryid`) REFERENCES `userdirectory` (`userdirectoryid`);
 ALTER TABLE `settings` ADD CONSTRAINT `c_settings_5` FOREIGN KEY (`value_mfaid`) REFERENCES `mfa` (`mfaid`);
 ALTER TABLE `lld_macro_export` ADD CONSTRAINT `c_lld_macro_export_1` FOREIGN KEY (`itemid`) REFERENCES `items` (`itemid`) ON DELETE CASCADE;
+ALTER TABLE `device` ADD CONSTRAINT `c_device_1` FOREIGN KEY (`userid`) REFERENCES `users` (`userid`);
+ALTER TABLE `token_device` ADD CONSTRAINT `c_token_device_1` FOREIGN KEY (`tokenid`) REFERENCES `token` (`tokenid`);
+ALTER TABLE `token_device` ADD CONSTRAINT `c_token_device_2` FOREIGN KEY (`deviceid`) REFERENCES `device` (`deviceid`);
+ALTER TABLE `device_key` ADD CONSTRAINT `c_device_key_1` FOREIGN KEY (`deviceid`) REFERENCES `device` (`deviceid`) ON DELETE CASCADE;
+ALTER TABLE `device_enrollment_token` ADD CONSTRAINT `c_device_enrollment_token_1` FOREIGN KEY (`deviceid`) REFERENCES `device` (`deviceid`) ON DELETE CASCADE;
+ALTER TABLE `trigger_rtdata` ADD CONSTRAINT `c_trigger_rtdata_1` FOREIGN KEY (`triggerid`) REFERENCES `triggers` (`triggerid`) ON DELETE CASCADE;
+ALTER TABLE `cep_rule_rtdata` ADD CONSTRAINT `c_cep_rule_rtdata_1` FOREIGN KEY (`cep_ruleid`) REFERENCES `cep_rule` (`cep_ruleid`) ON DELETE CASCADE;
+ALTER TABLE `cep_condition` ADD CONSTRAINT `c_cep_condition_1` FOREIGN KEY (`cep_ruleid`) REFERENCES `cep_rule` (`cep_ruleid`);
+ALTER TABLE `cep_rule_window` ADD CONSTRAINT `c_cep_rule_window_1` FOREIGN KEY (`cep_ruleid`) REFERENCES `cep_rule` (`cep_ruleid`);
+ALTER TABLE `cep_operation` ADD CONSTRAINT `c_cep_operation_1` FOREIGN KEY (`cep_ruleid`) REFERENCES `cep_rule` (`cep_ruleid`);
+ALTER TABLE `cep_operation_condition` ADD CONSTRAINT `c_cep_operation_condition_1` FOREIGN KEY (`cep_operationid`) REFERENCES `cep_operation` (`cep_operationid`);
+ALTER TABLE `cep_operation_scope_condition` ADD CONSTRAINT `c_cep_operation_scope_condition_1` FOREIGN KEY (`cep_operationid`) REFERENCES `cep_operation` (`cep_operationid`);

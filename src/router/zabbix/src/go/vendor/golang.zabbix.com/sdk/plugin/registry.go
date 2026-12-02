@@ -22,23 +22,29 @@ import (
 	"reflect"
 	"regexp"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.zabbix.com/sdk/errs"
 )
 
+var (
+	// Metrics stores map of collectible metrics, its properties, and the plugin that provides it.
+	//nolint:gochecknoglobals
+	Metrics = make(map[string]*Metric)
+	// Plugins stores map of plugins.
+	//nolint:gochecknoglobals
+	Plugins = make(map[string]Accessor)
+
+	metricKeyRe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+)
+
+// Metric defines a collectible metric, its properties, and the plugin that provides it.
 type Metric struct {
 	Plugin      Accessor
 	Key         string
 	Description string
 	UsrPrm      bool
 }
-
-var (
-	Metrics map[string]*Metric  = make(map[string]*Metric)
-	Plugins map[string]Accessor = make(map[string]Accessor)
-
-	metricKeyRe = regexp.MustCompile(`^[A-Za-z0-9\._-]+$`)
-)
 
 // RegisterMetrics registers metrics for the given plugin.
 func RegisterMetrics(impl Accessor, name string, params ...string) error {
@@ -62,6 +68,9 @@ func RegisterMetrics(impl Accessor, name string, params ...string) error {
 	return nil
 }
 
+// Get retrieves the plugin accessor associated with a given metric key.
+//
+//nolint:ireturn, nonamedreturns
 func Get(key string) (acc Accessor, err error) {
 	if m, ok := Metrics[key]; ok {
 		return m.Plugin, nil
@@ -70,11 +79,15 @@ func Get(key string) (acc Accessor, err error) {
 	return nil, UnsupportedMetricError
 }
 
+// ClearRegistry re-initializes the global metric and plugin registries.
 func ClearRegistry() {
 	Metrics = make(map[string]*Metric)
 	Plugins = make(map[string]Accessor)
 }
 
+// GetByName retrieves a registered plugin by its unique name.
+//
+//nolint:ireturn, nonamedreturns
 func GetByName(name string) (acc Accessor, err error) {
 	if p, ok := Plugins[name]; ok {
 		return p, nil
@@ -83,6 +96,7 @@ func GetByName(name string) (acc Accessor, err error) {
 	return nil, errs.Errorf("unknown plugin %q", name)
 }
 
+// ClearUserParamMetrics removes all user-parameter metrics from the global registry and returns them.
 func ClearUserParamMetrics() map[string]*Metric {
 	metricsFallback := make(map[string]*Metric)
 
@@ -97,12 +111,14 @@ func ClearUserParamMetrics() map[string]*Metric {
 	return metricsFallback
 }
 
+// RestoreUserParamMetrics restores a set of user-parameter metrics to the global registry.
 func RestoreUserParamMetrics(metrics map[string]*Metric) {
 	for key, metric := range metrics {
 		Metrics[key] = metric
 	}
 }
 
+//nolint:gocyclo,cyclop,gocognit
 func registerMetric(plugin Accessor, name, key, description string) error {
 	var usrprm bool
 
@@ -115,7 +131,7 @@ func registerMetric(plugin Accessor, name, key, description string) error {
 		return errs.Errorf(`cannot register metric "%s" with empty description`, key)
 	}
 
-	if unicode.IsLower([]rune(description)[0]) {
+	if r, _ := utf8.DecodeRuneInString(description); r != utf8.RuneError && unicode.IsLower(r) {
 		return errs.Errorf(
 			`cannot register metric "%s" with description without capital first letter: "%s"`,
 			key,
@@ -135,7 +151,7 @@ func registerMetric(plugin Accessor, name, key, description string) error {
 	}
 
 	t := reflect.TypeOf(plugin)
-	for i := 0; i < t.NumMethod(); i++ {
+	for i := range t.NumMethod() {
 		method := t.Method(i)
 		switch method.Name {
 		case "Export":

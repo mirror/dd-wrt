@@ -139,6 +139,14 @@ msgid_plural "%1$s actions"
 msgstr[0] "%1$s actie"
 msgstr[1] "%1$s acties"
 
+#: include/actions.inc.php:1960
+#, c-format
+msgctxt "screen reader"
+msgid "%1$s action have been taken"
+msgid_plural "%1$s actions have been taken"
+msgstr[0] ""
+msgstr[1] ""
+
 #: jsLoader.php:321
 #, c-format
 msgid "%1$s characters"
@@ -148,6 +156,12 @@ msgstr "%1$s karakters"
 #, c-format
 msgid "%1$s characters remaining"
 msgstr "%1$s resterende tekens"
+
+#: app/views/administration.housekeeping.edit.php:165
+#: app/views/administration.housekeeping.edit.php:166
+#, c-format
+msgid "%1$s data storage period"
+msgstr ""
 
 #: app/views/popup.acknowledge.edit.php:60
 #: app/views/popup.acknowledge.edit.php:65
@@ -302,19 +316,19 @@ msgid "%1$s: %2$s"
 msgstr "%1$s: %2$s"
 
 #: include/classes/server/CZabbixServer.php:740
-#: include/classes/setup/CSetupWizard.php:1459
+#: include/classes/setup/CSetupWizard.php:1460
 #, c-format
 msgid "%1$s: %2$s."
 msgstr ""
 
 #: include/classes/server/CZabbixServer.php:746
-#: include/classes/setup/CSetupWizard.php:1465
+#: include/classes/setup/CSetupWizard.php:1466
 #, c-format
 msgid "%1$s: file is not readable."
 msgstr ""
 
 #: include/classes/server/CZabbixServer.php:743
-#: include/classes/setup/CSetupWizard.php:1462
+#: include/classes/setup/CSetupWizard.php:1463
 #, c-format
 msgid "%1$s: invalid path or file not found."
 msgstr ""
@@ -357,6 +371,10 @@ msgstr "(0 - gebruik actie standaard)"
 msgid "(Only super admins can create groups)"
 msgstr "(Alleen hoofdbeheerders kunnen groepen aanmaken)"
 
+#: include/forms.inc.php:969
+msgid "(created by LLD)"
+msgstr ""
+
 #: app/partials/configuration.tags.tab.php:86
 #: app/partials/hostmacros.inherited.list.html.php:204
 #: app/partials/hostmacros.list.html.php:105
@@ -383,6 +401,11 @@ msgstr "(gekoppeld door hostdetectie)"
 msgid "(no proxy)"
 msgstr "(geen proxy)"
 
+#: include/classes/helpers/CProxyHelper.php:225
+#, c-format
+msgid "+ %1$d more"
+msgstr ""
+
 #: include/classes/setup/CSetupWizard.php:541
 msgid "0 - use default port"
 msgstr "0 - gebruik standaard poort"
@@ -395,6 +418,10 @@ msgstr "0 of 1"
 #: app/views/administration.queue.overview.proxy.php:50
 msgid "1 minute"
 msgstr "1 minuut"
+
+#: app/views/ceprule.edit.php:192
+msgid "1) \"Event occurred\""
+msgstr ""
 
 #: app/views/host.wizard.edit.php:861
 msgid "1. Install Java Gateway on the same machine running Zabbix server by following the instructions in"
@@ -410,6 +437,10 @@ msgstr "10 seconden"
 msgid "12-hour"
 msgstr "12-uur"
 
+#: app/views/ceprule.edit.php:193
+msgid "2) \"Event added to window\""
+msgstr ""
+
 #: app/views/host.wizard.edit.php:867
 msgid "2. Configure your Java application to support remote JMX monitoring. For example:"
 msgstr ""
@@ -422,6 +453,10 @@ msgstr "24-uur"
 #: app/views/popup.sla.edit.php:101 include/classes/helpers/CSlaHelper.php:254
 msgid "24x7"
 msgstr "24x7"
+
+#: app/views/ceprule.edit.php:194
+msgid "3) \"Event evicted\""
+msgstr ""
 
 #: app/views/administration.queue.overview.php:49
 #: app/views/administration.queue.overview.proxy.php:49
@@ -483,6 +518,10 @@ msgstr ""
 #: include/classes/helpers/CItemGeneralHelper.php:399
 #: include/classes/helpers/CItemGeneralHelper.php:407
 msgid "A floating point value is expected."
+msgstr ""
+
+#: app/controllers/CControllerPopupAcknowledgeCreate.php:89
+msgid "A message or at least one operation is required."
 msgstr ""
 
 #: app/views/host.wizard.edit.php:139
@@ -562,6 +601,34 @@ msgstr "API-token bijgewerkt"
 #: include/classes/helpers/CRoleHelper.php:495 include/html.inc.php:848
 msgid "API tokens"
 msgstr "API-tokens"
+
+#: app/views/administration.apm.db.edit.php:25
+#: app/views/administration.apm.db.edit.php:124 app/views/proxy.edit.php:458
+#: include/classes/helpers/CMenuHelper.php:96
+#: include/classes/helpers/CMenuHelper.php:367
+#: include/classes/helpers/CRoleHelper.php:386
+msgid "APM"
+msgstr ""
+
+#: include/classes/db/ApmDb.php:130
+msgid "APM DB is not configured."
+msgstr ""
+
+#: app/controllers/CControllerApmDbEdit.php:39
+msgid "APM data source"
+msgstr ""
+
+#: app/controllers/CControllerApmDbUpdate.php:82
+msgid "APM data source updated."
+msgstr ""
+
+#: app/views/usergroup.edit.php:418
+msgid "APM filter"
+msgstr ""
+
+#: include/classes/data/CItemData.php:2838
+msgid "APM statistics for <type>. Returns JSON."
+msgstr ""
 
 #: widgets/gauge/includes/WidgetForm.php:265
 #: widgets/item/includes/WidgetForm.php:209
@@ -818,6 +885,11 @@ msgstr "Actief"
 msgid "Active checks"
 msgstr "Actieve controles"
 
+#: app/controllers/CControllerPopupGeneric.php:553
+#: app/views/popup.media.edit.php:116
+msgid "Active devices"
+msgstr ""
+
 #: app/views/maintenance.edit.php:144 app/views/maintenance.list.php:96
 msgid "Active since"
 msgstr "Actief sinds"
@@ -825,6 +897,11 @@ msgstr "Actief sinds"
 #: app/views/maintenance.edit.php:154 app/views/maintenance.list.php:97
 msgid "Active till"
 msgstr "Actief tot"
+
+#: app/controllers/CControllerMaintenanceEdit.php:216
+#, c-format
+msgid "Ad-hoc: %1$s"
+msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:204
 #: app/partials/action.operations.php:134
@@ -1025,6 +1102,15 @@ msgstr "Onderliggende dienst toevoegen"
 msgid "Add child services"
 msgstr "Onderliggende diensten toevoegen"
 
+#: jsLoader.php:283
+msgid "Add columns in the Customize table panel"
+msgstr ""
+
+#: app/views/user.device.init.view.php:93 app/views/user.device.list.php:31
+#: app/views/userprofile.device.list.php:31
+msgid "Add device"
+msgstr ""
+
 #: app/partials/configuration.valuemap.php:57
 msgid "Add from host"
 msgstr "Toevoegen vanaf host"
@@ -1032,6 +1118,10 @@ msgstr "Toevoegen vanaf host"
 #: app/partials/configuration.valuemap.php:54
 msgid "Add from template"
 msgstr "Toevoegen vanuit sjabloon"
+
+#: app/controllers/CControllerFavoriteDelete.php:65 include/html.inc.php:178
+msgid "Add graph to Favorite graphs widget"
+msgstr ""
 
 #: include/actions.inc.php:629 include/actions.inc.php:860
 msgid "Add host"
@@ -1055,6 +1145,10 @@ msgstr "Hosttrigger toevoegen"
 #: widgets/svggraph/includes/CWidgetFieldDataSetView.php:263
 msgid "Add item"
 msgstr "Item toevoegen"
+
+#: app/controllers/CControllerFavoriteDelete.php:64 include/html.inc.php:177
+msgid "Add map to Favorite maps widget"
+msgstr ""
 
 #: app/partials/massupdate.macros.tab.php:96
 #: app/partials/massupdate.valuemaps.tab.php:38
@@ -1142,6 +1236,10 @@ msgstr "Widget toevoegen"
 #: app/controllers/CControllerPopupImportCompare.php:167
 msgid "Added"
 msgstr "Toegevoegd"
+
+#: app/views/user.device.list.php:123 app/views/userprofile.device.list.php:45
+msgid "Added on"
+msgstr ""
 
 #: jsLoader.php:333
 #, c-format
@@ -1291,9 +1389,23 @@ msgstr ""
 msgid "Aggregate"
 msgstr "Geaggregeerd"
 
+#: widgets/topitems/views/column.edit.php:283
+msgid "Aggregate columns"
+msgstr ""
+
 #: app/views/popup.triggerexpr.php:126
 msgid "Aggregate functions"
 msgstr "Geaggregeerde functies"
+
+#: app/views/popup.telemetry.aggregatedcolumn.edit.php:75
+msgid "Aggregated column"
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:736
+#: app/partials/lldrule.edit.lldrule.tab.php:700
+#: app/partials/lldrule.edit.prototype.tab.php:700
+msgid "Aggregated columns"
+msgstr ""
 
 #: widgets/piechart/includes/CWidgetFieldDataSetView.php:283
 msgid "Aggregates each item in the data set."
@@ -1309,10 +1421,22 @@ msgstr "Voegt de hele gegevensset samen."
 msgid "Aggregation function"
 msgstr "Aggregatiefunctie"
 
+#: widgets/item/views/widget.edit.php:85 widgets/item/views/widget.edit.php:90
+#: widgets/tophosts/views/column.edit.php:330
+#: widgets/topitems/views/column.edit.php:256
+msgid "Aggregation function does not affect the sparkline."
+msgstr ""
+
 #: widgets/svggraph/includes/CWidgetFieldDataSetView.php:406
 #: widgets/tophosts/views/column.edit.php:165
 msgid "Aggregation interval"
 msgstr "Aggregatie-interval"
+
+#: app/views/js/apm.metric.list.js.php:200
+#: app/views/js/apm.metric.list.js.php:750
+#: app/views/js/apm.metric.list.js.php:780
+msgid "Aggregation temporality"
+msgstr ""
 
 #: include/actions.inc.php:2048
 msgid "Alert message"
@@ -1330,6 +1454,16 @@ msgstr "Algoritme"
 #: include/hosts.inc.php:114
 msgid "Alias"
 msgstr "Alias"
+
+#: app/controllers/CControllerItemCreate.php:447
+#: app/controllers/CControllerItemPrototypeCreate.php:447
+#: app/controllers/CControllerItemPrototypeUpdate.php:435
+#: app/controllers/CControllerItemUpdate.php:447
+#: app/controllers/CControllerLldRuleUpdateGeneral.php:606
+#: app/controllers/CControllerPopupItemTestEdit.php:162
+#: app/controllers/CControllerPopupTelemetryAggregatedColumnEdit.php:77
+msgid "Alias is not unique."
+msgstr ""
 
 #: include/views/monitoring.sysmap.constructor.php:75
 msgid "Align map elements"
@@ -1379,6 +1513,15 @@ msgstr ""
 #: app/views/monitoring.dashboard.view.php:189
 msgid "All dashboards"
 msgstr "Alle dashboards"
+
+#: app/partials/ceprule.modal.operation.php:335
+#: include/classes/helpers/CCepRuleHelper.php:483
+msgid "All events"
+msgstr ""
+
+#: app/partials/ceprule.modal.operation.php:326
+msgid "All events - applies the operation to every event in the window. You can filter which events to include."
+msgstr ""
 
 #: app/views/monitoring.charts.view.php:82
 msgid "All graphs"
@@ -1610,9 +1753,18 @@ msgstr "Alle bestaande sjabloon entiteiten die niet aanwezig zijn in het importb
 msgid "Apache, AWS, MySQL, etc."
 msgstr ""
 
+#: include/classes/setup/CSetupWizard.php:745
+#: include/classes/setup/CSetupWizard.php:1081
+msgid "AppRole"
+msgstr ""
+
 #: include/classes/core/CJsonRpc.php:225
 msgid "Application error."
 msgstr "Applicatie fout."
+
+#: app/partials/ceprule.modal.operation.php:321 app/views/ceprule.edit.php:238
+msgid "Applies to"
+msgstr ""
 
 #: app/partials/timeselector.filter.php:104
 #: app/views/dashboard.page.properties.edit.php:64
@@ -1661,6 +1813,11 @@ msgstr "Boog achtergrond"
 #: widgets/gauge/includes/WidgetForm.php:305
 msgid "Arc size"
 msgstr "Boog grootte"
+
+#: jsLoader.php:267
+#, c-format
+msgid "Are you sure you want to delete %1$s? This action cannot be undone."
+msgstr ""
 
 #: app/views/popup.tabfilter.edit.php:76
 msgid "Are you sure you want to delete this filter?"
@@ -1736,6 +1893,11 @@ msgstr "Om %1$s op dag %2$s van elke %3$s"
 msgid "At (hour:minute)"
 msgstr "Op (uur:minuut)"
 
+#: include/classes/validators/CFormValidator.php:2323 jsLoader.php:418
+#, c-format
+msgid "At least %1$d items based on field \"%2$s\" rules"
+msgstr ""
+
 #: include/classes/api/services/CAuthentication.php:153
 msgid "At least one LDAP server must exist."
 msgstr "Er moet ten minste één LDAP-server bestaan."
@@ -1763,9 +1925,42 @@ msgstr "Ten minste één actie is verplicht."
 msgid "At least one active user must exist with role \"%1$s\"."
 msgstr "Er moet ten minste één actieve gebruiker bestaan met rol \"%1$s\"."
 
+#: app/controllers/CControllerItemCreate.php:445
+#: app/controllers/CControllerItemCreate.php:446
+#: app/controllers/CControllerItemPrototypeCreate.php:445
+#: app/controllers/CControllerItemPrototypeCreate.php:446
+#: app/controllers/CControllerItemPrototypeUpdate.php:433
+#: app/controllers/CControllerItemPrototypeUpdate.php:434
+#: app/controllers/CControllerItemUpdate.php:445
+#: app/controllers/CControllerItemUpdate.php:446
+#: app/controllers/CControllerLldRuleUpdateGeneral.php:604
+#: app/controllers/CControllerLldRuleUpdateGeneral.php:605
+#: app/controllers/CControllerPopupItemTestEdit.php:160
+#: app/controllers/CControllerPopupItemTestEdit.php:161
+msgid "At least one aggregated column must be specified."
+msgstr ""
+
+#: app/controllers/CControllerMaintenanceTimePeriodCheck.php:40
+msgid "At least one day must be selected."
+msgstr ""
+
 #: include/classes/api/services/CMaintenance.php:686
 msgid "At least one day of the week or day of the month must be specified."
 msgstr "Er moet minimaal één dag van de week of dag van de maand worden opgegeven."
+
+#: app/controllers/CControllerAutoregUpdate.php:30
+msgid "At least one encryption level must be selected."
+msgstr ""
+
+#: app/controllers/CControllerSlaCreate.php:53
+#: app/controllers/CControllerSlaUpdate.php:54
+msgid "At least one entry should be selected."
+msgstr ""
+
+#: app/controllers/CControllerRegExCreate.php:54
+#: app/controllers/CControllerRegExUpdate.php:55
+msgid "At least one expression must be added."
+msgstr ""
 
 #: app/controllers/CControllerMaintenanceCreate.php:62
 #: app/controllers/CControllerMaintenanceUpdate.php:63
@@ -1774,6 +1969,25 @@ msgstr "Er moet minimaal één dag van de week of dag van de maand worden opgege
 #: include/classes/api/services/CMaintenance.php:577
 msgid "At least one host group or host must be selected."
 msgstr "Er moet ten minste één hostgroep of host worden geselecteerd."
+
+#: app/controllers/CControllerMaintenanceCreate.php:87
+#: app/controllers/CControllerMaintenanceUpdate.php:88
+#: app/views/maintenance.edit.php:301
+#: include/classes/api/services/CMaintenance.php:688
+#: include/classes/api/services/CMaintenance.php:706
+msgid "At least one host group, host or trigger must be selected."
+msgstr ""
+
+#: app/controllers/CControllerGraphPrototypeCreate.php:116
+#: app/controllers/CControllerGraphPrototypeUpdate.php:118
+msgid "At least one item must be a prototype"
+msgstr ""
+
+#: app/controllers/CControllerMaintenanceCreate.php:57
+#: app/controllers/CControllerMaintenanceTimePeriodCheck.php:45
+#: app/controllers/CControllerMaintenanceUpdate.php:58
+msgid "At least one month must be selected."
+msgstr ""
 
 #: include/classes/helpers/CItemGeneralHelper.php:411
 msgid "At least one of \"min\" or \"max\" parameters should be specified."
@@ -1791,6 +2005,11 @@ msgstr "Ten minste één van MySQL, PostgreSQL of Oracle moet worden ondersteund
 msgid "At least one operation must be selected."
 msgstr "Er moet ten minste één bewerking worden geselecteerd."
 
+#: app/controllers/CControllerCepRuleCreate.php:184
+#: app/controllers/CControllerCepRuleUpdate.php:185
+msgid "At least one operation must execute when pattern matched."
+msgstr ""
+
 #: app/views/popup.action.edit.php:179 app/views/popup.action.edit.php:252
 msgid "At least one operation must exist."
 msgstr "Er moet ten minste één bewerking bestaan."
@@ -1803,6 +2022,16 @@ msgstr "Ten minste één parameter \"%1$s\" of \"%2$s\" moet ingeschakeld zijn."
 #: widgets/gauge/views/widget.edit.php:50
 msgid "At least one parameter must be enabled."
 msgstr "Er moet ten minste één parameter zijn ingeschakeld."
+
+#: app/controllers/CControllerMaintenanceCreate.php:40
+#: app/controllers/CControllerMaintenanceUpdate.php:41
+msgid "At least one period must be added."
+msgstr ""
+
+#: app/controllers/CControllerConnectorCreate.php:44
+#: app/controllers/CControllerConnectorUpdate.php:45
+msgid "At least one type of information must be selected."
+msgstr ""
 
 #: app/controllers/CControllerPopupAcknowledgeCreate.php:283
 msgid "At least one update operation or message is mandatory"
@@ -1819,6 +2048,14 @@ msgstr "Er moet ten minste één gebruiker of gebruikersgroep zijn geselecteerd.
 #: include/classes/api/services/CReport.php:363
 msgid "At least one user or user group must be specified."
 msgstr "Er moet minimaal één gebruiker of gebruikersgroep worden opgegeven."
+
+#: app/controllers/CControllerMaintenanceCreate.php:61
+#: app/controllers/CControllerMaintenanceCreate.php:65
+#: app/controllers/CControllerMaintenanceTimePeriodCheck.php:57
+#: app/controllers/CControllerMaintenanceUpdate.php:62
+#: app/controllers/CControllerMaintenanceUpdate.php:66
+msgid "At least one weekday must be selected."
+msgstr ""
 
 #: app/views/administration.mediatype.edit.php:354
 #: app/views/mediatype.edit.php:464
@@ -1837,6 +2074,29 @@ msgstr "Pogingen"
 #: app/views/popup.mediatypemapping.edit.php:59
 msgid "Attribute"
 msgstr "Attribuut"
+
+#: app/views/popup.telemetry.condition.edit.php:54
+msgid "Attribute key"
+msgstr ""
+
+#: app/controllers/CControllerProxyCreate.php:131
+#: app/controllers/CControllerProxyUpdate.php:130
+msgid "Attribute key and category are not unique."
+msgstr ""
+
+#: app/controllers/CControllerUsergroupCreate.php:96
+#: app/controllers/CControllerUsergroupUpdate.php:97
+msgid "Attribute key, value and category are not unique."
+msgstr ""
+
+#: app/views/popup.telemetry.condition.edit.php:67
+msgid "Attribute value"
+msgstr ""
+
+#: app/views/apm.metric.list.php:83 app/views/js/apm.metric.list.js.php:210
+#: app/views/js/apm.metric.list.js.php:851
+msgid "Attributes"
+msgstr ""
 
 #: app/views/administration.geomaps.edit.php:86
 msgid "Attribution text"
@@ -1917,6 +2177,10 @@ msgstr "Authenticatie wachtwoordzin"
 #: app/views/popup.itemtestedit.view.php:204
 msgid "Authentication protocol"
 msgstr "Authenticatie protocol"
+
+#: include/classes/vaults/CVaultHashiCorp.php:79
+msgid "Authentication role ID and secret ID must be empty if authentication token is provided."
+msgstr ""
 
 #: app/controllers/CControllerAuthenticationUpdate.php:302
 msgid "Authentication settings updated"
@@ -2121,6 +2385,11 @@ msgstr "Basis kleur"
 msgid "Basic"
 msgstr "Basis"
 
+#: app/views/js/apm.log.list.js.php:594 app/views/js/apm.metric.list.js.php:803
+#: app/views/js/apm.trace.list.js.php:583
+msgid "Basic information"
+msgstr ""
+
 #: app/views/connector.edit.php:132
 msgid "Bearer"
 msgstr "Toonder"
@@ -2175,6 +2444,10 @@ msgstr "Geblokkeerd"
 #: include/classes/core/ZBase.php:380
 msgid "Blue"
 msgstr "Blauw"
+
+#: include/classes/core/ZBase.php:376
+msgid "Blue (classic)"
+msgstr ""
 
 #: app/views/webscenario.step.edit.php:250
 #: include/views/configuration.host.discovery.edit.php:383
@@ -2244,10 +2517,10 @@ msgstr ""
 msgid "Both passwords must be equal."
 msgstr "Beide wachtwoorden moeten gelijk zijn."
 
-#: app/controllers/CControllerItemCreate.php:264
-#: app/controllers/CControllerItemPrototypeCreate.php:279
-#: app/controllers/CControllerItemPrototypeUpdate.php:267
-#: app/controllers/CControllerItemUpdate.php:264
+#: app/controllers/CControllerItemCreate.php:256
+#: app/controllers/CControllerItemPrototypeCreate.php:269
+#: app/controllers/CControllerItemPrototypeUpdate.php:257
+#: app/controllers/CControllerItemUpdate.php:256
 msgid "Both username and password should be either present or empty."
 msgstr ""
 
@@ -2270,6 +2543,14 @@ msgstr "Onderste N"
 msgid "Brackets to specify IPv6 addresses"
 msgstr ""
 
+#: app/views/mediatype.edit.php:464
+msgid "Bridge Adapter connection details can be found in Zabbix configuration file."
+msgstr ""
+
+#: app/views/mediatype.edit.php:463
+msgid "Bridge adapter connection"
+msgstr ""
+
 #: jsLoader.php:266
 msgid "Bring forward"
 msgstr "Breng voorwaards"
@@ -2287,6 +2568,11 @@ msgstr "Browser"
 msgid "Bulgarian (bg_BG)"
 msgstr "Bulgaars (bg_NG)"
 
+#: app/controllers/CControllerProxyEdit.php:156
+#, c-format
+msgid "By adding the proxy to a proxy group, it will be removed from proxy allow/deny lists of the following user groups: %1$s."
+msgstr ""
+
 #: report2.php:191
 msgid "By host"
 msgstr "Op host"
@@ -2299,6 +2585,15 @@ msgstr "Door mij"
 #: report2.php:192
 msgid "By trigger template"
 msgstr "Op trigger template"
+
+#: include/classes/api/services/CCepRule.php:957
+#, c-format
+msgid "CEP rule \"%1$s\" already exists."
+msgstr ""
+
+#: app/controllers/CControllerPopup.php:43
+msgid "CEP rule edit"
+msgstr ""
 
 #: app/views/administration.proxy.list.php:161
 #: app/views/administration.proxy.list.php:177
@@ -2452,10 +2747,32 @@ msgstr "Kan geen niet-numeriek item aan \"%1$s\" aan grafiek-prototype \"%2$s\" 
 msgid "Cannot add action"
 msgstr "kan actie niet toevoegen"
 
+#: app/controllers/CControllerCepRuleCreate.php:207
+#: app/controllers/CControllerCepRuleCreate.php:234
+msgid "Cannot add complex event processing rule"
+msgstr ""
+
 #: jsLoader.php:133
 #, c-format
 msgid "Cannot add dashboard page: maximum number of %1$d dashboard pages has been added."
 msgstr "Kan dashboardpagina niet toevoegen: maximaal van %1$d dashboardpagina's zijn toegevoegd."
+
+#: app/controllers/CControllerUserDeviceInit.php:39
+#: app/controllers/CControllerUserDeviceInit.php:88
+msgid "Cannot add device"
+msgstr ""
+
+#: include/classes/server/CZabbixServer.php:679
+msgid "Cannot add device because the device limit has been reached. Please remove redundant devices, or contact your system administrator."
+msgstr ""
+
+#: include/classes/server/CZabbixServer.php:677
+msgid "Cannot add device. Please contact your system administrator."
+msgstr ""
+
+#: include/classes/server/CZabbixServer.php:678
+msgid "Cannot add device. Please try again later. If error persists, please contact your system administrator."
+msgstr ""
 
 #: host_discovery_prototypes.php:518
 msgid "Cannot add discovery prototype"
@@ -2518,6 +2835,13 @@ msgid_plural "Cannot add modules: %1$s."
 msgstr[0] "Kan module niet toevoegen: %1$s."
 msgstr[1] "Kan modules niet toevoegen: %1$s."
 
+#: app/controllers/CControllerGraphCreate.php:111
+#: app/controllers/CControllerGraphPrototypeCreate.php:121
+#: app/controllers/CControllerGraphPrototypeUpdate.php:123
+#: app/controllers/CControllerGraphUpdate.php:113
+msgid "Cannot add more than one item with type \"Graph sum\""
+msgstr ""
+
 #: include/classes/api/services/CGraph.php:42
 #, c-format
 msgid "Cannot add more than one item with type \"Graph sum\" on graph \"%1$s\"."
@@ -2563,6 +2887,10 @@ msgstr "Kan script niet toevoegen"
 #: widgets/navtree/views/navtreeitem.edit.php:72
 msgid "Cannot add submaps. Max depth reached."
 msgstr "Kan geen onderliggende kaarten toevoegen. Maximale diepte bereikt."
+
+#: app/controllers/CControllerPopupScheduledReportSubscriptionCheck.php:85
+msgid "Cannot add subscription"
+msgstr ""
 
 #: app/controllers/CControllerTemplateCreate.php:49
 #: app/controllers/CControllerTemplateCreate.php:171
@@ -2918,6 +3246,12 @@ msgid_plural "Cannot delete event correlations"
 msgstr[0] "Kan gebeurtenis correlatie niet verwijderen"
 msgstr[1] "Kan geen gebeurtenis correlaties verwijderen."
 
+#: app/controllers/CControllerCepRuleDelete.php:70
+msgid "Cannot delete event processing rule"
+msgid_plural "Cannot delete event processing rules"
+msgstr[0] ""
+msgstr[1] ""
+
 #: graphs.php:281 graphs.php:338
 msgid "Cannot delete graph"
 msgid_plural "Cannot delete graphs"
@@ -2941,6 +3275,13 @@ msgstr[1] "Kan hosts niet verwijderen"
 msgid "Cannot delete host \"%1$s\": %2$s."
 msgstr ""
 
+#: include/classes/api/services/CHost.php:1352
+#, c-format
+msgid "Cannot delete host %1$s because maintenance \"%2$s\" must contain at least one host group, host or trigger."
+msgid_plural "Cannot delete hosts %1$s because maintenance \"%2$s\" must contain at least one host group, host or trigger."
+msgstr[0] ""
+msgstr[1] ""
+
 #: include/classes/api/services/CHost.php:1461
 #, c-format
 msgid "Cannot delete host %1$s because maintenance \"%2$s\" must contain at least one host or host group."
@@ -2958,6 +3299,13 @@ msgstr[1] "Kan host groepen niet verwijderen"
 #, c-format
 msgid "Cannot delete host group \"%1$s\": %2$s."
 msgstr ""
+
+#: include/classes/api/services/CHostGroup.php:796
+#, c-format
+msgid "Cannot delete host group %1$s because maintenance \"%2$s\" must contain at least one host group, host or trigger."
+msgid_plural "Cannot delete host groups %1$s because maintenance \"%2$s\" must contain at least one host group, host or trigger."
+msgstr[0] ""
+msgstr[1] ""
 
 #: include/classes/api/services/CHostGroup.php:858
 #, c-format
@@ -3146,6 +3494,13 @@ msgstr[1] "Kan triggers niet verwijderen"
 msgid "Cannot delete trigger \"%1$s\": %2$s."
 msgstr ""
 
+#: include/classes/api/managers/CTriggerManager.php:128
+#, c-format
+msgid "Cannot delete trigger %1$s because maintenance \"%2$s\" must contain at least one host group, host or trigger."
+msgid_plural "Cannot delete triggers %1$s because maintenance \"%2$s\" must contain at least one host group, host or trigger."
+msgstr[0] ""
+msgstr[1] ""
+
 #: app/controllers/CControllerTriggerPrototypeDelete.php:72
 msgid "Cannot delete trigger prototype"
 msgid_plural "Cannot delete trigger prototypes"
@@ -3238,6 +3593,12 @@ msgid_plural "Cannot disable event correlations"
 msgstr[0] "Kan gebeurtenis correlatie niet uitschakelen"
 msgstr[1] "Kan gebeurtenis correlaties niet uitschakelen"
 
+#: app/controllers/CControllerCepRuleDisable.php:86
+msgid "Cannot disable event processing rule"
+msgid_plural "Cannot disable event processing rules"
+msgstr[0] ""
+msgstr[1] ""
+
 #: app/controllers/CControllerHostGroupDisable.php:91
 #: app/controllers/CControllerPopupMassupdateHost.php:498
 #: app/controllers/CControllerProxyHostDisable.php:93
@@ -3316,6 +3677,11 @@ msgid_plural "Cannot enable connectors"
 msgstr[0] "Kan connector niet inschakelen"
 msgstr[1] "Kan connectors niet inschakelen"
 
+#: include/classes/api/services/CRole.php:851
+#, c-format
+msgid "Cannot enable device action \"%2$s\" for user role \"%1$s\" because device access is disabled."
+msgstr ""
+
 #: host_discovery_prototypes.php:585
 msgid "Cannot enable discovery prototype"
 msgid_plural "Cannot enable discovery prototypes"
@@ -3333,6 +3699,12 @@ msgid "Cannot enable event correlation"
 msgid_plural "Cannot enable event correlations"
 msgstr[0] "Kan gebeurtenis correlatie niet inschakelen"
 msgstr[1] "Kan gebeurtenis correlaties niet inschakelen"
+
+#: app/controllers/CControllerCepRuleEnable.php:86
+msgid "Cannot enable event processing rule"
+msgid_plural "Cannot enable event processing rules"
+msgstr[0] ""
+msgstr[1] ""
 
 #: app/controllers/CControllerHostGroupEnable.php:91
 #: app/controllers/CControllerPopupMassupdateHost.php:497
@@ -3447,6 +3819,11 @@ msgstr "Kan gastheer groep \"%1$s\" niet vinden voor host prototype \"%2$s\" van
 #: include/classes/import/CConfigurationImport.php:1326
 #, c-format
 msgid "Cannot find host group \"%1$s\" for host prototype \"%2$s\" of discovery rule prototype \"%3$s\" on \"%4$s\"."
+msgstr ""
+
+#: include/classes/import/importers/CDashboardImporterGeneral.php:57
+#, c-format
+msgid "Cannot find host group \"%1$s\" used in dashboard \"%2$s\"."
 msgstr ""
 
 #: include/classes/api/services/CDiscoveryRule.php:3350
@@ -4159,6 +4536,10 @@ msgstr ""
 msgid "Cannot read the response, check connection with the Zabbix server \"%1$s\"."
 msgstr "Kan het antwoord niet lezen. Controleer de verbinding met Zabbix server \"%1$s\"."
 
+#: app/controllers/CControllerUserDeviceDelete.php:120
+msgid "Cannot remove device"
+msgstr ""
+
 #: app/controllers/CControllerPopupMassupdateHost.php:363
 #, c-format
 msgid "Cannot remove the tag with name \"%1$s\" and value \"%2$s\", defined in a host prototype, from host \"%3$s\"."
@@ -4173,6 +4554,10 @@ msgid "Cannot reset TOTP secret"
 msgid_plural "Cannot reset TOTP secrets"
 msgstr[0] ""
 msgstr[1] ""
+
+#: app/controllers/CControllerCepRuleResetTimeWindows.php:62
+msgid "Cannot reset rule time windows"
+msgstr ""
 
 #: include/classes/api/services/CDRule.php:273
 #: include/classes/api/services/CDRule.php:433
@@ -4279,6 +4664,10 @@ msgstr ""
 msgid "Cannot switch host for interface."
 msgstr "Kan de host interface niet omschakelen."
 
+#: app/controllers/CControllerApmDbTest.php:36
+msgid "Cannot test configuration"
+msgstr ""
+
 #: app/controllers/CControllerMediatypeTestEdit.php:75
 #: app/controllers/CControllerMediatypeTestSend.php:84
 msgid "Cannot test disabled media type."
@@ -4289,6 +4678,15 @@ msgid "Cannot unblock user"
 msgid_plural "Cannot unblock users"
 msgstr[0] ""
 msgstr[1] ""
+
+#: include/classes/server/CZabbixServer.php:687
+#: include/classes/server/CZabbixServer.php:696
+msgid "Cannot unlink device. Please contact your system administrator."
+msgstr ""
+
+#: include/classes/server/CZabbixServer.php:688
+msgid "Cannot unlink device. Please try again later. If error persists, please contact your system administrator."
+msgstr ""
 
 #: include/classes/api/services/CHost.php:1143
 msgid "Cannot unlink template"
@@ -4408,6 +4806,11 @@ msgstr "Kan actie niet bijwerken"
 msgid "Cannot update authentication"
 msgstr ""
 
+#: app/controllers/CControllerCepRuleUpdate.php:208
+#: app/controllers/CControllerCepRuleUpdate.php:236
+msgid "Cannot update complex event processing rule"
+msgstr ""
+
 #: app/controllers/CControllerAuditSettingsUpdate.php:45
 #: app/controllers/CControllerAuditSettingsUpdate.php:82
 #: app/controllers/CControllerAutoregUpdate.php:41
@@ -4430,6 +4833,10 @@ msgstr "Kan de configuratie niet bijwerken"
 #: app/controllers/CControllerConnectorUpdate.php:83
 #: app/controllers/CControllerConnectorUpdate.php:157
 msgid "Cannot update connector"
+msgstr ""
+
+#: app/controllers/CControllerDiscoveryCheckCheck.php:227
+msgid "Cannot update discovery check"
 msgstr ""
 
 #: host_discovery_prototypes.php:526 host_discovery_prototypes.php:550
@@ -4504,6 +4911,46 @@ msgstr "kan icoon map niet bijwerken"
 #: app/controllers/CControllerImageUpdate.php:156
 msgid "Cannot update image"
 msgstr "Kan afbeelding niet bijwerken"
+
+#: include/classes/api/services/CItemGeneral.php:934
+#, c-format
+msgid "Cannot update inherited discovery rule prototype with key \"%1$s\" on host \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
+
+#: include/classes/api/services/CItemGeneral.php:933
+#, c-format
+msgid "Cannot update inherited discovery rule prototype with key \"%1$s\" on template \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
+
+#: include/classes/api/services/CItemGeneral.php:944
+#, c-format
+msgid "Cannot update inherited discovery rule with key \"%1$s\" on host \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
+
+#: include/classes/api/services/CItemGeneral.php:943
+#, c-format
+msgid "Cannot update inherited discovery rule with key \"%1$s\" on template \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
+
+#: include/classes/api/services/CItemGeneral.php:929
+#, c-format
+msgid "Cannot update inherited item prototype with key \"%1$s\" on host \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
+
+#: include/classes/api/services/CItemGeneral.php:928
+#, c-format
+msgid "Cannot update inherited item prototype with key \"%1$s\" on template \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
+
+#: include/classes/api/services/CItemGeneral.php:939
+#, c-format
+msgid "Cannot update inherited item with key \"%1$s\" on host \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
+
+#: include/classes/api/services/CItemGeneral.php:938
+#, c-format
+msgid "Cannot update inherited item with key \"%1$s\" on template \"%2$s\" because granularity cannot be greater than lookback limit."
+msgstr ""
 
 #: include/classes/api/services/CHostInterface.php:373
 #, c-format
@@ -4683,6 +5130,15 @@ msgstr "Kan web scenario niet bijwerken"
 msgid "Cannot update web scenario step"
 msgstr ""
 
+#: include/classes/core/CConfigFile.php:192
+#, c-format
+msgid "Cannot use both %1$s and %2$s at the same time."
+msgstr ""
+
+#: app/partials/ceprule.window.php:62
+msgid "Capacity"
+msgstr ""
+
 #: app/views/administration.regex.edit.php:55
 msgid "Case sensitive"
 msgstr "Hoofdlettergevoelig"
@@ -4705,9 +5161,24 @@ msgstr ""
 msgid "Catches all SNMP traps that were not caught by any of snmptrap[] items."
 msgstr ""
 
+#: app/partials/apm.attributes.php:35 app/partials/item.edit.item.tab.php:653
+#: app/partials/lldrule.edit.lldrule.tab.php:617
+#: app/partials/lldrule.edit.prototype.tab.php:617 include/forms.inc.php:712
+msgid "Category"
+msgstr ""
+
 #: include/actions.inc.php:1991 include/classes/screens/CScreenProblem.php:1178
 #: include/events.inc.php:182
 msgid "Cause"
+msgstr ""
+
+#: app/partials/ceprule.window.php:41
+msgid "Cause and symptom grouping - first event from the fixed time window will be treated as cause, others - as symptoms."
+msgstr ""
+
+#: app/partials/ceprule.window.php:50
+#: include/classes/helpers/CCepRuleHelper.php:539
+msgid "Cause and symptoms grouping"
 msgstr ""
 
 #: include/views/js/monitoring.sysmaps.js.php:35
@@ -4727,6 +5198,10 @@ msgstr ""
 msgid "Certificate"
 msgstr ""
 
+#: app/views/js/monitoring.latest.view.js.php:211
+msgid "Change"
+msgstr ""
+
 #: app/partials/monitoring.latest.view.html.php:78
 #: app/partials/monitoring.latest.view.html.php:91 include/items.inc.php:1577
 #: include/items.inc.php:1581
@@ -4743,11 +5218,23 @@ msgctxt "verb"
 msgid "Change"
 msgstr ""
 
+#: app/views/administration.authentication.edit.php:316
+msgid "Change IdP certificate"
+msgstr ""
+
 #: app/partials/configuration.host.edit.html.php:449
 #: app/views/administration.autoreg.edit.php:82
 #: app/views/popup.proxy.edit.php:158
 #: include/views/configuration.host.prototype.edit.php:510
 msgid "Change PSK"
+msgstr ""
+
+#: app/views/administration.authentication.edit.php:367
+msgid "Change SP certificate"
+msgstr ""
+
+#: app/views/administration.authentication.edit.php:342
+msgid "Change SP private key"
 msgstr ""
 
 #: app/views/mfa.edit.php:128
@@ -4760,6 +5247,10 @@ msgstr ""
 #: widgets/item/includes/WidgetForm.php:255
 #: widgets/item/views/widget.edit.php:200
 msgid "Change indicator"
+msgstr ""
+
+#: include/classes/html/CMacroValue.php:239
+msgid "Change macro value type"
 msgstr ""
 
 #: app/views/administration.mediatype.edit.php:157
@@ -4787,6 +5278,10 @@ msgstr ""
 
 #: include/classes/html/CMacroValue.php:168
 msgid "Change type"
+msgstr ""
+
+#: app/views/js/administration.authentication.edit.js.php:409
+msgid "Changing the authentication method will reset all sessions, except the current one."
 msgstr ""
 
 #: app/partials/configuration.filter.items.php:144
@@ -4823,6 +5318,14 @@ msgstr ""
 #: app/views/js/discovery.check.edit.js.php:256
 msgid "Check already exists."
 msgstr "Controle bestaat al."
+
+#: app/controllers/CControllerPopupImportCompare.php:121
+msgid "Check and reconfigure widgets after the import is completed."
+msgstr ""
+
+#: app/controllers/CControllerPopupImport.php:136
+msgid "Check and reconfigure widgets."
+msgstr ""
 
 #: include/classes/parsers/C10TriggerExpression.php:542
 #, c-format
@@ -4923,6 +5426,12 @@ msgstr "Chinese (zh_CN)"
 msgid "Chinese (zh_TW)"
 msgstr "Chinees (zh_TW)"
 
+#: app/views/administration.authentication.edit.php:329
+#: app/views/administration.authentication.edit.php:354
+#: app/views/administration.authentication.edit.php:379
+msgid "Choose file"
+msgstr ""
+
 #: include/classes/import/importers/CTemplateImporter.php:294
 #, c-format
 msgid "Circular reference in templates: %1$s."
@@ -4991,6 +5500,15 @@ msgstr ""
 msgid "Click to view or edit"
 msgstr ""
 
+#: app/views/administration.housekeeping.edit.php:165
+msgid "ClickHouse"
+msgstr ""
+
+#: include/classes/api/managers/history/CClickHouseStorage.php:118
+#, c-format
+msgid "ClickHouse error: %1$s."
+msgstr ""
+
 #: app/views/mfa.edit.php:111
 msgid "Client ID"
 msgstr ""
@@ -5037,6 +5555,14 @@ msgstr ""
 msgid "Clone"
 msgstr "Kloon"
 
+#: include/classes/helpers/CCepRuleHelper.php:466
+msgid "Clone first"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:467
+msgid "Clone last"
+msgstr ""
+
 #: app/views/configuration.host.edit.php:61
 #: app/views/js/popup.host.edit.js.php:44 host_prototypes.php:203
 msgid "Cloned host parameter values have been modified."
@@ -5060,14 +5586,26 @@ msgstr ""
 msgid "Close"
 msgstr "Sluiten"
 
+#: include/classes/helpers/CCepRuleHelper.php:475
+msgid "Close (window)"
+msgstr ""
+
 #: app/partials/trigger.edit.trigger.tab.php:151
 #: app/partials/trigger.edit.trigger.tab.php:229
 msgid "Close expression constructor"
 msgstr "Sluit expressie bouwer"
 
+#: jsLoader.php:520
+msgid "Close modal window"
+msgstr ""
+
 #: app/views/correlation.edit.php:254
 #: include/classes/helpers/CCorrelationHelper.php:71
 msgid "Close new event"
+msgstr ""
+
+#: include/func.inc.php:1617 jsLoader.php:394
+msgid "Close notification"
 msgstr ""
 
 #: app/views/correlation.edit.php:247
@@ -5083,6 +5621,11 @@ msgstr ""
 msgid "Close problems"
 msgstr ""
 
+#: widgets/geomap/includes/WidgetForm.php:66
+#: widgets/geomap/views/widget.edit.php:59
+msgid "Clustering"
+msgstr ""
+
 #: app/views/mfa.edit.php:90
 msgid "Code length"
 msgstr ""
@@ -5093,6 +5636,12 @@ msgstr ""
 #: include/classes/html/CSectionCollapsible.php:45 jsLoader.php:299
 #: jsLoader.php:304 widgets/problems/Widget.php:35
 msgid "Collapse"
+msgstr ""
+
+#: include/classes/html/CSectionCollapsible.php:54
+#: include/classes/html/CSectionCollapsible.php:60 jsLoader.php:532
+#: jsLoader.php:570
+msgid "Collapse section"
 msgstr ""
 
 #: app/partials/layout.htmlpage.aside.php:40
@@ -5143,10 +5692,39 @@ msgstr ""
 msgid "Colors"
 msgstr ""
 
+#: app/views/popup.telemetry.aggregatedcolumn.edit.php:54
+msgid "Column"
+msgstr ""
+
+#: widgets/topitems/views/column.edit.php:293
+msgid "Column aggregation function"
+msgstr ""
+
+#: app/controllers/CControllerItemCreate.php:434
+#: app/controllers/CControllerItemPrototypeCreate.php:434
+#: app/controllers/CControllerItemPrototypeUpdate.php:422
+#: app/controllers/CControllerItemUpdate.php:434
+#: app/controllers/CControllerLldRuleUpdateGeneral.php:593
+#: app/controllers/CControllerPopupItemTestEdit.php:149
+msgid "Column and key name combination is not unique."
+msgstr ""
+
+#: jsLoader.php:304
+msgid "Column list"
+msgstr ""
+
+#: jsLoader.php:273
+msgid "Column name"
+msgstr ""
+
 #: widgets/graphprototype/includes/WidgetForm.php:82
 #: widgets/tophosts/includes/WidgetForm.php:140
 msgid "Columns"
 msgstr "Kolommen"
+
+#: widgets/topitems/views/column.edit.php:313
+msgid "Combined column name"
+msgstr ""
 
 #: app/views/js/administration.regex.edit.js.php:66
 msgid "Combined result"
@@ -5196,6 +5774,32 @@ msgstr ""
 msgid "Complete authentication to get tokens."
 msgstr ""
 
+#: app/controllers/CControllerCepRuleEdit.php:90 app/views/ceprule.edit.php:284
+#: app/views/ceprule.list.php:65 app/views/ceprule.list.php:165
+msgid "Complex event processing"
+msgstr ""
+
+#: app/controllers/CControllerAuditLogList.php:219
+msgid "Complex event processing rule"
+msgstr ""
+
+#: app/controllers/CControllerCepRuleCreate.php:222
+msgid "Complex event processing rule added"
+msgstr ""
+
+#: app/controllers/CControllerCepRuleUpdate.php:224
+msgid "Complex event processing rule updated"
+msgstr ""
+
+#: include/events.inc.php:146
+msgid "Complex event processing rule."
+msgstr ""
+
+#: include/actions.inc.php:2277 include/html.inc.php:1158
+#, c-format
+msgid "Complex event processing: %1$s"
+msgstr ""
+
 #: include/classes/core/CComponentRegistry.php:53
 #, c-format
 msgid "Component %1$s already registered."
@@ -5227,6 +5831,16 @@ msgstr ""
 msgid "Condition"
 msgstr "Condities"
 
+#: app/views/js/ceprule.edit.js.php:512
+#: app/views/js/ceprule.operation.edit.js.php:598
+msgid "Condition details"
+msgstr ""
+
+#: app/controllers/CControllerServiceCreate.php:45
+#: app/controllers/CControllerServiceUpdate.php:46
+msgid "Condition, limit and status combination is not unique."
+msgstr ""
+
 #: app/views/action.list.php:116 app/views/correlation.edit.php:225
 #: app/views/correlation.list.php:83 app/views/popup.action.edit.php:166
 #: app/views/popup.operation.edit.php:451
@@ -5242,6 +5856,10 @@ msgstr "Configuratie"
 
 #: include/classes/data/CItemData.php:2764
 msgid "Configuration cache statistics. Cache - buffer (modes: pfree, total, used, free)."
+msgstr ""
+
+#: include/classes/db/ApmDb.php:45
+msgid "Configuration cannot be retrieved if a local database is defined for APM."
 msgstr ""
 
 #: app/views/host.wizard.edit.php:1024
@@ -5282,6 +5900,10 @@ msgstr ""
 #: app/controllers/CControllerDiscoveryList.php:143 host_discovery.php:27
 msgid "Configuration of discovery rules"
 msgstr "Configuratie van discovery regels"
+
+#: app/controllers/CControllerCepRuleList.php:102
+msgid "Configuration of event processing rules"
+msgstr ""
 
 #: graphs.php:27
 msgid "Configuration of graph prototypes"
@@ -5454,6 +6076,10 @@ msgstr ""
 msgid "Configure host"
 msgstr ""
 
+#: app/views/mediatype.edit.php:468
+msgid "Configured"
+msgstr ""
+
 #: app/controllers/CControllerOauthAuthorize.php:166
 #: app/views/mediatype.edit.php:155
 #, c-format
@@ -5495,6 +6121,11 @@ msgstr ""
 #: app/views/administration.mediatype.edit.php:91
 #: app/views/mediatype.edit.php:105
 msgid "Connection security"
+msgstr ""
+
+#: app/views/js/administration.apm.db.edit.js.php:337
+#, c-format
+msgid "Connection timeout of %1$s seconds exceeded when connecting to APM data source."
 msgstr ""
 
 #: include/classes/server/CZabbixServer.php:521
@@ -5626,6 +6257,14 @@ msgstr "Contact"
 msgid "Contains"
 msgstr ""
 
+#: include/classes/helpers/CRegexHelper.php:22
+msgid "Contains any substring from list"
+msgstr ""
+
+#: include/classes/helpers/CRegexHelper.php:21
+msgid "Contains string"
+msgstr ""
+
 #: app/views/action.list.php:75 app/views/administration.iconmap.list.php:36
 #: app/views/administration.image.list.php:69
 #: app/views/administration.proxy.list.php:241
@@ -5754,6 +6393,10 @@ msgstr ""
 msgid "Correlation edit"
 msgstr ""
 
+#: app/controllers/CControllerApmDbTest.php:78
+msgid "Could not connect to APM data source."
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:52
 #: app/controllers/CControllerPopupTriggerExpr.php:693
 #: app/controllers/CControllerPopupTriggerExpr.php:734
@@ -5836,6 +6479,10 @@ msgstr ""
 #: app/views/administration.image.list.php:60
 msgid "Create background"
 msgstr "Nieuwe achtergrond"
+
+#: app/views/ceprule.list.php:29
+msgid "Create complex event processing"
+msgstr ""
 
 #: app/views/connector.list.php:140
 msgid "Create connector"
@@ -6012,6 +6659,14 @@ msgstr "Maak proxy aan"
 msgid "Create proxy group"
 msgstr ""
 
+#: app/views/administration.proxy.list.php:273
+msgid "Create proxy in Cloud"
+msgstr ""
+
+#: app/views/administration.regex.list.php:35
+msgid "Create regular expression"
+msgstr ""
+
 #: app/views/reports.scheduledreport.list.php:37
 msgid "Create report"
 msgstr ""
@@ -6114,8 +6769,29 @@ msgstr ""
 msgid "Critical"
 msgstr "Kritiek"
 
+#: app/views/js/apm.metric.list.js.php:79
+msgid "Cumulative"
+msgstr ""
+
 #: app/views/administration.proxy.list.php:66
 msgid "Current"
+msgstr ""
+
+#: app/views/js/administration.authentication.edit.js.php:419
+msgid "Current SP certificate will be deleted."
+msgstr ""
+
+#: app/views/js/administration.authentication.edit.js.php:425
+msgid "Current SP private key will be deleted."
+msgstr ""
+
+#: app/partials/ceprule.modal.operation.php:333
+#: include/classes/helpers/CCepRuleHelper.php:481
+msgid "Current event"
+msgstr ""
+
+#: app/partials/ceprule.modal.operation.php:324
+msgid "Current event - applies the operation to the current event."
 msgstr ""
 
 #: app/views/popup.operation.edit.php:256
@@ -6211,6 +6887,18 @@ msgstr "Aangepaste maat"
 msgid "Custom templates are not supported."
 msgstr ""
 
+#: app/views/js/configuration.host.list.js.php:299
+#: app/views/js/monitoring.host.view.js.php:181
+#: app/views/js/monitoring.latest.view.js.php:229
+#: app/views/js/monitoring.problem.view.js.php:150
+#: app/views/js/template.list.js.php:158 jsLoader.php:316
+msgid "Custom text"
+msgstr ""
+
+#: jsLoader.php:270
+msgid "Customize table"
+msgstr ""
+
 #: app/views/administration.miscconfig.edit.php:103
 #: include/classes/setup/CSetupWizard.php:561
 msgid "CyberArk Vault"
@@ -6272,6 +6960,14 @@ msgstr ""
 msgid "Dark"
 msgstr ""
 
+#: include/classes/core/ZBase.php:378
+msgid "Dark (classic)"
+msgstr ""
+
+#: include/classes/core/ZBase.php:392
+msgid "Dark blue"
+msgstr ""
+
 #: app/controllers/CControllerAuditLogList.php:227
 #: app/controllers/CControllerDashboardPrint.php:71
 #: app/controllers/CControllerDashboardView.php:93
@@ -6292,6 +6988,10 @@ msgstr ""
 #: include/classes/api/services/CDashboardGeneral.php:94
 #, c-format
 msgid "Dashboard \"%1$s\" is used in report \"%2$s\"."
+msgstr ""
+
+#: app/views/monitoring.dashboard.view.php:101
+msgid "Dashboard actions"
 msgstr ""
 
 #: app/controllers/CControllerDashboardUpdate.php:218
@@ -6316,6 +7016,10 @@ msgstr ""
 
 #: app/views/dashboard.page.properties.edit.php:59
 msgid "Dashboard page properties"
+msgstr ""
+
+#: app/controllers/CControllerPopupImportCompare.php:216
+msgid "Dashboard pages"
 msgstr ""
 
 #: app/views/dashboard.properties.edit.php:87
@@ -6373,11 +7077,21 @@ msgstr ""
 msgid "Data collection"
 msgstr ""
 
+#: app/views/proxy.edit.php:250
+msgid "Data collection enabled"
+msgstr ""
+
 #: include/classes/graphdraw/CLineGraphDraw.php:2241
 #: include/classes/graphdraw/CPieGraphDraw.php:793
 #, c-format
 msgid "Data from %1$s. Generated in %2$s sec."
 msgstr "Data van %1$s. Gegenereerd in %2$s sec."
+
+#: app/partials/item.edit.item.tab.php:938
+#: app/partials/lldrule.edit.lldrule.tab.php:922
+#: app/partials/lldrule.edit.prototype.tab.php:924
+msgid "Data gaps are possible."
+msgstr ""
 
 #: app/views/host.wizard.edit.php:168
 msgid "Data is collected by Zabbix agent, a lightweight software `component installed on your monitoring target."
@@ -6420,6 +7134,11 @@ msgstr ""
 msgid "Data set label"
 msgstr ""
 
+#: include/classes/helpers/CMenuHelper.php:365
+#: include/classes/helpers/CRoleHelper.php:561
+msgid "Data source"
+msgstr ""
+
 #: app/views/administration.audit.settings.edit.php:52
 #: app/views/administration.housekeeping.edit.php:102
 #: app/views/administration.housekeeping.edit.php:115
@@ -6428,8 +7147,22 @@ msgstr ""
 msgid "Data storage period"
 msgstr ""
 
+#: include/classes/helpers/CSystemInfoHelper.php:310
+msgid "Data stores"
+msgstr ""
+
 #: app/views/connector.edit.php:54 app/views/connector.list.php:74
 msgid "Data type"
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:953
+#: app/partials/lldrule.edit.lldrule.tab.php:937
+#: app/partials/lldrule.edit.prototype.tab.php:939
+msgid "Data will likely overlap."
+msgstr ""
+
+#: app/views/administration.apm.db.edit.php:91
+msgid "Database"
 msgstr ""
 
 #: include/classes/setup/CSetupWizard.php:660
@@ -6619,6 +7352,14 @@ msgstr ""
 msgid "Decrease by"
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:463
+msgid "Decrease severity"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:472
+msgid "Decrease value"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:707
 #: app/controllers/CControllerPopupTriggerExpr.php:1226
 #: app/partials/action.operations.php:73
@@ -6654,6 +7395,10 @@ msgstr ""
 msgid "Default access to new actions"
 msgstr ""
 
+#: app/views/administration.userrole.edit.php:429
+msgid "Default access to new device actions"
+msgstr ""
+
 #: app/views/administration.userrole.edit.php:285
 msgid "Default access to new modules"
 msgstr ""
@@ -6662,8 +7407,16 @@ msgstr ""
 msgid "Default authentication"
 msgstr "Standaard Authenticatie"
 
+#: include/classes/html/CTabFilter.php:169
+msgid "Default filter tab"
+msgstr ""
+
 #: app/views/administration.miscconfig.edit.php:58
 msgid "Default host inventory mode"
+msgstr ""
+
+#: app/views/administration.iconmap.edit.php:87
+msgid "Default icon"
 msgstr ""
 
 #: app/views/administration.script.edit.php:358
@@ -6679,6 +7432,11 @@ msgstr ""
 msgid "Default login form"
 msgstr ""
 
+#: app/views/administration.user.edit.php:306
+#: app/views/userprofile.edit.php:260
+msgid "Default maintenance period"
+msgstr ""
+
 #: app/views/popup.operation.edit.php:171
 msgid "Default media type"
 msgstr ""
@@ -6689,6 +7447,10 @@ msgstr "Standaard duur van bewerking"
 
 #: app/views/dashboard.properties.edit.php:78
 msgid "Default page display period"
+msgstr ""
+
+#: app/views/dashboard.properties.edit.php:75
+msgid "Default slideshow interval"
 msgstr ""
 
 #: app/views/administration.gui.edit.php:85
@@ -6792,6 +7554,14 @@ msgstr "Geselecteerde sjablonen verwijderen en opschonen? (Aandacht: alle gelink
 msgid "Delete and clear template? (Warning: all linked hosts will be cleared!)"
 msgstr "Sjabloon verwijderen en opschonen? (Aandacht: alle gelinkte host worden opgeschoont!)"
 
+#: jsLoader.php:275
+msgid "Delete column"
+msgstr ""
+
+#: app/views/js/ceprule.edit.js.php:237
+msgid "Delete complex event processing rule?"
+msgstr ""
+
 #: app/views/popup.action.edit.php:292
 msgid "Delete current action?"
 msgstr "Huidige actie verwijderen?"
@@ -6824,6 +7594,10 @@ msgstr "Grafiek-prototype verwijderen?"
 #: include/views/configuration.graph.edit.php:501
 msgid "Delete graph?"
 msgstr "Grafiek verwijderen?"
+
+#: app/views/host.prototype.edit.php:699
+msgid "Delete host prototype?"
+msgstr ""
 
 #: app/views/administration.iconmap.edit.php:145
 msgid "Delete icon map?"
@@ -6863,6 +7637,10 @@ msgstr "Ontbrekende verwijderen"
 msgid "Delete regular expression?"
 msgstr "Reguliere expressie verwijderen?"
 
+#: app/views/js/reports.scheduledreport.edit.js.php:160
+msgid "Delete scheduled report?"
+msgstr ""
+
 #: app/views/administration.script.edit.php:389
 msgid "Delete script?"
 msgstr "Script verwijderen?"
@@ -6886,6 +7664,14 @@ msgstr ""
 #: app/views/js/action.list.js.php:112
 msgid "Delete selected actions?"
 msgstr "Geselecteerde acties verwijderen?"
+
+#: app/views/js/ceprule.list.js.php:105
+msgid "Delete selected complex event processing rule?"
+msgstr ""
+
+#: app/views/js/ceprule.list.js.php:104
+msgid "Delete selected complex event processing rules?"
+msgstr ""
 
 #: app/views/connector.edit.php:318 app/views/js/connector.list.js.php:118
 msgid "Delete selected connector?"
@@ -7198,6 +7984,10 @@ msgstr ""
 msgid "Delimiter"
 msgstr "Onderscheidingsteken"
 
+#: app/views/js/apm.metric.list.js.php:78
+msgid "Delta"
+msgstr ""
+
 #: app/views/administration.user.edit.php:693
 msgid "Denied methods"
 msgstr ""
@@ -7223,6 +8013,10 @@ msgstr "Afhankelijk"
 
 #: include/items.inc.php:102
 msgid "Dependent item"
+msgstr ""
+
+#: include/triggers.inc.php:2018 widgets/trigover/includes/ViewHelper.php:94
+msgid "Dependent trigger"
 msgstr ""
 
 #: app/views/popup.generic.php:364 app/views/trigger.list.php:266
@@ -7340,13 +8134,54 @@ msgstr ""
 msgid "Device"
 msgstr "Apparaat"
 
+#: app/views/user.device.list.php:120 app/views/userprofile.device.list.php:44
+msgid "Device ID"
+msgstr ""
+
+#: include/classes/api/services/CRole.php:830
+#, c-format
+msgid "Device action \"%2$s\" is not available for user role \"%1$s\"."
+msgstr ""
+
+#: app/views/administration.userrole.edit.php:422
+msgid "Device actions"
+msgstr ""
+
+#: app/controllers/CControllerUserDeviceStatus.php:68
+msgid "Device added"
+msgstr ""
+
 #: include/classes/data/CItemData.php:1367
 msgid "Device interrupts. Returns integer"
+msgstr ""
+
+#: app/views/administration.timeouts.edit.php:208
+msgid "Device link"
+msgstr ""
+
+#: app/views/js/user.device.list.js.php:63
+msgid "Device not found. Remove device from the database?"
+msgstr ""
+
+#: app/controllers/CControllerUserDeviceDelete.php:114
+msgid "Device removed"
 msgstr ""
 
 #: app/views/configuration.discovery.edit.php:122
 msgid "Device uniqueness criteria"
 msgstr "Apparaat uniekheidscriteria"
+
+#: app/controllers/CControllerUserDeviceList.php:232
+#: app/controllers/CControllerUserProfileDeviceList.php:127
+#: app/views/administration.user.edit.php:650
+#: app/views/administration.user.list.php:135
+#: app/views/administration.userrole.edit.php:393
+#: app/views/user.device.list.php:26 app/views/userprofile.device.list.php:26
+#: include/classes/helpers/CMenuHelper.php:348
+#: include/classes/helpers/CMenuHelper.php:519
+#: include/classes/helpers/CRoleHelper.php:549
+msgid "Devices"
+msgstr ""
 
 #: app/views/connector.edit.php:131 include/httptest.inc.php:31
 msgid "Digest"
@@ -7446,6 +8281,14 @@ msgstr ""
 #: app/views/js/action.list.js.php:97
 msgid "Disable selected actions?"
 msgstr "Geselecteerde acites uitschakelen?"
+
+#: app/views/js/ceprule.list.js.php:147
+msgid "Disable selected complex event processing rule?"
+msgstr ""
+
+#: app/views/js/ceprule.list.js.php:146
+msgid "Disable selected complex event processing rules?"
+msgstr ""
 
 #: app/views/js/connector.list.js.php:103
 msgid "Disable selected connector?"
@@ -7598,10 +8441,18 @@ msgstr "Gedeactiveerd"
 msgid "Disabled automatically by an LLD rule."
 msgstr ""
 
+#: app/views/administration.userrole.edit.php:157
+msgid "Disabled: Users can set personal URL (after login), Redirect URL after login is used as fallback."
+msgstr ""
+
 #: app/views/administration.trigdisplay.edit.php:146
 #: widgets/geomap/Widget.php:44
 msgid "Disaster"
 msgstr "Catastrofe"
+
+#: include/classes/helpers/CCepRuleHelper.php:460
+msgid "Discard"
+msgstr ""
 
 #: include/items.inc.php:1630
 msgid "Discard unchanged"
@@ -7753,6 +8604,10 @@ msgid "Discovery prototype disabled"
 msgid_plural "Discovery prototypes disabled"
 msgstr[0] ""
 msgstr[1] ""
+
+#: app/controllers/CControllerPopup.php:56
+msgid "Discovery prototype edit"
+msgstr ""
 
 #: host_discovery_prototypes.php:578
 msgid "Discovery prototype enabled"
@@ -7967,6 +8822,10 @@ msgstr "Wens je de voorwaardelijke expressie te vervangen?"
 msgid "Does not contain"
 msgstr ""
 
+#: include/classes/helpers/CRegexHelper.php:23
+msgid "Does not contain string"
+msgstr ""
+
 #: app/partials/monitoring.host.filter.php:54
 #: app/partials/monitoring.host.filter.php:205
 #: app/partials/monitoring.latest.filter.php:117
@@ -8079,6 +8938,10 @@ msgstr ""
 msgid "Duplicate \"usrgrpid\" \"%1$s\" in user groups for map \"%2$s\"."
 msgstr ""
 
+#: jsLoader.php:274
+msgid "Duplicate column"
+msgstr ""
+
 #: include/classes/api/services/CHost.php:2096
 #: include/classes/api/services/CHost.php:2396
 #, c-format
@@ -8109,6 +8972,10 @@ msgstr "Looptijd"
 #: widgets/problems/includes/WidgetProblems.php:105
 msgctxt "compact table header"
 msgid "Duration"
+msgstr ""
+
+#: app/controllers/CControllerSlaExcludedDowntimeValidate.php:38
+msgid "Duration must be no less than a minute."
 msgstr ""
 
 #: include/locales.inc.php:40
@@ -8150,6 +9017,10 @@ msgstr "Bijwerken"
 msgid "Edit dashboard"
 msgstr ""
 
+#: jsLoader.php:708
+msgid "Edit filter properties"
+msgstr ""
+
 #: app/views/monitoring.map.view.php:58
 msgid "Edit map"
 msgstr ""
@@ -8167,6 +9038,10 @@ msgstr ""
 msgid "Edit widget"
 msgstr ""
 
+#: jsLoader.php:348
+msgid "Edit widget settings"
+msgstr ""
+
 #: jsLoader.php:185
 msgid "Editing other objects is not allowed in dashboard editing mode."
 msgstr ""
@@ -8177,6 +9052,10 @@ msgstr ""
 
 #: app/partials/hostmacros.inherited.list.html.php:50
 msgid "Effective value"
+msgstr ""
+
+#: app/views/administration.housekeeping.edit.php:166
+msgid "Elasticsearch"
 msgstr ""
 
 #: include/classes/api/managers/CHistoryManager.php:1449
@@ -8323,6 +9202,10 @@ msgstr ""
 msgid "Enable debug mode in selected groups?"
 msgstr "Debug mode in geslecteerde groepen activeren?"
 
+#: app/views/administration.apm.db.edit.php:31
+msgid "Enable global data source"
+msgstr ""
+
 #: include/actions.inc.php:664 include/actions.inc.php:862
 msgid "Enable host"
 msgstr "Activeer host"
@@ -8386,6 +9269,14 @@ msgstr ""
 #: app/views/js/action.list.js.php:82
 msgid "Enable selected actions?"
 msgstr "Geselecteerde acties activeren?"
+
+#: app/views/js/ceprule.list.js.php:126
+msgid "Enable selected complex event processing rule?"
+msgstr ""
+
+#: app/views/js/ceprule.list.js.php:125
+msgid "Enable selected complex event processing rules?"
+msgstr ""
 
 #: app/views/js/connector.list.js.php:88
 msgid "Enable selected connector?"
@@ -8547,6 +9438,10 @@ msgstr ""
 msgid "Enabled"
 msgstr "Geactiveerd"
 
+#: app/views/administration.userrole.edit.php:156
+msgid "Enabled: Users are restricted to Redirect URL after login."
+msgstr ""
+
 #: app/views/administration.authentication.edit.php:393
 msgid "Encrypt"
 msgstr ""
@@ -8575,6 +9470,10 @@ msgstr ""
 msgid "End of line sequence"
 msgstr ""
 
+#: app/views/administration.userrole.edit.php:154
+msgid "Enforce redirect after login"
+msgstr ""
+
 #: include/locales.inc.php:33
 msgid "English (en_GB)"
 msgstr ""
@@ -8589,6 +9488,14 @@ msgstr ""
 
 #: app/views/host.wizard.edit.php:470
 msgid "Enter a unique name that Zabbix components will use to recognize the pre-shared key."
+msgstr ""
+
+#: include/html.inc.php:201
+msgid "Enter full screen mode"
+msgstr ""
+
+#: include/classes/setup/CSetupWizard.php:612
+msgid "Enter one or more values as host:port or [host]:port (IPv6), separated by commas."
 msgstr ""
 
 #: app/views/host.wizard.edit.php:609
@@ -8678,6 +9585,11 @@ msgstr ""
 msgid "Error: %1$s"
 msgstr "Fout: %1$s"
 
+#: app/partials/apm.trace.list.split.view.php:48
+#, c-format
+msgid "Errors: %1s"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:1120
 msgid "Evaluation period"
 msgstr ""
@@ -8693,6 +9605,18 @@ msgstr "gebeurtenis ID"
 #: include/actions.inc.php:63
 msgid "Event acknowledged"
 msgstr "Event erkend"
+
+#: include/classes/helpers/CCepRuleHelper.php:444
+msgid "Event added to window"
+msgstr ""
+
+#: app/views/js/apm.trace.list.js.php:662
+msgid "Event attributes"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:446
+msgid "Event closed"
+msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:226
 #: app/views/correlation.edit.php:339 app/views/correlation.list.php:30
@@ -8741,9 +9665,17 @@ msgstr ""
 msgid "Event correlation updated"
 msgstr ""
 
+#: app/partials/ceprule.window.php:112
+msgid "Event count tag"
+msgstr ""
+
 #: tr_events.php:29 tr_events.php:172 tr_events.php:191
 msgid "Event details"
 msgstr "Details evenement"
+
+#: include/classes/helpers/CCepRuleHelper.php:445
+msgid "Event evicted"
+msgstr ""
 
 #: include/triggers.inc.php:610
 msgid "Event generation"
@@ -8753,8 +9685,17 @@ msgstr "Gebeurteniscreatie"
 msgid "Event is acknowledged"
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:349
+#: include/classes/helpers/CCepRuleHelper.php:376
+msgid "Event is cloned"
+msgstr ""
+
 #: app/views/js/popup.operation.edit.js.php:516 include/actions.inc.php:368
 msgid "Event is not acknowledged"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:377
+msgid "Event is not cloned"
 msgstr ""
 
 #: tr_events.php:182
@@ -8776,6 +9717,38 @@ msgstr ""
 #: app/views/popup.condition.edit.php:672
 msgid "Event name matches Trigger name (with macros expanded) unless a custom Event name is specified in Trigger settings."
 msgstr ""
+
+#: app/controllers/CControllerMaintenanceCreate.php:90
+#: app/controllers/CControllerMaintenanceUpdate.php:91
+msgid "Event name operator and value combination is not unique."
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:443
+msgid "Event occurred"
+msgstr ""
+
+#: app/views/ceprule.list.php:25 include/classes/helpers/CMenuHelper.php:222
+#: include/classes/helpers/CRoleHelper.php:505
+msgid "Event processing"
+msgstr ""
+
+#: app/controllers/CControllerCepRuleDelete.php:60
+msgid "Event processing rule deleted"
+msgid_plural "Event processing rules deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: app/controllers/CControllerCepRuleDisable.php:76
+msgid "Event processing rule disabled"
+msgid_plural "Event processing rules disabled"
+msgstr[0] ""
+msgstr[1] ""
+
+#: app/controllers/CControllerCepRuleEnable.php:76
+msgid "Event processing rule enabled"
+msgid_plural "Event processing rules enabled"
+msgstr[0] ""
+msgstr[1] ""
 
 #: include/classes/helpers/CCorrelationHelper.php:55
 msgid "Event tag pair"
@@ -8841,6 +9814,16 @@ msgstr ""
 msgid "Excluded downtime"
 msgstr ""
 
+#: app/controllers/CControllerSlaExcludedDowntimeValidate.php:88
+#, c-format
+msgid "Excluded downtime must not extend beyond %1$s."
+msgstr ""
+
+#: app/controllers/CControllerSlaCreate.php:74
+#: app/controllers/CControllerSlaUpdate.php:75
+msgid "Excluded downtime periods must be unique."
+msgstr ""
+
 #: app/views/popup.sla.edit.php:196 app/views/popup.sla.edit.php:207
 #: app/views/slareport.list.php:168
 msgid "Excluded downtimes"
@@ -8880,6 +9863,22 @@ msgstr "Uitvoeren op"
 msgid "Execute scripts"
 msgstr ""
 
+#: app/partials/ceprule.modal.operation.php:163 app/views/ceprule.edit.php:120
+#: include/classes/helpers/CCepRuleHelper.php:524
+msgid "Execute when"
+msgstr ""
+
+#: app/views/ceprule.edit.php:214
+#, c-format
+msgid "Execute when %1$s: There is no \"%2$s\" operation defined."
+msgstr ""
+
+#: app/controllers/CControllerCepRuleEdit.php:212
+#: app/controllers/CControllerCepRuleGeneral.php:134
+#, c-format
+msgid "Execute when type not allowed for window type \"%1$s\"."
+msgstr ""
+
 #: app/views/reports.actionlog.list.csv.php:66
 #: app/views/reports.actionlog.list.php:148 include/actions.inc.php:2073
 msgid "Executed"
@@ -8896,6 +9895,11 @@ msgstr "Uitgevoerd script"
 msgid "Execution confirmation"
 msgstr "Uitvoer bevestiging"
 
+#: app/views/js/apm.metric.list.js.php:658
+#, c-format
+msgid "Exemplar  %1$s"
+msgstr ""
+
 #: app/partials/monitoring.host.filter.php:50
 #: app/partials/monitoring.host.filter.php:201
 #: app/partials/monitoring.latest.filter.php:113
@@ -8907,6 +9911,10 @@ msgstr "Uitvoer bevestiging"
 #: include/classes/helpers/CTagFilterFieldHelper.php:122
 #: include/classes/html/widgets/fields/CWidgetFieldTagsView.php:93
 msgid "Exists"
+msgstr ""
+
+#: include/classes/html/CHtmlPage.php:131 include/html.inc.php:192
+msgid "Exit full screen mode"
 msgstr ""
 
 #: app/views/js/monitoring.problem.view.js.php:230
@@ -8922,6 +9930,12 @@ msgstr ""
 msgid "Expand macros"
 msgstr ""
 
+#: include/classes/html/CSectionCollapsible.php:54
+#: include/classes/html/CSectionCollapsible.php:63 jsLoader.php:531
+#: jsLoader.php:569
+msgid "Expand section"
+msgstr ""
+
 #: app/partials/layout.htmlpage.aside.php:43
 msgid "Expand sidebar"
 msgstr ""
@@ -8929,6 +9943,12 @@ msgstr ""
 #: include/views/monitoring.sysmap.edit.php:156
 msgid "Expand single problem"
 msgstr "Expand enkel probleem"
+
+#: app/controllers/CControllerLldRuleUpdateGeneral.php:376
+#: app/controllers/CControllerLldRuleUpdateGeneral.php:403
+#: app/controllers/CControllerLldRuleUpdateGeneral.php:443
+msgid "Expected LLD macro format is \"{#MACRO}\"."
+msgstr ""
 
 #: app/controllers/CControllerHostCreate.php:195
 #: app/controllers/CControllerHostUpdate.php:200
@@ -8966,6 +9986,14 @@ msgstr ""
 #: app/views/popup.generic.php:623 include/graphs.inc.php:27
 msgid "Exploded"
 msgstr "Exploded"
+
+#: app/partials/item.edit.item.tab.php:674
+#: app/partials/lldrule.edit.lldrule.tab.php:638
+#: app/partials/lldrule.edit.prototype.tab.php:638
+#: app/views/js/apm.metric.list.js.php:837
+#: include/classes/helpers/CApmMetricHelper.php:24
+msgid "Exponential histogram"
+msgstr ""
 
 #: include/classes/html/CButtonExport.php:32
 msgid "Export"
@@ -9005,6 +10033,11 @@ msgstr "Expressie bouwer"
 #: app/views/administration.regex.edit.php:135
 msgid "Expression type"
 msgstr "Expressie type"
+
+#: app/controllers/CControllerRegExCreate.php:53
+#: app/controllers/CControllerRegExUpdate.php:54
+msgid "Expression type and expression combination is not unique."
+msgstr ""
 
 #: app/views/popup.testtriggerexpr.php:29
 msgid "Expression variable elements"
@@ -9081,6 +10114,11 @@ msgstr ""
 msgid "Failed to paste widget."
 msgstr ""
 
+#: include/classes/server/CZabbixServer.php:663
+#, c-format
+msgid "Failed to process \"%1$s\" request. Please contact your system administrator."
+msgstr ""
+
 #: app/controllers/CControllerAuthenticationUpdate.php:274
 msgid "Failed to select default LDAP server."
 msgstr ""
@@ -9121,6 +10159,10 @@ msgstr ""
 #: include/items.inc.php:37
 msgid "Failure Audit"
 msgstr "Controle op mislukking"
+
+#: include/classes/helpers/CApmLogHelper.php:27
+msgid "Fatal"
+msgstr ""
 
 #: app/views/system.warning.php:27 app/views/system.warning.php:52
 msgid "Fatal error, please report to the Zabbix team"
@@ -9199,6 +10241,66 @@ msgstr "Veld \"%1$s\" is geen string."
 msgid "Field \"%1$s\" must be missing."
 msgstr "Veld \"%1$s\" moet ontbreken."
 
+#: include/classes/data/CTriggerConditionFunctionData.php:275
+#: include/classes/data/CTriggerConditionFunctionData.php:298
+#: include/classes/data/CTriggerConditionFunctionData.php:321
+#: include/classes/data/CTriggerConditionFunctionData.php:344
+#: include/classes/data/CTriggerConditionFunctionData.php:367
+#: include/classes/data/CTriggerConditionFunctionData.php:441
+#: include/classes/data/CTriggerConditionFunctionData.php:466
+#: include/classes/data/CTriggerConditionFunctionData.php:490
+#: include/classes/data/CTriggerConditionFunctionData.php:513
+#: include/classes/data/CTriggerConditionFunctionData.php:537
+#: include/classes/data/CTriggerConditionFunctionData.php:560
+#: include/classes/data/CTriggerConditionFunctionData.php:584
+#: include/classes/data/CTriggerConditionFunctionData.php:608
+#: include/classes/data/CTriggerConditionFunctionData.php:632
+#: include/classes/data/CTriggerConditionFunctionData.php:655
+#: include/classes/data/CTriggerConditionFunctionData.php:678
+#: include/classes/data/CTriggerConditionFunctionData.php:732
+#: include/classes/data/CTriggerConditionFunctionData.php:755
+#: include/classes/data/CTriggerConditionFunctionData.php:779
+#: include/classes/data/CTriggerConditionFunctionData.php:802
+#: include/classes/data/CTriggerConditionFunctionData.php:825
+#: include/classes/data/CTriggerConditionFunctionData.php:905
+#: include/classes/data/CTriggerConditionFunctionData.php:929
+#: include/classes/data/CTriggerConditionFunctionData.php:952
+#: include/classes/data/CTriggerConditionFunctionData.php:975
+#: include/classes/data/CTriggerConditionFunctionData.php:1043
+#: include/classes/data/CTriggerConditionFunctionData.php:1115
+#: include/classes/data/CTriggerConditionFunctionData.php:1139
+#: include/classes/data/CTriggerConditionFunctionData.php:1165
+#: include/classes/data/CTriggerConditionFunctionData.php:1213
+#: include/classes/data/CTriggerConditionFunctionData.php:1236
+#: include/classes/data/CTriggerConditionFunctionData.php:1259
+#: include/classes/data/CTriggerConditionFunctionData.php:1283
+#: include/classes/data/CTriggerConditionFunctionData.php:1306
+#: include/classes/data/CTriggerConditionFunctionData.php:1329
+#: include/classes/data/CTriggerConditionFunctionData.php:1352
+#: include/classes/data/CTriggerConditionFunctionData.php:1376
+#: include/classes/data/CTriggerConditionFunctionData.php:1399
+#: include/classes/data/CTriggerConditionFunctionData.php:1423
+#: include/classes/data/CTriggerConditionFunctionData.php:1446
+#: include/classes/data/CTriggerConditionFunctionData.php:1543
+#: include/classes/data/CTriggerConditionFunctionData.php:1618
+#: include/classes/data/CTriggerConditionFunctionData.php:1742
+#: include/classes/data/CTriggerConditionFunctionData.php:1766
+#: include/classes/data/CTriggerConditionFunctionData.php:1808
+#: include/classes/data/CTriggerConditionFunctionData.php:1832
+#: include/classes/data/CTriggerConditionFunctionData.php:1857
+#: include/classes/data/CTriggerConditionFunctionData.php:1881
+#: include/classes/data/CTriggerConditionFunctionData.php:1905
+#: include/classes/data/CTriggerConditionFunctionData.php:1929
+#: include/classes/data/CTriggerConditionFunctionData.php:1952
+#: include/classes/data/CTriggerConditionFunctionData.php:1975
+#: include/classes/data/CTriggerConditionFunctionData.php:2021
+#: include/classes/data/CTriggerConditionFunctionData.php:2163
+#: include/classes/data/CTriggerConditionFunctionData.php:2376
+#: include/classes/data/CTriggerConditionFunctionData.php:2400
+#: include/classes/data/CTriggerConditionFunctionData.php:2470
+msgid "Field \"Last of\" cannot be empty when \"Time shift\" is not empty."
+msgstr ""
+
 #: include/forms.inc.php:1495 include/forms.inc.php:1530
 #: include/views/js/item.preprocessing.js.php:154
 #: include/views/js/item.preprocessing.js.php:165
@@ -9216,6 +10318,10 @@ msgstr ""
 msgid "File checksum, calculated by the UNIX cksum algorithm. Returns integer for crc32 (default) and string for md5, sha256"
 msgstr ""
 
+#: include/classes/validators/CFormValidator.php:1451 jsLoader.php:445
+msgid "File format is unsupported."
+msgstr ""
+
 #: include/classes/import/readers/CYamlImportReader.php:52
 msgid "File is empty"
 msgstr ""
@@ -9231,6 +10337,11 @@ msgstr ""
 
 #: include/classes/data/CItemData.php:1679
 msgid "File size in bytes (default) or in newlines. Returns integer"
+msgstr ""
+
+#: include/classes/helpers/CUploadFile.php:129 jsLoader.php:444
+#, c-format
+msgid "File size must be less than %1$s."
 msgstr ""
 
 #: include/classes/data/CItemData.php:1687
@@ -9344,6 +10455,11 @@ msgctxt "page navigation"
 msgid "First"
 msgstr "Eerst"
 
+#: include/classes/helpers/CCepRuleHelper.php:346
+#: include/classes/helpers/CCepRuleHelper.php:364
+msgid "First event in time window"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:268
 #: app/controllers/CControllerPopupTriggerExpr.php:297
 msgid "Fit"
@@ -9358,8 +10474,20 @@ msgstr "Passend in kaart"
 msgid "Fixed"
 msgstr "Statisch"
 
+#: app/partials/item.edit.item.tab.php:946
+#: app/partials/lldrule.edit.lldrule.tab.php:930
+#: app/partials/lldrule.edit.prototype.tab.php:932
+msgid "Fixed duration of each aggregated bucket within the processing window."
+msgstr ""
+
 #: include/classes/helpers/CServiceHelper.php:152
 msgid "Fixed status"
+msgstr ""
+
+#: app/views/js/apm.log.list.js.php:181 app/views/js/apm.log.list.js.php:609
+#: app/views/js/apm.metric.list.js.php:195
+#: app/views/js/apm.metric.list.js.php:735
+msgid "Flags"
 msgstr ""
 
 #: app/views/js/popup.massupdate.tmpl.js.php:81
@@ -9517,6 +10645,10 @@ msgstr ""
 msgid "Generated in %1$s sec"
 msgstr ""
 
+#: app/views/user.device.init.view.php:66
+msgid "Generating secure QR code..."
+msgstr ""
+
 #: app/controllers/CControllerGeomapsEdit.php:75
 #: app/views/administration.geomaps.edit.php:119
 #: app/views/administration.geomaps.edit.php:126
@@ -9571,6 +10703,10 @@ msgstr ""
 msgid "Global"
 msgstr ""
 
+#: app/views/js/correlation.edit.js.php:27
+msgid "Global event correlation is deprecated and may be removed in next releases."
+msgstr ""
+
 #: include/classes/api/services/CIconMap.php:366
 #, c-format
 msgid "Global regular expression \"%1$s\" does not exist."
@@ -9620,6 +10756,10 @@ msgstr ""
 msgid "Go to last page, %1$s"
 msgstr ""
 
+#: include/classes/html/CTabFilter.php:387
+msgid "Go to next filter tab"
+msgstr ""
+
 #: include/classes/helpers/CPagerHelper.php:227
 #, c-format
 msgid "Go to next page, %1$s"
@@ -9635,6 +10775,10 @@ msgstr ""
 msgid "Go to page %1$s, current page"
 msgstr ""
 
+#: include/classes/html/CTabFilter.php:400
+msgid "Go to previous filter tab"
+msgstr ""
+
 #: include/classes/helpers/CPagerHelper.php:199
 #, c-format
 msgid "Go to previous page, %1$s"
@@ -9647,6 +10791,13 @@ msgstr "Google Chrome"
 #: include/graphs.inc.php:65
 msgid "Gradient line"
 msgstr "Verlooplijn"
+
+#: app/partials/item.edit.item.tab.php:945
+#: app/partials/lldrule.edit.lldrule.tab.php:929
+#: app/partials/lldrule.edit.prototype.tab.php:931
+#: app/views/item.massupdate.php:307
+msgid "Granularity"
+msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:229
 #: app/partials/monitoring.latest.view.html.php:219
@@ -9921,6 +11072,11 @@ msgstr ""
 msgid "Group prototype cannot be based on a discovered host group \"%1$s\"."
 msgstr "Groep-prototype kan niet worden gebaseerd op ontdekte hostgroep \"%1$s\"."
 
+#: app/controllers/CControllerHostPrototypeCreate.php:55
+#: app/controllers/CControllerHostPrototypeUpdate.php:58
+msgid "Group prototype is not unique."
+msgstr ""
+
 #: include/views/configuration.host.prototype.edit.php:204
 msgid "Group prototypes"
 msgstr "Groep prototypes"
@@ -9933,6 +11089,10 @@ msgstr "Groeperen door"
 #: app/views/administration.user.list.php:133
 msgid "Groups"
 msgstr "Groepen"
+
+#: app/partials/ceprule.window.php:103
+msgid "Groups tags by value and applies the first available tag match."
+msgstr ""
 
 #: include/classes/helpers/CMenuHelper.php:454
 msgid "Guest user"
@@ -10055,6 +11215,11 @@ msgstr ""
 msgid "Hidden"
 msgstr "Verborgen"
 
+#: widgets/scatterplot/includes/WidgetForm.php:176
+#: widgets/svggraph/includes/WidgetForm.php:268
+msgid "Hide"
+msgstr ""
+
 #: jsLoader.php:395
 msgid "Hide debug"
 msgstr ""
@@ -10109,6 +11274,14 @@ msgstr ""
 
 #: widgets/itemhistory/views/column.edit.php:132
 msgid "Highlights"
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:673
+#: app/partials/lldrule.edit.lldrule.tab.php:637
+#: app/partials/lldrule.edit.prototype.tab.php:637
+#: app/views/js/apm.metric.list.js.php:831
+#: include/classes/helpers/CApmMetricHelper.php:23
+msgid "Histogram"
 msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:232
@@ -10518,6 +11691,11 @@ msgstr "Host metadata"
 msgid "Host name"
 msgstr "Host naam"
 
+#: widgets/scatterplot/includes/WidgetForm.php:173
+#: widgets/svggraph/includes/WidgetForm.php:265
+msgid "Host names in labels"
+msgstr ""
+
 #: widgets/hostnavigator/Widget.php:29
 msgid "Host navigator"
 msgstr ""
@@ -10556,6 +11734,10 @@ msgid "Host prototype deleted"
 msgid_plural "Host prototypes deleted"
 msgstr[0] "Host prototype verwijderd"
 msgstr[1] "Host prototype verwijderd"
+
+#: app/controllers/CControllerPopup.php:49
+msgid "Host prototype edit"
+msgstr ""
 
 #: include/views/configuration.host.prototype.edit.php:370
 msgid "Host prototype macros"
@@ -10926,6 +12108,10 @@ msgstr ""
 msgid "Icons"
 msgstr "Iconen"
 
+#: app/views/administration.authentication.edit.php:312
+msgid "IdP certificate"
+msgstr ""
+
 #: app/views/administration.authentication.edit.php:291
 msgid "IdP entity ID"
 msgstr ""
@@ -10991,6 +12177,10 @@ msgstr ""
 #: include/classes/helpers/CServiceHelper.php:101
 #, c-format
 msgid "If less than %2$s of child services have %1$s status or below"
+msgstr ""
+
+#: include/classes/setup/CSetupWizard.php:614
+msgid "If no port is specified, the \"Database port\" value is used."
 msgstr ""
 
 #: include/classes/api/services/CReport.php:368
@@ -11108,6 +12298,10 @@ msgstr "Import is geslaagd"
 msgid "Impossible to filter by inventory field \"%1$s\", which does not exist."
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:384
+msgid "In"
+msgstr ""
+
 #: app/views/js/administration.user.edit.js.php:61
 #: app/views/js/administration.userprofile.edit.js.php:69
 msgid "In case of successful password change user will be logged out of all active sessions. Continue?"
@@ -11140,9 +12334,17 @@ msgstr ""
 msgid "Inaccessible action"
 msgstr ""
 
+#: include/actions.inc.php:2276 include/classes/screens/CScreenProblem.php:436
+msgid "Inaccessible complex event processing rule"
+msgstr ""
+
 #: app/controllers/CControllerPopupScheduledReportEdit.php:123
 #: app/controllers/CControllerScheduledReportEdit.php:303
 msgid "Inaccessible dashboard"
+msgstr ""
+
+#: app/partials/js/user.edit.media.tab.js.php:143
+msgid "Inaccessible device"
 msgstr ""
 
 #: app/partials/configuration.host.edit.html.php:64
@@ -11195,6 +12397,17 @@ msgstr ""
 msgid "Inaccessible media type"
 msgstr ""
 
+#: app/controllers/CControllerHostListData.php:345
+#: app/controllers/CControllerPopupItemTestEdit.php:640
+#: include/classes/helpers/CProxyHelper.php:48
+msgid "Inaccessible proxy"
+msgstr ""
+
+#: app/controllers/CControllerHostListData.php:346
+#: include/classes/helpers/CProxyHelper.php:83
+msgid "Inaccessible proxy group"
+msgstr ""
+
 #: include/classes/widgets/fields/CWidgetFieldMultiSelectService.php:31
 msgid "Inaccessible service"
 msgstr ""
@@ -11233,6 +12446,10 @@ msgstr ""
 
 #: app/controllers/CControllerScheduledReportEdit.php:231
 msgid "Inaccessible user group"
+msgstr ""
+
+#: include/classes/helpers/CItemGeneralHelper.php:305
+msgid "Inaccessible value mapping"
 msgstr ""
 
 #: jsLoader.php:153
@@ -11328,6 +12545,14 @@ msgstr "Onjuiste %1$s label soort waarde voor map \"%2$s\"."
 #, c-format
 msgid "Incorrect API \"%1$s\"."
 msgstr "Onjuiste API \"%1$s\"."
+
+#: include/classes/db/ApmDbClickHouse.php:280
+#: include/classes/db/ApmDbClickHouse.php:293
+#: include/classes/db/ApmDbClickHouse.php:307
+#: include/classes/db/ApmDbClickHouse.php:326
+#, c-format
+msgid "Incorrect ClickHouse query parameter %1$s for type %2$s."
+msgstr ""
 
 #: app/controllers/CControllerHostCreate.php:65
 #: app/controllers/CControllerHostUpdate.php:69
@@ -11466,6 +12691,10 @@ msgstr "Onjuiste argumenten doorgegeven aan de functie."
 msgid "Incorrect bulk value for interface."
 msgstr "Onjuiste bulkwaarde voor interface."
 
+#: include/classes/validators/CHostGroupNameValidator.php:36
+msgid "Incorrect characters used for host group name."
+msgstr ""
+
 #: include/classes/api/services/CHost.php:1029
 #: include/classes/api/services/CHost.php:2052
 #: include/classes/api/services/CHost.php:2390
@@ -11478,9 +12707,20 @@ msgstr ""
 msgid "Incorrect characters used for host name."
 msgstr ""
 
+#: app/controllers/CControllerProxyCreate.php:34
+#: app/controllers/CControllerProxyUpdate.php:30
+msgid "Incorrect characters used for proxy name."
+msgstr ""
+
 #: app/controllers/CControllerTemplateCreate.php:35
 #: app/controllers/CControllerTemplateUpdate.php:36
 msgid "Incorrect characters used for template name."
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:215
+#: include/classes/core/CConfigFile.php:411
+#, c-format
+msgid "Incorrect configuration %1$s: %2$s."
 msgstr ""
 
 #: include/classes/api/services/CUser.php:482
@@ -11517,6 +12757,16 @@ msgstr "Onjuist bestand opgeladen."
 #: include/triggers.inc.php:768
 msgid "Incorrect function is used"
 msgstr "Verkeerde functie wordt gebruikt"
+
+#: include/classes/core/CConfigFile.php:211
+#: include/classes/core/CConfigFile.php:219
+#: include/classes/core/CConfigFile.php:557
+#: include/classes/core/CConfigFile.php:563
+#: include/classes/core/CConfigFile.php:569
+#: include/classes/core/CConfigFile.php:579
+#, c-format
+msgid "Incorrect history storage configuration %1$s: %2$s."
+msgstr ""
 
 #: image.php:46
 msgid "Incorrect image index."
@@ -11602,6 +12852,13 @@ msgstr ""
 msgid "Incorrect regular expression \"%1$s\": \"%2$s\""
 msgstr ""
 
+#: app/controllers/CControllerRegExCreate.php:43
+#: app/controllers/CControllerRegExTest.php:70
+#: app/controllers/CControllerRegExUpdate.php:44
+#, c-format
+msgid "Incorrect regular expression: \"%2$s\""
+msgstr ""
+
 #: include/classes/server/CZabbixServer.php:533
 #: include/classes/server/CZabbixServer.php:575
 #: include/classes/server/CZabbixServer.php:582
@@ -11620,6 +12877,33 @@ msgstr ""
 #, c-format
 msgid "Incorrect status for host \"%1$s\"."
 msgstr "Onjuiste status voor host \"%1$s\"."
+
+#: include/classes/core/CConfigFile.php:282
+#: include/classes/core/CConfigFile.php:292
+#, c-format
+msgid "Incorrect telemetry Certificate authority (CA) configuration %1$s: %2$s."
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:270
+#: include/classes/core/CConfigFile.php:793
+#: include/classes/core/CConfigFile.php:799
+#: include/classes/core/CConfigFile.php:805
+#: include/classes/core/CConfigFile.php:813
+#: include/classes/core/CConfigFile.php:825
+#: include/classes/core/CConfigFile.php:834
+#: include/classes/core/CConfigFile.php:841
+#: include/classes/core/CConfigFile.php:848
+#: include/classes/core/CConfigFile.php:854
+#: include/classes/core/CConfigFile.php:866
+#: include/classes/core/CConfigFile.php:875
+#: include/classes/core/CConfigFile.php:883
+#: include/classes/core/CConfigFile.php:889
+#: include/classes/core/CConfigFile.php:895
+#: include/classes/core/CConfigFile.php:904
+#: include/classes/core/CConfigFile.php:913
+#, c-format
+msgid "Incorrect telemetry provider configuration %1$s: %2$s."
+msgstr ""
 
 #: include/classes/api/services/CHttpTest.php:882
 msgid "Incorrect templated web scenario step count."
@@ -11969,6 +13253,14 @@ msgstr ""
 msgid "Increase by"
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:462
+msgid "Increase severity"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:471
+msgid "Increase value"
+msgstr ""
+
 #: app/views/popup.acknowledge.edit.php:91 include/actions.inc.php:1583
 #: include/actions.inc.php:2008 include/html.inc.php:971
 msgid "Indefinitely"
@@ -12056,6 +13348,26 @@ msgstr ""
 msgid "Inherited and host prototype macros"
 msgstr ""
 
+#: jsLoader.php:260
+msgid "Inherited and host prototype tag"
+msgstr ""
+
+#: include/classes/helpers/CTagHelper.php:230
+msgid "Inherited and host tag"
+msgstr ""
+
+#: app/partials/configuration.tags.tab.php:42
+msgid "Inherited and host tags"
+msgstr ""
+
+#: jsLoader.php:262
+msgid "Inherited and item prototype tag"
+msgstr ""
+
+#: include/classes/helpers/CTagHelper.php:231
+msgid "Inherited and item tag"
+msgstr ""
+
 #: app/partials/configuration.tags.tab.php:165
 msgid "Inherited and item tags"
 msgstr ""
@@ -12068,12 +13380,36 @@ msgstr ""
 msgid "Inherited and template macros"
 msgstr ""
 
+#: include/classes/helpers/CTagHelper.php:229
+msgid "Inherited and template tag"
+msgstr ""
+
+#: app/partials/configuration.tags.tab.php:33
+msgid "Inherited and template tags"
+msgstr ""
+
+#: jsLoader.php:264
+msgid "Inherited and trigger prototype tag"
+msgstr ""
+
+#: include/classes/helpers/CTagHelper.php:232
+msgid "Inherited and trigger tag"
+msgstr ""
+
 #: app/partials/configuration.tags.tab.php:155
 msgid "Inherited and trigger tags"
 msgstr ""
 
+#: include/classes/helpers/CTagHelper.php:233
+msgid "Inherited and web scenario tag"
+msgstr ""
+
 #: include/forms.inc.php:311
 msgid "Inherited items"
+msgstr ""
+
+#: include/classes/helpers/CTagHelper.php:222
+msgid "Inherited tag"
 msgstr ""
 
 #: widgets/geomap/includes/WidgetForm.php:62
@@ -12082,6 +13418,10 @@ msgstr ""
 
 #: include/classes/html/widgets/fields/CWidgetFieldLatLngView.php:45
 msgid "Initial view is ignored if the default view is set."
+msgstr ""
+
+#: app/views/proxy.edit.php:245
+msgid "Input"
 msgstr ""
 
 #: app/views/administration.script.edit.php:339
@@ -12256,10 +13596,10 @@ msgstr ""
 msgid "Invalid API method \"%2$s\" for user role \"%1$s\"."
 msgstr ""
 
-#: app/controllers/CControllerItemCreate.php:183
-#: app/controllers/CControllerItemPrototypeCreate.php:198
-#: app/controllers/CControllerItemPrototypeUpdate.php:186
-#: app/controllers/CControllerItemUpdate.php:183
+#: app/controllers/CControllerItemCreate.php:175
+#: app/controllers/CControllerItemPrototypeCreate.php:188
+#: app/controllers/CControllerItemPrototypeUpdate.php:176
+#: app/controllers/CControllerItemUpdate.php:175
 msgid "Invalid HTTP status code or range."
 msgstr ""
 
@@ -12333,6 +13673,15 @@ msgstr ""
 msgid "Invalid action condition: %1$s."
 msgstr ""
 
+#: app/controllers/CControllerProxyCreate.php:44
+#: app/controllers/CControllerProxyCreate.php:55
+#: app/controllers/CControllerProxyCreate.php:66
+#: app/controllers/CControllerProxyUpdate.php:40
+#: app/controllers/CControllerProxyUpdate.php:51
+#: app/controllers/CControllerProxyUpdate.php:62
+msgid "Invalid address."
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:1629
 #, c-format
 msgid "Invalid condition: %1$s."
@@ -12352,8 +13701,12 @@ msgstr ""
 msgid "Invalid email address for media type with ID \"%1$s\"."
 msgstr ""
 
-#: app/controllers/CControllerHostCreate.php:126
-#: app/controllers/CControllerHostUpdate.php:130
+#: app/controllers/CControllerPopupTriggerExprCheck.php:61
+msgid "Invalid function"
+msgstr ""
+
+#: app/controllers/CControllerHostGroupCreate.php:31
+#: app/controllers/CControllerHostGroupUpdate.php:34
 msgid "Invalid host group name."
 msgstr ""
 
@@ -12396,6 +13749,11 @@ msgstr ""
 #: include/classes/core/CJsonRpc.php:216
 msgid "Invalid method parameters."
 msgstr "Ongeldige werkwijze parameters."
+
+#: app/controllers/CControllerCepRuleEdit.php:221
+#: app/controllers/CControllerCepRuleGeneral.php:143
+msgid "Invalid operation."
+msgstr ""
 
 #: app/controllers/CControllerDashboardUpdate.php:259
 #: app/controllers/CControllerDashboardUpdate.php:268
@@ -12679,6 +14037,16 @@ msgstr ""
 msgid "Invalid range."
 msgstr ""
 
+#: index_http.php:72 index_mfa.php:127 index.php:103 index.php:121
+#: index_sso.php:331
+msgid "Invalid redirect URL."
+msgstr ""
+
+#: app/controllers/CControllerDataTable.php:59
+#: app/controllers/CControllerDataTable.php:138
+msgid "Invalid request"
+msgstr ""
+
 #: include/classes/core/CJsonRpc.php:205
 msgid "Invalid request."
 msgstr ""
@@ -12739,8 +14107,8 @@ msgstr ""
 msgid "Invalid tag \"%1$s\": %2$s."
 msgstr ""
 
-#: app/controllers/CControllerTemplateCreate.php:45
-#: app/controllers/CControllerTemplateUpdate.php:45
+#: app/controllers/CControllerTemplateGroupCreate.php:31
+#: app/controllers/CControllerTemplateGroupUpdate.php:32
 msgid "Invalid template group name."
 msgstr ""
 
@@ -12752,6 +14120,13 @@ msgstr ""
 #: app/controllers/CControllerPopupUserGroupMappingCheck.php:42
 #: app/controllers/CControllerPopupUserGroupMappingEdit.php:44
 msgid "Invalid user group mapping configuration."
+msgstr ""
+
+#: app/controllers/CControllerCepRuleEdit.php:379
+#: app/controllers/CControllerCepRuleEdit.php:386
+#: app/controllers/CControllerCepRuleGeneral.php:218
+#: app/controllers/CControllerCepRuleGeneral.php:223
+msgid "Invalid value."
 msgstr ""
 
 #: include/classes/validators/CApiInputValidator.php:3323
@@ -12787,8 +14162,27 @@ msgstr ""
 msgid "Inventory mode"
 msgstr "Inventaris modus"
 
+#: widgets/svggraph/includes/CWidgetFieldDataSetView.php:456
+#: widgets/svggraph/includes/CWidgetFieldOverrideView.php:157
+#: widgets/svggraph/includes/CWidgetFieldOverrideView.php:235
+#: widgets/svggraph/includes/CWidgetFieldOverrideView.php:236
+msgid "Invert values"
+msgstr ""
+
 #: include/classes/helpers/CRoleHelper.php:560
 msgid "Invoke \"Execute now\" on read-only hosts"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:391
+msgid "Is less than or equal"
+msgstr ""
+
+#: app/views/js/apm.metric.list.js.php:754
+msgid "Is monotonic"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:390
+msgid "Is more than or equal"
 msgstr ""
 
 #: app/views/administration.user.list.php:134
@@ -12828,6 +14222,11 @@ msgstr "Italian (it_IT)"
 #: widgets/tophosts/views/column.edit.php:120
 msgid "Item"
 msgstr "Item"
+
+#: app/controllers/CControllerPopupTriggerExpr.php:1472
+#, c-format
+msgid "Item \"%1$s\" cannot be used in trigger: unsupported data type."
+msgstr ""
 
 #: items.php:667
 msgid "Item added"
@@ -13195,6 +14594,15 @@ msgstr ""
 msgid "Key"
 msgstr "Key"
 
+#: app/partials/item.edit.item.tab.php:710
+#: app/partials/item.edit.item.tab.php:713
+#: app/partials/lldrule.edit.lldrule.tab.php:674
+#: app/partials/lldrule.edit.lldrule.tab.php:677
+#: app/partials/lldrule.edit.prototype.tab.php:674
+#: app/partials/lldrule.edit.prototype.tab.php:677
+msgid "Key name"
+msgstr ""
+
 #: app/views/administration.script.edit.php:172
 #: include/views/js/common.item.edit.js.php:56
 msgid "Key passphrase"
@@ -13237,6 +14645,10 @@ msgstr ""
 
 #: app/controllers/CControllerAuthenticationUpdate.php:117
 msgid "LDAP is not configured"
+msgstr ""
+
+#: app/controllers/CControllerAuthenticationUpdate.php:34
+msgid "LDAP is not configured."
 msgstr ""
 
 #: include/classes/api/services/CAuthentication.php:175
@@ -13300,6 +14712,10 @@ msgstr "Taal"
 msgid "Language \"%1$s\" is not supported."
 msgstr ""
 
+#: widgets/scatterplot/includes/CWidgetFieldDataSetView.php:445
+msgid "Large"
+msgstr ""
+
 #: include/classes/helpers/CPagerHelper.php:232
 msgctxt "page navigation"
 msgid "Last"
@@ -13356,11 +14772,20 @@ msgstr ""
 msgid "Last accessed at"
 msgstr ""
 
+#: app/views/user.device.list.php:124 app/views/userprofile.device.list.php:46
+msgid "Last active"
+msgstr ""
+
 #: app/partials/monitoring.latest.view.html.php:76
 #: app/partials/monitoring.latest.view.html.php:89
 #: include/classes/screens/CScreenHttpTest.php:112
 msgid "Last check"
 msgstr "Laatste controle"
+
+#: include/classes/helpers/CCepRuleHelper.php:347
+#: include/classes/helpers/CCepRuleHelper.php:368
+msgid "Last event in time window"
+msgstr ""
 
 #: jsLoader.php:377
 msgid "Last hour graph"
@@ -13504,6 +14929,16 @@ msgstr ""
 msgid "Limit for search and filter results"
 msgstr ""
 
+#: app/partials/item.edit.item.tab.php:930
+#: app/partials/lldrule.edit.lldrule.tab.php:914
+#: app/partials/lldrule.edit.prototype.tab.php:916
+msgid "Limit processing window historical lookup when previous item updates are missing or too old."
+msgstr ""
+
+#: app/partials/ceprule.window.php:71
+msgid "Limited"
+msgstr ""
+
 #: include/graphs.inc.php:55 include/views/js/monitoring.sysmaps.js.php:364
 #: include/views/js/monitoring.sysmaps.js.php:413
 #: include/views/js/monitoring.sysmaps.js.php:801
@@ -13621,6 +15056,10 @@ msgstr ""
 msgid "List of block devices and their type. Returns JSON"
 msgstr ""
 
+#: include/classes/data/CItemData.php:1724
+msgid "List of block devices with detailed information. Returns JSON"
+msgstr ""
+
 #: include/forms.inc.php:448 include/views/js/item.preprocessing.js.php:111
 msgid "List of characters"
 msgstr ""
@@ -13641,6 +15080,14 @@ msgstr ""
 msgid "List of mounted filesystems, their types, disk space and inode statistics. Returns JSON"
 msgstr ""
 
+#: include/classes/data/CItemData.php:1903
+msgid "List of mounted filesystems, their types, disk space and inode statistics. Returns JSON. Mode: full(default), short; mountpoint: exact match."
+msgstr ""
+
+#: include/classes/data/CItemData.php:1266
+msgid "List of network interfaces with detailed information. Returns JSON"
+msgstr ""
+
 #: include/classes/data/CItemData.php:1109
 msgid "List of network interfaces. Returns JSON"
 msgstr ""
@@ -13651,6 +15098,10 @@ msgstr ""
 
 #: include/classes/data/CItemData.php:1241
 msgid "List of object instances of Windows performance counters. Returns JSON"
+msgstr ""
+
+#: include/classes/html/CTabFilter.php:382
+msgid "List of open filter tabs"
 msgstr ""
 
 #: app/views/popup.dashboard.share.edit.php:126
@@ -13726,8 +15177,17 @@ msgstr "Locatie longitude"
 msgid "Log"
 msgstr "Log"
 
+#: app/views/apm.log.list.php:97 app/views/js/apm.log.list.js.php:211
+#: app/views/js/apm.log.list.js.php:651
+msgid "Log attributes"
+msgstr ""
+
 #: app/views/administration.audit.settings.edit.php:50
 msgid "Log changes by low-level discovery, network discovery and autoregistration"
+msgstr ""
+
+#: app/views/js/apm.log.list.js.php:516
+msgid "Log details"
 msgstr ""
 
 #: include/classes/data/CItemData.php:1063
@@ -13795,6 +15255,24 @@ msgstr ""
 
 #: app/views/administration.authentication.edit.php:384
 msgid "Logout responses"
+msgstr ""
+
+#: app/controllers/CControllerApmLogList.php:162
+#: app/partials/item.edit.item.tab.php:662
+#: app/partials/lldrule.edit.lldrule.tab.php:626
+#: app/partials/lldrule.edit.prototype.tab.php:626
+#: app/views/apm.log.list.php:150 app/views/js/apm.metric.list.js.php:641
+#: app/views/proxy.edit.php:299 app/views/usergroup.edit.php:397
+#: include/classes/helpers/CMenuHelper.php:89
+#: include/classes/helpers/CRoleHelper.php:442
+msgid "Logs"
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:928
+#: app/partials/lldrule.edit.lldrule.tab.php:912
+#: app/partials/lldrule.edit.prototype.tab.php:914
+#: app/views/item.massupdate.php:302
+msgid "Lookback limit"
 msgstr ""
 
 #: include/discovery.inc.php:113
@@ -13993,8 +15471,16 @@ msgstr ""
 msgid "Manage SLA"
 msgstr ""
 
+#: include/classes/helpers/CRoleHelper.php:633
+msgid "Manage own devices"
+msgstr ""
+
 #: include/classes/helpers/CRoleHelper.php:554
 msgid "Manage scheduled reports"
+msgstr ""
+
+#: include/classes/helpers/CRoleHelper.php:634
+msgid "Manage user devices"
 msgstr ""
 
 #: app/partials/configuration.host.edit.html.php:344
@@ -14032,6 +15518,21 @@ msgstr ""
 
 #: include/actions.inc.php:1987
 msgid "Manually closed"
+msgstr ""
+
+#: app/controllers/CControllerProblemViewData.php:472
+#: include/actions.inc.php:1660 include/actions.inc.php:1661
+#: include/actions.inc.php:1698 include/actions.inc.php:2195
+#: include/html.inc.php:1135
+msgid "Manually suppressed"
+msgstr ""
+
+#: app/controllers/CControllerProblemViewData.php:475
+#: include/actions.inc.php:1674 include/actions.inc.php:1675
+#: include/actions.inc.php:1698 include/actions.inc.php:2200
+#: include/actions.inc.php:2201 include/blocks.inc.php:692
+#: widgets/problems/includes/WidgetProblems.php:280
+msgid "Manually unsuppressed"
 msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:245
@@ -14185,6 +15686,10 @@ msgstr "Markeer geselecteerde"
 msgid "Mark selected as symptoms"
 msgstr ""
 
+#: widgets/scatterplot/includes/CWidgetFieldDataSetView.php:437
+msgid "Marker"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:408
 #: app/controllers/CControllerPopupTriggerExpr.php:448
 #: app/controllers/CControllerPopupTriggerExpr.php:474
@@ -14250,6 +15755,10 @@ msgstr "Het maximum aantal elementen wat in een cell getoond wordt"
 msgid "Max history display period"
 msgstr ""
 
+#: app/views/proxy.edit.php:260
+msgid "Max messages per second"
+msgstr ""
+
 #: app/views/administration.gui.edit.php:99
 msgid "Max number of columns and rows in overview tables"
 msgstr ""
@@ -14280,8 +15789,17 @@ msgstr ""
 msgid "Max repetition count is applicable to discovery and walk only."
 msgstr ""
 
+#: app/partials/configuration.host.interface.row.php:57
+#: app/views/host.wizard.edit.php:752
+msgid "Max repetition count is applicable to walk only."
+msgstr ""
+
 #: app/views/administration.geomaps.edit.php:96
 msgid "Max zoom level"
+msgstr ""
+
+#: app/views/apm.trace.list.php:90
+msgid "Max. duration"
 msgstr ""
 
 #: app/views/configuration.discovery.edit.php:84
@@ -14298,6 +15816,11 @@ msgstr ""
 
 #: include/classes/data/CItemData.php:1026
 msgid "Maximum number of processes supported by OS. Returns integer"
+msgstr ""
+
+#: app/partials/configuration.host.interface.row.php:75
+#: app/views/host.wizard.edit.php:765
+msgid "Maximum number of retries after a timeout for walk[]/get[] items. For walk[], retries are shared across the entire walk. 0 disables retries."
 msgstr ""
 
 #: widgets/piechart/views/widget.edit.js.php:680
@@ -14384,6 +15907,13 @@ msgstr ""
 msgid "Media type added"
 msgstr "Mediatype toegevoegd"
 
+#: app/controllers/CControllerAuthenticationUpdate.php:104
+#: app/controllers/CControllerAuthenticationUpdate.php:175
+#: app/controllers/CControllerAuthenticationUpdate.php:296
+#: app/controllers/CControllerPopupLdapCheck.php:116
+msgid "Media type and attribute is not unique."
+msgstr ""
+
 #: app/controllers/CControllerMediatypeDelete.php:61
 msgid "Media type deleted"
 msgid_plural "Media types deleted"
@@ -14466,6 +15996,10 @@ msgstr ""
 #: include/classes/api/services/CMediatype.php:873
 #, c-format
 msgid "Media types used by action \"%1$s\"."
+msgstr ""
+
+#: widgets/scatterplot/includes/CWidgetFieldDataSetView.php:444
+msgid "Medium"
 msgstr ""
 
 #: app/views/usergroup.list.php:78
@@ -14581,6 +16115,26 @@ msgstr "Methode niet gevonden."
 msgid "Methods"
 msgstr ""
 
+#: app/views/js/apm.metric.list.js.php:205
+#: app/views/js/apm.metric.list.js.php:727
+msgid "Metric description"
+msgstr ""
+
+#: app/views/js/apm.metric.list.js.php:847
+msgid "Metric information"
+msgstr ""
+
+#: app/views/apm.metric.list.php:48 app/views/js/apm.metric.list.js.php:150
+#: app/views/js/apm.metric.list.js.php:806
+msgid "Metric name"
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:668
+#: app/partials/lldrule.edit.lldrule.tab.php:632
+#: app/partials/lldrule.edit.prototype.tab.php:632
+msgid "Metric points"
+msgstr ""
+
 #: widgets/itemcard/includes/CWidgetFieldItemSectionsView.php:74
 msgid "Metrics"
 msgstr ""
@@ -14604,6 +16158,10 @@ msgstr "Midden"
 #: widgets/svggraph/includes/WidgetForm.php:319
 #: widgets/tophosts/views/column.edit.php:219
 msgid "Min"
+msgstr ""
+
+#: app/views/apm.trace.list.php:83
+msgid "Min. duration"
 msgstr ""
 
 #: app/views/popup.proxygroup.edit.php:59
@@ -14678,6 +16236,15 @@ msgid "Minimum time period to display is %1$s minute."
 msgid_plural "Minimum time period to display is %1$s minutes."
 msgstr[0] ""
 msgstr[1] ""
+
+#: app/controllers/CControllerMaintenanceTimePeriodCheck.php:82
+#, c-format
+msgid "Minimum value of \"Maintenance period length\" is %1$d minutes."
+msgstr ""
+
+#: app/views/maintenance.timeperiod.edit.php:202
+msgid "Minute"
+msgstr ""
 
 #: app/views/maintenance.timeperiod.edit.php:212
 #: app/views/popup.sla.excludeddowntime.edit.php:73
@@ -14867,6 +16434,14 @@ msgstr ""
 msgid "Most critical of child services"
 msgstr ""
 
+#: include/classes/html/CFilter.php:256 include/classes/html/CTabFilter.php:332
+msgid "Move time range backward"
+msgstr ""
+
+#: include/classes/html/CFilter.php:261 include/classes/html/CTabFilter.php:339
+msgid "Move time range forward"
+msgstr ""
+
 #: include/httptest.inc.php:402
 msgid "Mozilla Firefox"
 msgstr "Mozilla Firefox"
@@ -14896,9 +16471,18 @@ msgstr ""
 msgid "Multiple PROBLEM events"
 msgstr "Meerdere PROBLEEM events"
 
+#: app/partials/ceprule.modal.operation.php:235
+msgid "Multiple: Clones any problem."
+msgstr ""
+
 #: app/partials/administration.system.info.php:235
 #, c-format
 msgid "Must be at least %1$s."
+msgstr ""
+
+#: app/controllers/CControllerMaintenanceUpdateGeneral.php:32
+#, c-format
+msgid "Must be greater than \"%1$s\"."
 msgstr ""
 
 #: include/classes/validators/CFormValidator.php:340
@@ -15144,6 +16728,22 @@ msgstr ""
 msgid "Name ID"
 msgstr ""
 
+#: app/controllers/CControllerMfaCheck.php:30
+#: app/controllers/CControllerPopupLdapCheck.php:30
+#: app/controllers/CControllerPopupUserGroupMappingCheck.php:30
+msgid "Name already exists."
+msgstr ""
+
+#: app/controllers/CControllerOauthCheck.php:36
+#: app/controllers/CControllerOauthCheck.php:44
+msgid "Name and value combination is not unique."
+msgstr ""
+
+#: app/controllers/CControllerMediatypeCreate.php:193
+#: app/controllers/CControllerMediatypeUpdate.php:194
+msgid "Name is not unique."
+msgstr ""
+
 #: app/views/js/webscenario.step.edit.js.php:286
 msgid "Name of the form field should not exceed 255 characters."
 msgstr ""
@@ -15171,6 +16771,10 @@ msgstr ""
 
 #: include/items.inc.php:100
 msgid "Nested"
+msgstr ""
+
+#: include/classes/db/ApmDbClickHouse.php:261
+msgid "Nested arrays are not supported in ClickHouse query parameters."
 msgstr ""
 
 #: app/views/administration.housekeeping.edit.php:77
@@ -15214,6 +16818,11 @@ msgstr ""
 msgid "Never"
 msgstr "Nooit"
 
+#: app/controllers/CControllerUserDeviceList.php:225
+#: app/views/user.device.list.php:104
+msgid "New"
+msgstr ""
+
 #: app/views/popup.token.edit.php:159
 msgid "New API token"
 msgstr ""
@@ -15226,7 +16835,7 @@ msgstr ""
 msgid "New MFA method"
 msgstr ""
 
-#: app/views/oauth.edit.php:242
+#: app/views/oauth.edit.php:254
 msgid "New OAuth"
 msgstr ""
 
@@ -15243,8 +16852,17 @@ msgstr ""
 msgid "New additional rule"
 msgstr ""
 
+#: app/views/popup.telemetry.aggregatedcolumn.edit.php:75
+msgid "New aggregated column"
+msgstr ""
+
 #: widgets/tophosts/views/column.edit.php:300
 msgid "New column"
+msgstr ""
+
+#: app/controllers/CControllerCepRuleEdit.php:89 app/views/ceprule.edit.php:283
+#: app/views/js/ceprule.edit.js.php:397
+msgid "New complex event processing"
 msgstr ""
 
 #: app/controllers/CControllerActionConditionCheck.php:107
@@ -15261,6 +16879,10 @@ msgstr ""
 #: app/controllers/CControllerDashboardView.php:174
 #: app/controllers/CControllerTemplateDashboardEdit.php:79
 msgid "New dashboard"
+msgstr ""
+
+#: app/views/lldrule.prototype.edit.php:168
+msgid "New discovery prototype"
 msgstr ""
 
 #: app/views/configuration.discovery.edit.php:244
@@ -15313,6 +16935,10 @@ msgstr ""
 msgid "New host group"
 msgstr ""
 
+#: app/views/host.prototype.edit.php:727
+msgid "New host prototype"
+msgstr ""
+
 #: app/views/item.edit.php:218
 msgid "New item"
 msgstr ""
@@ -15358,6 +16984,11 @@ msgstr ""
 #: app/views/administration.regex.list.php:37
 msgid "New regular expression"
 msgstr "Nieuwe reguliere expressie"
+
+#: app/views/js/reports.scheduledreport.edit.js.php:99
+#: app/views/reports.scheduledreport.edit.php:250
+msgid "New scheduled report"
+msgstr ""
 
 #: app/views/administration.script.edit.php:369
 #: app/views/administration.script.edit.php:409
@@ -15422,7 +17053,7 @@ msgstr ""
 msgid "Next dashboard"
 msgstr ""
 
-#: jsLoader.php:328
+#: jsLoader.php:416
 msgid "Next month"
 msgstr ""
 
@@ -15440,7 +17071,7 @@ msgstr ""
 msgid "Next step"
 msgstr ""
 
-#: jsLoader.php:326
+#: jsLoader.php:414
 msgid "Next year"
 msgstr ""
 
@@ -15493,6 +17124,10 @@ msgstr ""
 msgid "No color"
 msgstr ""
 
+#: jsLoader.php:282
+msgid "No columns selected"
+msgstr ""
+
 #: jsLoader.php:194
 msgid "No compatible widgets."
 msgstr ""
@@ -15515,6 +17150,12 @@ msgstr ""
 
 #: include/classes/html/CTableInfo.php:35
 msgid "No data found."
+msgstr ""
+
+#: app/controllers/CControllerApmLogListData.php:97
+#: app/controllers/CControllerApmMetricListData.php:116
+#: app/controllers/CControllerApmTraceListData.php:103
+msgid "No data source"
 msgstr ""
 
 #: widgets/dataover/actions/WidgetView.php:40
@@ -15633,7 +17274,7 @@ msgstr "Geen kaarten toegevoegd."
 msgid "No matches found"
 msgstr "Geen overeenkomsten gevonden."
 
-#: app/controllers/CControllerValidateApiExists.php:118
+#: include/classes/validators/CFormValidator.php:2332 jsLoader.php:419
 #, c-format
 msgid "No more than %1$d items based on field \"%2$s\" rules"
 msgstr ""
@@ -15697,8 +17338,16 @@ msgstr ""
 msgid "No permissions to call \"%1$s.%2$s\"."
 msgstr ""
 
+#: include/classes/api/services/CConfiguration.php:337
+msgid "No permissions to import dashboards."
+msgstr ""
+
 #: include/classes/api/services/CConfiguration.php:312
 msgid "No permissions to import discovery rules."
+msgstr ""
+
+#: include/classes/api/services/CConfiguration.php:347
+msgid "No permissions to import global regexes."
 msgstr ""
 
 #: include/classes/api/services/CConfiguration.php:313
@@ -15755,6 +17404,16 @@ msgstr ""
 
 #: include/classes/api/services/CConfiguration.php:317
 msgid "No permissions to import web scenarios."
+msgstr ""
+
+#: include/classes/api/services/CDevice.php:232
+#: include/classes/api/services/CDevice.php:516
+msgid "No permissions to manage own devices."
+msgstr ""
+
+#: include/classes/api/services/CDevice.php:239
+#: include/classes/api/services/CDevice.php:520
+msgid "No permissions to manage user devices."
 msgstr ""
 
 #: app/controllers/CControllerChartsView.php:133
@@ -15982,8 +17641,17 @@ msgstr ""
 msgid "No recipients specified for action operation message."
 msgstr ""
 
+#: app/views/js/apm.metric.list.js.php:712
+msgid "No recorded value"
+msgstr ""
+
 #: include/classes/core/CWidget.php:197 jsLoader.php:174
 msgid "No refresh"
+msgstr ""
+
+#: app/controllers/CControllerApmTraceListData.php:215
+#: app/controllers/CControllerApmTraceListData.php:219
+msgid "No root span found"
 msgstr ""
 
 #: include/classes/api/services/CUser.php:3489
@@ -16054,6 +17722,10 @@ msgstr ""
 #: widgets/svggraph/includes/CWidgetFieldOverrideView.php:255
 msgid "None"
 msgstr "Geen"
+
+#: app/partials/ceprule.window.php:38
+msgid "None - there will be no time window specific processing."
+msgstr ""
 
 #: app/controllers/CControllerLatest.php:541
 #: app/partials/configuration.filter.items.php:183
@@ -16132,16 +17804,38 @@ msgstr ""
 msgid "Not classified"
 msgstr "Niet geclassificeerd"
 
+#: app/views/mediatype.edit.php:468
+msgid "Not configured"
+msgstr ""
+
 #: app/controllers/CControllerMediatypeEnable.php:88
 msgid "Not enabled"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:365
+msgid "Not first event in time window"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:385
+msgid "Not in"
 msgstr ""
 
 #: include/forms.inc.php:308
 msgid "Not inherited items"
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:369
+msgid "Not last event in time window"
+msgstr ""
+
 #: app/views/host.wizard.edit.php:175
 msgid "Not linked"
+msgstr ""
+
+#: app/views/item.list.php:233 app/views/item.list.php:234
+#: include/classes/helpers/CItemHelper.php:386
+#: include/classes/helpers/CItemHelper.php:416
+msgid "Not stored"
 msgstr ""
 
 #: app/controllers/CControllerLatest.php:546
@@ -16160,6 +17854,10 @@ msgstr ""
 
 #: app/views/host.wizard.edit.php:518 app/views/host.wizard.edit.php:541
 msgid "Note that during agent installation, you will need to configure both the PSK identity and PSK. Make sure they match the PSK identity and PSK set in step 1."
+msgstr ""
+
+#: app/views/ceprule.edit.php:196
+msgid "Note: \"Event closed\", \"Window closed\" and \"Pattern matched\" operate independently and are not affected by this execution order."
 msgstr ""
 
 #: app/views/host.wizard.edit.php:578
@@ -16297,6 +17995,10 @@ msgstr ""
 #: include/classes/screens/CScreenHttpTest.php:111
 #: include/views/configuration.httpconf.list.php:143
 msgid "Number of steps"
+msgstr ""
+
+#: jsLoader.php:291
+msgid "Number of tags"
 msgstr ""
 
 #: app/partials/administration.system.info.php:60
@@ -16571,6 +18273,10 @@ msgstr ""
 msgid "Only disabled group can be set for deprovisioned users."
 msgstr ""
 
+#: include/classes/api/services/CTriggerGeneral.php:2083
+msgid "Only hosts referenced in problem or recovery expressions can be used in event name."
+msgstr ""
+
 #: app/partials/administration.system.info.php:66
 msgid "Only items assigned to enabled hosts are counted"
 msgstr "Alleen items gekoppeld aan ingeschakelde hosts worden meegeteld"
@@ -16614,6 +18320,11 @@ msgstr "Alleen triggers gekoppeld aan ingeschakelde hosts en afhankelijk van ing
 msgid "Open URL"
 msgstr ""
 
+#: app/views/popup.generic.php:455 include/classes/html/CHtmlPage.php:221
+#: jsLoader.php:521
+msgid "Open Zabbix documentation in a new tab"
+msgstr ""
+
 #: app/views/administration.script.edit.php:228
 msgid "Open in a new window"
 msgstr ""
@@ -16625,6 +18336,15 @@ msgstr ""
 
 #: app/views/mediatype.test.edit.php:101 app/views/popup.scriptexec.php:41
 msgid "Open log"
+msgstr ""
+
+#: jsLoader.php:349
+msgid "Open widget actions"
+msgstr ""
+
+#: include/classes/validators/CSslCertificateValidator.php:28
+#: include/classes/validators/CSslPrivateKeyValidator.php:28
+msgid "OpenSSL extension is not available"
 msgstr ""
 
 #: include/classes/server/CZabbixServer.php:627
@@ -16667,12 +18387,20 @@ msgstr ""
 msgid "Operation details"
 msgstr ""
 
+#: app/views/ceprule.edit.php:191
+msgid "Operation execution order:"
+msgstr ""
+
 #: app/controllers/CControllerActionOperationCheck.php:163
 msgid "Operation has no group to operate."
 msgstr ""
 
 #: app/controllers/CControllerActionOperationCheck.php:172
 msgid "Operation has no template to operate."
+msgstr ""
+
+#: app/views/apm.trace.list.php:69 app/views/js/apm.trace.list.js.php:166
+msgid "Operation name"
 msgstr ""
 
 #: app/partials/trigger.edit.trigger.tab.php:64 app/views/trigger.list.php:222
@@ -16691,6 +18419,10 @@ msgstr ""
 #: app/views/correlation.list.php:84 app/views/popup.action.edit.php:200
 #: app/views/popup.action.edit.php:258 app/views/popup.lldoverride.php:195
 msgid "Operations"
+msgstr ""
+
+#: app/partials/ceprule.modal.operation.php:201
+msgid "Operations are applied to all events in the window by default, except \"Event occurred\"."
 msgstr ""
 
 #: app/views/correlation.condition.edit.php:66
@@ -16839,6 +18571,15 @@ msgstr ""
 msgid "Other configuration parameters"
 msgstr ""
 
+#: app/partials/ceprule.modal.operation.php:334
+#: include/classes/helpers/CCepRuleHelper.php:482
+msgid "Other events"
+msgstr ""
+
+#: app/partials/ceprule.modal.operation.php:325
+msgid "Other events - applies the operation to all events in the window except the current one. You can filter which events to include."
+msgstr ""
+
 #: app/views/administration.miscconfig.edit.php:151
 msgid "Other parameters"
 msgstr "Andere parameters"
@@ -16897,6 +18638,10 @@ msgstr ""
 msgid "Override time period selector"
 msgstr ""
 
+#: widgets/clock/includes/WidgetForm.php:122
+msgid "Override time zone"
+msgstr ""
+
 #: app/controllers/CControllerPopupLldOverride.php:90
 #, c-format
 msgid "Override with name \"%1$s\" already exists."
@@ -16920,6 +18665,18 @@ msgstr "Overzicht"
 #: app/views/dashboard.properties.edit.php:57
 #: include/views/monitoring.sysmap.edit.php:95
 msgid "Owner"
+msgstr ""
+
+#: app/views/administration.authentication.edit.php:322
+msgid "PEM-encoded IdP certificate"
+msgstr ""
+
+#: app/views/administration.authentication.edit.php:373
+msgid "PEM-encoded SP certificate"
+msgstr ""
+
+#: app/views/administration.authentication.edit.php:348
+msgid "PEM-encoded SP private key"
 msgstr ""
 
 #: include/classes/setup/CFrontendSetup.php:531
@@ -16946,6 +18703,10 @@ msgstr "PHP bcmath"
 #: include/classes/setup/CFrontendSetup.php:295
 msgid "PHP bcmath extension missing (PHP configuration parameter --enable-bcmath)."
 msgstr "PHP-extensie 'bcmath' ontbreekt (--enable-bcmath)."
+
+#: include/classes/db/ApmDbClickHouse.php:26
+msgid "PHP cURL extension is not available. "
+msgstr ""
 
 #: include/classes/setup/CFrontendSetup.php:575
 msgid "PHP ctype"
@@ -17251,8 +19012,16 @@ msgstr "Bovenliggende items"
 msgid "Parent services"
 msgstr ""
 
+#: app/views/js/apm.trace.list.js.php:586
+msgid "Parent span ID"
+msgstr ""
+
 #: app/partials/configuration.tags.tab.php:46
 msgid "Parent templates"
+msgstr ""
+
+#: include/triggers.inc.php:2018 widgets/trigover/includes/ViewHelper.php:94
+msgid "Parent trigger"
 msgstr ""
 
 #: app/partials/trigger.edit.trigger.tab.php:32
@@ -17361,6 +19130,19 @@ msgstr ""
 msgid "Pattern"
 msgstr ""
 
+#: app/partials/ceprule.window.php:51
+#: include/classes/helpers/CCepRuleHelper.php:540
+msgid "Pattern match"
+msgstr ""
+
+#: app/partials/ceprule.window.php:42
+msgid "Pattern match - executes JavaScript to identify event patterns in sliding time window."
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:448
+msgid "Pattern matched"
+msgstr ""
+
 #: widgets/topitems/includes/CWidgetFieldColumnsListView.php:58
 msgid "Patterns"
 msgstr ""
@@ -17396,6 +19178,12 @@ msgstr ""
 
 #: include/classes/data/CItemData.php:2268
 msgid "Percentage of time that the virtual machine was ready, but could not get scheduled to run on the physical CPU, \"url\" - VMware service URL, \"uuid\" - VMware virtual machine global unique identifier, \"instance\" - CPU instance"
+msgstr ""
+
+#: include/classes/graph/CSvgGraph.php:1764
+#: include/classes/graphdraw/CLineGraphDraw.php:1620
+#, c-format
+msgid "Percentile %1$s: %2$s"
 msgstr ""
 
 #: graphs.php:50 include/views/configuration.graph.edit.php:154
@@ -17824,6 +19612,10 @@ msgstr ""
 msgid "Problem display"
 msgstr ""
 
+#: app/partials/ceprule.modal.operation.php:233
+msgid "Problem event generation mode impacts cloning:"
+msgstr ""
+
 #: app/views/js/trigger.edit.js.php:268 include/triggers.inc.php:603
 msgid "Problem expression"
 msgstr ""
@@ -17833,13 +19625,31 @@ msgstr ""
 msgid "Problem hosts"
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:357
+msgid "Problem is not opened"
+msgstr ""
+
 #: app/views/js/popup.action.edit.js.php:289 include/actions.inc.php:365
 msgid "Problem is not suppressed"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:361
+msgid "Problem is not symptom"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:344
+#: include/classes/helpers/CCepRuleHelper.php:356
+msgid "Problem is opened"
 msgstr ""
 
 #: app/views/js/popup.action.edit.js.php:288 include/actions.inc.php:45
 #: include/actions.inc.php:364
 msgid "Problem is suppressed"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:345
+#: include/classes/helpers/CCepRuleHelper.php:360
+msgid "Problem is symptom"
 msgstr ""
 
 #: jsLoader.php:282
@@ -17854,6 +19664,21 @@ msgstr ""
 
 #: include/actions.inc.php:1981
 msgid "Problem resolved"
+msgstr ""
+
+#: include/actions.inc.php:1849
+msgctxt "screen reader"
+msgid "Problem severity changed"
+msgstr ""
+
+#: include/actions.inc.php:1839
+msgctxt "screen reader"
+msgid "Problem severity decreased"
+msgstr ""
+
+#: include/actions.inc.php:1844
+msgctxt "screen reader"
+msgid "Problem severity increased"
 msgstr ""
 
 #: app/views/usergroup.edit.php:273
@@ -17894,6 +19719,10 @@ msgstr "Problemen"
 
 #: widgets/problemsbysv/Widget.php:32
 msgid "Problems by severity"
+msgstr ""
+
+#: app/views/proxy.edit.php:284
+msgid "Process"
 msgstr ""
 
 #: include/classes/data/CItemData.php:1257
@@ -17946,6 +19775,16 @@ msgstr ""
 #: app/views/hintbox.eventlist.php:44 widgets/url/actions/WidgetView.php:68
 #, c-format
 msgid "Provided URL \"%1$s\" is invalid."
+msgstr ""
+
+#: include/classes/vaults/CVaultHashiCorp.php:69
+#, c-format
+msgid "Provided authentication role ID \"%1$s\" is empty."
+msgstr ""
+
+#: include/classes/vaults/CVaultHashiCorp.php:73
+#, c-format
+msgid "Provided authentication secret ID \"%1$s\" is empty."
 msgstr ""
 
 #: include/classes/vaults/CVaultHashiCorp.php:64
@@ -18012,6 +19851,13 @@ msgstr ""
 msgid "Proxy \"%1$s\" already exists."
 msgstr ""
 
+#: app/controllers/CControllerUsergroupUpdateGeneral.php:105
+#, c-format
+msgid "Proxy \"%1$s\" cannot be added to the proxy list because it is already managed by proxy group."
+msgid_plural "Proxies \"%1$s\" cannot be added to the proxy list because they are already managed by proxy group."
+msgstr[0] ""
+msgstr[1] ""
+
 #: include/classes/import/importers/CHostImporter.php:333
 #, c-format
 msgid "Proxy \"%1$s\" for host \"%2$s\" does not exist."
@@ -18025,6 +19871,10 @@ msgstr ""
 #: include/classes/api/services/CProxy.php:355
 #, c-format
 msgid "Proxy \"%1$s\" is used by discovery rule \"%2$s\"."
+msgstr ""
+
+#: app/views/usergroup.edit.php:414
+msgid "Proxy access list"
 msgstr ""
 
 #: app/controllers/CControllerProxyCreate.php:227
@@ -18062,6 +19912,11 @@ msgstr ""
 #: include/classes/import/importers/CHostImporter.php:348
 #, c-format
 msgid "Proxy group \"%1$s\" for host \"%2$s\" does not exist."
+msgstr ""
+
+#: include/classes/api/services/CProxyGroup.php:423
+#, c-format
+msgid "Proxy group \"%1$s\" is used by action \"%2$s\"."
 msgstr ""
 
 #: include/classes/api/services/CProxyGroup.php:437
@@ -18144,6 +19999,15 @@ msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:210
 msgid "Push"
+msgstr ""
+
+#: app/views/js/user.device.init.view.js.php:122
+msgid "QR code has expired."
+msgstr ""
+
+#: app/views/js/user.device.init.view.js.php:125
+#, c-format
+msgid "QR code will expire in %1$s."
 msgstr ""
 
 #: include/views/js/item.preprocessing.js.php:208
@@ -18374,12 +20238,25 @@ msgstr ""
 msgid "Rectangle"
 msgstr ""
 
+#: app/views/administration.user.edit.php:471
+#: app/views/administration.userrole.edit.php:171
+msgid "Redirect URL after login"
+msgstr ""
+
 #: app/views/oauth.edit.php:44
 msgid "Redirection endpoint"
 msgstr ""
 
 #: app/views/popup.ldap.edit.php:172
 msgid "Reference attribute"
+msgstr ""
+
+#: app/controllers/CControllerPopupImport.php:135
+msgid "References to missing objects were ignored:"
+msgstr ""
+
+#: app/controllers/CControllerPopupImportCompare.php:120
+msgid "References to missing objects will be ignored:"
 msgstr ""
 
 #: jsLoader.php:151
@@ -18639,6 +20516,10 @@ msgstr ""
 msgid "Remove all"
 msgstr ""
 
+#: app/views/js/user.device.list.js.php:61
+msgid "Remove device?"
+msgstr ""
+
 #: app/views/administration.authentication.edit.php:176
 msgid "Remove domain name"
 msgstr ""
@@ -18655,12 +20536,24 @@ msgstr ""
 msgid "Remove from host groups"
 msgstr ""
 
+#: app/controllers/CControllerFavoriteCreate.php:54 include/html.inc.php:169
+msgid "Remove graph from the Favorite graphs widget"
+msgstr ""
+
 #: include/actions.inc.php:633 include/actions.inc.php:861
 msgid "Remove host"
 msgstr ""
 
 #: include/actions.inc.php:656 include/actions.inc.php:872
 msgid "Remove host tags"
+msgstr ""
+
+#: app/controllers/CControllerFavoriteCreate.php:53 include/html.inc.php:168
+msgid "Remove map from the Favorite maps widget"
+msgstr ""
+
+#: app/views/user.device.list.php:164 app/views/userprofile.device.list.php:75
+msgid "Remove selected device?"
 msgstr ""
 
 #: widgets/favgraphs/views/widget.view.php:43
@@ -18870,6 +20763,14 @@ msgstr ""
 msgid "Reset defaults"
 msgstr ""
 
+#: jsLoader.php:305
+msgid "Reset layout"
+msgstr ""
+
+#: app/views/ceprule.edit.php:47
+msgid "Reset time windows"
+msgstr ""
+
 #: widgets/geomap/Widget.php:37
 msgid "Reset to initial view"
 msgstr ""
@@ -18886,6 +20787,17 @@ msgstr ""
 #: include/events.inc.php:163 include/events.inc.php:166
 #: include/events.inc.php:171
 msgid "Resolved by"
+msgstr ""
+
+#: app/controllers/CControllerProblemViewData.php:196
+#: widgets/problems/includes/WidgetProblems.php:274
+#, c-format
+msgid "Resolved by complex event processing rule \"%1$s\"."
+msgstr ""
+
+#: app/controllers/CControllerProblemViewData.php:199
+#: widgets/problems/includes/WidgetProblems.php:277
+msgid "Resolved by complex event processing rule."
 msgstr ""
 
 #: include/classes/screens/CScreenProblem.php:1398
@@ -18917,6 +20829,24 @@ msgstr "Bron"
 
 #: app/views/reports.auditlog.list.php:92
 msgid "Resource ID"
+msgstr ""
+
+#: app/views/apm.log.list.php:112 app/views/apm.metric.list.php:98
+#: app/views/apm.trace.list.php:99 app/views/js/apm.log.list.js.php:219
+#: app/views/js/apm.log.list.js.php:657 app/views/js/apm.metric.list.js.php:218
+#: app/views/js/apm.metric.list.js.php:857
+#: app/views/js/apm.trace.list.js.php:214
+#: app/views/js/apm.trace.list.js.php:639 app/views/proxy.edit.php:288
+#: app/views/usergroup.edit.php:385
+msgid "Resource attributes"
+msgstr ""
+
+#: app/views/js/apm.log.list.js.php:629
+msgid "Resource schema URL"
+msgstr ""
+
+#: app/views/js/apm.metric.list.js.php:723
+msgid "Resource schema url"
 msgstr ""
 
 #: app/views/mediatype.test.edit.php:93 app/views/popup.scriptexec.php:48
@@ -18985,6 +20915,11 @@ msgstr ""
 msgid "Result with value map applied"
 msgstr ""
 
+#: app/partials/configuration.host.interface.row.php:74
+#: app/views/host.wizard.edit.php:764 app/views/popup.itemtestedit.view.php:210
+msgid "Retries"
+msgstr ""
+
 #: app/views/webscenario.step.edit.php:247
 #: include/views/configuration.host.discovery.edit.php:381
 #: include/views/configuration.item.edit.php:439
@@ -19031,6 +20966,10 @@ msgstr ""
 #: include/classes/data/CItemData.php:2623
 #: include/classes/data/CItemData.php:2785
 msgid "Returns a JSON object containing Zabbix server or proxy internal metrics."
+msgstr ""
+
+#: include/classes/data/CItemData.php:2797
+msgid "Returns a JSON object containing database connection pool configuration and statistics."
 msgstr ""
 
 #: include/classes/data/CItemData.php:2673
@@ -19119,6 +21058,10 @@ msgstr "Rijen"
 
 #: app/views/administration.user.edit.php:314
 msgid "Rows per page"
+msgstr ""
+
+#: app/controllers/CControllerCepRuleResetTimeWindows.php:54
+msgid "Rule time windows are reset"
 msgstr ""
 
 #: app/views/popup.import.php:165
@@ -19399,12 +21342,20 @@ msgstr ""
 msgid "SNMPv3 agent"
 msgstr "SNMPv3 agent"
 
+#: app/views/administration.authentication.edit.php:363
+msgid "SP certificate"
+msgstr ""
+
 #: app/views/administration.authentication.edit.php:334
 msgid "SP entity ID"
 msgstr ""
 
 #: app/views/administration.authentication.edit.php:345
 msgid "SP name ID format"
+msgstr ""
+
+#: app/views/administration.authentication.edit.php:338
+msgid "SP private key"
 msgstr ""
 
 #: include/classes/debug/CProfiler.php:158
@@ -19501,6 +21452,10 @@ msgstr ""
 msgid "Safari"
 msgstr ""
 
+#: app/views/js/apm.log.list.js.php:675
+msgid "Sampled"
+msgstr ""
+
 #: include/views/js/monitoring.sysmaps.js.php:60
 msgid "Sans-Serif"
 msgstr ""
@@ -19548,6 +21503,14 @@ msgstr ""
 msgid "Scan this QR code"
 msgstr ""
 
+#: app/views/user.device.init.view.php:72
+msgid "Scan this QR code to add your device and setup your notifications."
+msgstr ""
+
+#: widgets/scatterplot/Widget.php:24
+msgid "Scatter plot"
+msgstr ""
+
 #: include/views/configuration.httpconf.edit.php:373
 msgid "Scenario"
 msgstr ""
@@ -19590,6 +21553,10 @@ msgid "Scheduled report disabled"
 msgid_plural "Scheduled reports disabled"
 msgstr[0] ""
 msgstr[1] ""
+
+#: app/controllers/CControllerPopup.php:60
+msgid "Scheduled report edit"
+msgstr ""
 
 #: app/controllers/CControllerScheduledReportEnable.php:74
 msgid "Scheduled report enabled"
@@ -19634,6 +21601,30 @@ msgstr ""
 #: app/views/popup.acknowledge.edit.php:53
 msgctxt "selected problems"
 msgid "Scope"
+msgstr ""
+
+#: app/views/apm.log.list.php:127 app/views/apm.metric.list.php:113
+#: app/views/js/apm.log.list.js.php:227 app/views/js/apm.log.list.js.php:663
+#: app/views/js/apm.metric.list.js.php:226
+#: app/views/js/apm.metric.list.js.php:863
+msgid "Scope attributes"
+msgstr ""
+
+#: app/views/apm.log.list.php:76 app/views/apm.metric.list.php:74
+#: app/views/apm.trace.list.php:76 app/views/js/apm.log.list.js.php:193
+#: app/views/js/apm.log.list.js.php:637 app/views/js/apm.metric.list.js.php:170
+#: app/views/js/apm.trace.list.js.php:177
+#: app/views/js/apm.trace.list.js.php:602
+msgid "Scope name"
+msgstr ""
+
+#: app/views/js/apm.log.list.js.php:633
+msgid "Scope schema URL"
+msgstr ""
+
+#: app/views/js/apm.log.list.js.php:199 app/views/js/apm.log.list.js.php:641
+#: app/views/js/apm.trace.list.js.php:183
+msgid "Scope version"
 msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:252
@@ -19736,6 +21727,10 @@ msgstr ""
 msgid "Search string"
 msgstr ""
 
+#: include/classes/data/CTriggerConditionFunctionData.php:2781
+msgid "Search value"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:114
 #: app/controllers/CControllerPopupTriggerExpr.php:1135
 msgid "Season"
@@ -19822,12 +21817,20 @@ msgstr ""
 msgid "Select"
 msgstr "Selecteer"
 
+#: include/classes/helpers/CRoleHelper.php:624
+msgid "Select \"Server\" for monitoring and discovery"
+msgstr ""
+
 #: app/views/slareport.list.php:104
 msgid "Select SLA to display SLA report."
 msgstr ""
 
 #: app/views/host.wizard.edit.php:137 app/views/js/host.wizard.edit.js.php:1116
 msgid "Select a template"
+msgstr ""
+
+#: include/classes/html/CDateSelector.php:199
+msgid "Select date"
 msgstr ""
 
 #: app/views/popup.massupdate.item.php:458 app/views/popup.triggerexpr.php:95
@@ -19856,6 +21859,10 @@ msgstr ""
 
 #: app/views/popup.acknowledge.edit.php:63
 msgid "Selected and all other problems of related triggers"
+msgstr ""
+
+#: app/views/popup.media.edit.php:117
+msgid "Selected devices"
 msgstr ""
 
 #: include/views/js/monitoring.sysmaps.js.php:654
@@ -20147,6 +22154,14 @@ msgstr ""
 msgid "Session terminated, re-login, please."
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:469
+msgid "Set"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:626
+msgid "Set as symptom"
+msgstr ""
+
 #: app/views/popup.tabfilter.edit.php:40
 msgid "Set custom time period"
 msgstr ""
@@ -20165,8 +22180,16 @@ msgstr ""
 msgid "Set host inventory mode"
 msgstr ""
 
+#: include/classes/helpers/CCepRuleHelper.php:458
+msgid "Set name"
+msgstr ""
+
 #: include/classes/html/CInputSecret.php:80 jsLoader.php:423
 msgid "Set new value"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:461
+msgid "Set severity"
 msgstr ""
 
 #: app/views/popup.service.statusrule.edit.php:39
@@ -20187,6 +22210,10 @@ msgstr ""
 
 #: app/views/host.wizard.edit.php:477
 msgid "Set up Zabbix agent on your monitoring target by executing the following script [bash under root]:"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:470
+msgid "Set value"
 msgstr ""
 
 #: app/views/js/popup.itemtestedit.view.js.php:383 include/forms.inc.php:1599
@@ -20268,6 +22295,14 @@ msgctxt "screen reader"
 msgid "Severity increased"
 msgstr ""
 
+#: app/views/js/apm.log.list.js.php:164 app/views/js/apm.log.list.js.php:617
+msgid "Severity number"
+msgstr ""
+
+#: app/views/js/apm.log.list.js.php:159 app/views/js/apm.log.list.js.php:613
+msgid "Severity text"
+msgstr ""
+
 #: include/views/js/monitoring.sysmaps.js.php:360
 #: include/views/js/monitoring.sysmaps.js.php:523
 #: include/views/monitoring.sysmap.constructor.php:37
@@ -20287,6 +22322,12 @@ msgstr ""
 #: include/classes/api/services/CMap.php:1261
 #, c-format
 msgid "Sharing option \"%1$s\" is missing a value for map \"%2$s\"."
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:918
+#: app/partials/lldrule.edit.lldrule.tab.php:902
+#: app/partials/lldrule.edit.prototype.tab.php:904
+msgid "Shift the processing window back by a fixed amount."
 msgstr ""
 
 #: tests/selenium/modules/clock32/includes/WidgetForm.php:135
@@ -20336,6 +22377,15 @@ msgstr "Toon"
 msgid "Show aggregation function"
 msgstr ""
 
+#: app/views/js/apm.log.list.js.php:389 app/views/js/apm.metric.list.js.php:374
+#: app/views/js/apm.trace.list.js.php:340
+msgid "Show all attributes"
+msgstr ""
+
+#: include/classes/helpers/CTagHelper.php:133 jsLoader.php:281
+msgid "Show all tags"
+msgstr ""
+
 #: widgets/gauge/includes/WidgetForm.php:302
 msgid "Show arc"
 msgstr ""
@@ -20363,6 +22413,10 @@ msgstr ""
 #: widgets/tophosts/includes/WidgetForm.php:136
 #: widgets/web/includes/WidgetForm.php:66
 msgid "Show hosts in maintenance"
+msgstr ""
+
+#: jsLoader.php:281
+msgid "Show item key"
 msgstr ""
 
 #: include/views/js/monitoring.sysmaps.js.php:158
@@ -20395,6 +22449,10 @@ msgstr "Toon lijnen"
 
 #: include/views/monitoring.sysmap.edit.php:274
 msgid "Show link labels"
+msgstr ""
+
+#: include/classes/html/CHtmlPage.php:190
+msgid "Show main menu"
 msgstr ""
 
 #: include/views/monitoring.sysmap.edit.php:267
@@ -20493,6 +22551,10 @@ msgstr ""
 msgid "Show total value"
 msgstr ""
 
+#: jsLoader.php:285
+msgid "Show trigger expression"
+msgstr ""
+
 #: include/views/configuration.graph.edit.php:131
 msgid "Show triggers"
 msgstr "Toon triggers"
@@ -20559,6 +22621,24 @@ msgstr ""
 msgid "Simple"
 msgstr "Simpel"
 
+#: app/partials/ceprule.window.php:48
+#: include/classes/helpers/CCepRuleHelper.php:537
+msgid "Simple (multiple)"
+msgstr ""
+
+#: app/partials/ceprule.window.php:39
+msgid "Simple (multiple) - sets up sliding time window based event operations."
+msgstr ""
+
+#: app/partials/ceprule.window.php:49
+#: include/classes/helpers/CCepRuleHelper.php:538
+msgid "Simple (once)"
+msgstr ""
+
+#: app/partials/ceprule.window.php:40
+msgid "Simple (once) - same as 'Simple (multiple)', except that an event cannot be processed by another window of this type."
+msgstr ""
+
 #: app/views/js/host.wizard.edit.js.php:97
 msgid "Simple Network Management Protocol (SNMP) interface"
 msgstr ""
@@ -20598,6 +22678,10 @@ msgstr ""
 
 #: widgets/itemhistory/views/column.edit.php:140
 msgid "Single line - result will be displayed in a single line and truncated to specified length."
+msgstr ""
+
+#: app/partials/ceprule.modal.operation.php:236
+msgid "Single: Clones closed problems only."
 msgstr ""
 
 #: include/hosts.inc.php:364
@@ -20666,8 +22750,20 @@ msgstr ""
 msgid "Skip OS selection if you already have Zabbix agent installed."
 msgstr ""
 
+#: app/views/layout.htmlpage.php:63 include/page_header.php:217
+msgid "Skip to main content"
+msgstr ""
+
+#: app/views/dashboard.page.properties.edit.php:50
+msgid "Slideshow interval"
+msgstr ""
+
 #: include/locales.inc.php:61
 msgid "Slovak (sk_SK)"
+msgstr ""
+
+#: widgets/scatterplot/includes/CWidgetFieldDataSetView.php:443
+msgid "Small"
 msgstr ""
 
 #: jsLoader.php:288
@@ -20738,6 +22834,10 @@ msgstr ""
 msgid "Sort entries by"
 msgstr ""
 
+#: app/views/ceprule.edit.php:261 app/views/ceprule.list.php:91
+msgid "Sort order"
+msgstr ""
+
 #: app/views/popup.service.edit.php:105
 msgid "Sort order (0->999)"
 msgstr "Sorteer orde (0->999)"
@@ -20755,6 +22855,31 @@ msgstr "Bron"
 
 #: widgets/piechart/includes/WidgetForm.php:132
 msgid "Space between sectors"
+msgstr ""
+
+#: app/views/apm.log.list.php:62 app/views/apm.trace.list.php:55
+#: app/views/js/apm.log.list.js.php:175 app/views/js/apm.log.list.js.php:605
+#: app/views/js/apm.metric.list.js.php:690
+#: app/views/js/apm.trace.list.js.php:149
+#: app/views/js/apm.trace.list.js.php:590
+msgid "Span ID"
+msgstr ""
+
+#: app/views/apm.trace.list.php:114 app/views/js/apm.trace.list.js.php:207
+#: app/views/js/apm.trace.list.js.php:649
+msgid "Span attributes"
+msgstr ""
+
+#: app/views/js/apm.trace.list.js.php:557
+msgid "Span details"
+msgstr ""
+
+#: app/views/js/apm.trace.list.js.php:171
+msgid "Span kind"
+msgstr ""
+
+#: app/partials/apm.trace.list.split.view.php:87
+msgid "Span tree"
 msgstr ""
 
 #: include/locales.inc.php:62
@@ -20998,6 +23123,11 @@ msgstr ""
 msgid "Status calculation rule and additional rules are only applicable if child services exist."
 msgstr ""
 
+#: app/views/js/apm.trace.list.js.php:189
+#: app/views/js/apm.trace.list.js.php:618
+msgid "Status code"
+msgstr ""
+
 #: include/views/configuration.httpconf.edit.php:229
 msgid "Status codes"
 msgstr ""
@@ -21008,6 +23138,11 @@ msgstr ""
 
 #: include/classes/helpers/CMapHelper.php:287
 msgid "Status maintenance"
+msgstr ""
+
+#: app/views/js/apm.trace.list.js.php:195
+#: app/views/js/apm.trace.list.js.php:625
+msgid "Status message"
 msgstr ""
 
 #: app/controllers/CControllerDiscoveryView.php:90
@@ -21065,6 +23200,10 @@ msgstr ""
 #: app/views/administration.user.edit.php:766
 #: app/views/administration.user.edit.php:801
 msgid "Stop"
+msgstr ""
+
+#: app/views/ceprule.edit.php:254 app/views/ceprule.list.php:90
+msgid "Stop after this rule"
 msgstr ""
 
 #: app/views/popup.lldoverride.php:55
@@ -21174,8 +23313,24 @@ msgstr ""
 msgid "Success message"
 msgstr ""
 
+#: app/controllers/CControllerApmDbTest.php:74
+msgid "Successfully connected to APM data source."
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:671
+#: app/partials/lldrule.edit.lldrule.tab.php:635
+#: app/partials/lldrule.edit.prototype.tab.php:635
+#: app/views/js/apm.metric.list.js.php:776
+#: include/classes/helpers/CApmMetricHelper.php:22
+msgid "Sum"
+msgstr ""
+
 #: include/classes/data/CItemData.php:1141
 msgid "Sum of incoming and outgoing traffic statistics on network interface. Returns integer"
+msgstr ""
+
+#: app/views/js/apm.metric.list.js.php:181
+msgid "Sum/Value"
 msgstr ""
 
 #: include/func.inc.php:212
@@ -21213,9 +23368,28 @@ msgstr ""
 msgid "Suppress"
 msgstr ""
 
+#: jsLoader.php:640
+msgid "Suppress by event name"
+msgstr ""
+
+#: jsLoader.php:641
+msgid "Suppress by tags"
+msgstr ""
+
+#: jsLoader.php:638
+msgid "Suppress host"
+msgstr ""
+
 #: include/classes/helpers/CRoleHelper.php:546
 msgid "Suppress problems"
 msgstr ""
+
+#: app/views/acknowledge.edit.php:177 app/views/acknowledge.edit.php:182
+#: jsLoader.php:639
+msgid "Suppress trigger"
+msgid_plural "Suppress triggers"
+msgstr[0] ""
+msgstr[1] ""
 
 #: include/actions.inc.php:1571
 msgid "Suppress until"
@@ -21223,6 +23397,14 @@ msgstr ""
 
 #: include/actions.inc.php:1580 include/classes/screens/CScreenProblem.php:1250
 msgid "Suppressed"
+msgstr ""
+
+#: include/html.inc.php:1154
+msgid "Suppressed by complex event processing"
+msgstr ""
+
+#: include/actions.inc.php:2241 include/html.inc.php:1134
+msgid "Suppressed by maintenance"
 msgstr ""
 
 #: include/actions.inc.php:2019 include/html.inc.php:1000
@@ -21246,7 +23428,7 @@ msgstr ""
 msgid "Swedish (sv_SE)"
 msgstr ""
 
-#: index_sso.php:346
+#: index_sso.php:367
 msgid "Switch SSO user"
 msgstr ""
 
@@ -21387,6 +23569,10 @@ msgstr ""
 msgid "Table \"%1$s\" doesn't have a field named \"%2$s\"."
 msgstr ""
 
+#: jsLoader.php:303
+msgid "Table options"
+msgstr ""
+
 #: app/controllers/CControllerActionOperationCheck.php:210
 #: app/controllers/CControllerActionOperationCheck.php:216
 #: app/controllers/CControllerActionOperationCheck.php:228
@@ -21410,6 +23596,11 @@ msgstr ""
 #: app/controllers/CControllerUsergroupTagFilterEdit.php:65
 #: app/views/connector.edit.php:71
 msgid "Tag filter"
+msgstr ""
+
+#: app/controllers/CControllerConnectorCreate.php:120
+#: app/controllers/CControllerConnectorUpdate.php:121
+msgid "Tag filter name, operator and value combination is not unique."
 msgstr ""
 
 #: app/partials/trigger.edit.trigger.tab.php:253
@@ -21439,6 +23630,15 @@ msgstr ""
 #: app/controllers/CControllerTriggerPrototypeUpdate.php:61
 #: app/controllers/CControllerTriggerUpdate.php:61
 msgid "Tag name and value combination is not unique."
+msgstr ""
+
+#: jsLoader.php:292
+msgid "Tag name display"
+msgstr ""
+
+#: app/controllers/CControllerMaintenanceCreate.php:93
+#: app/controllers/CControllerMaintenanceUpdate.php:94
+msgid "Tag name, operator and value combination is not unique."
 msgstr ""
 
 #: include/actions.inc.php:68
@@ -21519,6 +23719,11 @@ msgstr ""
 
 #: app/views/copy.edit.php:64
 msgid "Target type"
+msgstr ""
+
+#: app/views/administration.timeouts.edit.php:134 app/views/proxy.edit.php:443
+#: include/items.inc.php:101
+msgid "Telemetry query"
 msgstr ""
 
 #: app/views/administration.script.edit.php:105
@@ -21648,6 +23853,10 @@ msgstr ""
 msgid "Template permissions"
 msgstr ""
 
+#: app/partials/configuration.tags.tab.php:33
+msgid "Template tags"
+msgstr ""
+
 #: report2.php:398
 msgid "Template trigger"
 msgstr ""
@@ -21758,6 +23967,10 @@ msgstr ""
 msgid "Test data"
 msgstr ""
 
+#: app/views/administration.regex.edit.php:94
+msgid "Test expression"
+msgstr ""
+
 #: app/views/administration.regex.edit.php:129
 msgid "Test expressions"
 msgstr ""
@@ -21780,6 +23993,10 @@ msgstr ""
 
 #: app/controllers/CControllerPopupScheduledReportTest.php:78
 msgid "Test report generating"
+msgstr ""
+
+#: app/views/administration.regex.edit.php:43
+msgid "Test result"
 msgstr ""
 
 #: app/views/administration.regex.edit.php:124
@@ -21813,6 +24030,10 @@ msgstr ""
 #: widgets/tophosts/views/column.edit.php:73
 msgid "Text"
 msgstr "Tekst"
+
+#: jsLoader.php:317
+msgid "Text, macros, or combined"
+msgstr ""
 
 #: widgets/tophosts/views/column.edit.php:77
 msgid "Text, supports {INVENTORY.*}, {HOST.*} macros"
@@ -21899,6 +24120,10 @@ msgstr ""
 msgid "The following placeholders are supported:"
 msgstr ""
 
+#: app/views/administration.apm.db.edit.php:32
+msgid "The global data source will be used by the Frontend, Server, and Proxies, unless explicitly overridden in the respective configuration files."
+msgstr ""
+
 #: include/html.inc.php:724
 #, c-format
 msgid "The graph is not discovered anymore and will be deleted in %1$s (on %2$s at %3$s)."
@@ -21928,6 +24153,10 @@ msgstr ""
 
 #: include/html.inc.php:692
 msgid "The host is not discovered anymore and will be deleted the next time discovery rule is processed."
+msgstr ""
+
+#: app/controllers/CControllerHostPrototypeEdit.php:268
+msgid "The host prototype being cloned belongs to a host group you don't have write permissions to. Non-writable group has been removed from the new host prototype."
 msgstr ""
 
 #: include/classes/api/services/CImage.php:555
@@ -21972,12 +24201,21 @@ msgstr ""
 msgid "The parameter \"%1$s\" is missing from the user attributes."
 msgstr ""
 
+#: app/views/administration.apm.db.edit.php:83
+msgid "The previous password was cleared due to a URL change. Please enter the new password."
+msgstr ""
+
 #: app/views/popup.ldap.edit.php:101
 msgid "The previous password was cleared due to a host change. Please enter the new password."
 msgstr ""
 
 #: include/classes/core/CJsonRpc.php:206
 msgid "The received JSON is not a valid JSON-RPC request."
+msgstr ""
+
+#: include/classes/scim/API.php:55
+#, c-format
+msgid "The requested endpoint \"%1$s\" is not supported."
 msgstr ""
 
 #: include/classes/core/CJsonRpc.php:211
@@ -22006,6 +24244,12 @@ msgstr ""
 #: app/views/host.wizard.edit.php:573
 #, c-format
 msgid "The template you selected (%1$s) requires the %2$s to be added to the host (%3$s)."
+msgstr ""
+
+#: app/partials/item.edit.item.tab.php:996
+#: app/partials/lldrule.edit.lldrule.tab.php:974
+#: app/partials/lldrule.edit.prototype.tab.php:976
+msgid "The timeout value is unavailable because it is configured on a proxy that you do not have permission to."
 msgstr ""
 
 #: app/views/popup.token.view.php:62
@@ -22056,6 +24300,18 @@ msgid "This check cannot be removed, as it is used as a condition in %1$s discov
 msgid_plural "This check cannot be removed, as it is used as a condition in %1$s discovery actions."
 msgstr[0] ""
 msgstr[1] ""
+
+#: include/classes/helpers/CTelemetryHelper.php:165
+#: include/classes/helpers/CTelemetryHelper.php:173
+msgid "This column is not available for the selected category."
+msgstr ""
+
+#: include/classes/helpers/CTelemetryHelper.php:183
+#: include/classes/helpers/CTelemetryHelper.php:194
+#: include/classes/helpers/CTelemetryHelper.php:205
+#: include/classes/helpers/CTelemetryHelper.php:216
+msgid "This column is not available for the selected metric points."
+msgstr ""
 
 #: app/views/host.wizard.edit.php:384
 msgid "This configuration will overwrite all existing encryption settings on the host."
@@ -22111,6 +24367,10 @@ msgstr ""
 msgid "This setting applies only to numeric data. Non-numeric data will always be taken from history."
 msgstr ""
 
+#: app/views/administration.housekeeping.edit.php:145
+msgid "This setting does not affect Elasticsearch and ClickHouse storage periods."
+msgstr ""
+
 #: app/partials/administration.system.info.php:212
 #: app/views/administration.housekeeping.edit.php:132
 msgid "This setting should be enabled, because history tables contain compressed chunks."
@@ -22151,8 +24411,17 @@ msgstr[1] ""
 msgid "This value cannot be one of %1$s."
 msgstr ""
 
+#: include/classes/validators/CFormValidator.php:1143 jsLoader.php:427
+#, c-format
+msgid "This value cannot have more than %1$s decimal places."
+msgstr ""
+
 #: include/classes/validators/CFormValidator.php:946 jsLoader.php:421
 msgid "This value does not match pattern."
+msgstr ""
+
+#: jsLoader.php:442
+msgid "This value is not a valid file."
 msgstr ""
 
 #: include/classes/validators/CFormValidator.php:874 jsLoader.php:424
@@ -22349,6 +24618,18 @@ msgstr ""
 msgid "Time type"
 msgstr "Tijd type"
 
+#: app/partials/ceprule.window.php:36
+msgid "Time window"
+msgstr ""
+
+#: app/partials/ceprule.window.php:64
+msgid "Time window may be limited to contain specific event count. When this limit is reached, new events will be evicted due to capacity restriction."
+msgstr ""
+
+#: app/views/ceprule.list.php:88
+msgid "Time window processing"
+msgstr ""
+
 #: app/views/administration.user.edit.php:287 app/views/popup.sla.edit.php:84
 #: tests/selenium/modules/clock32/includes/WidgetForm.php:82
 #: tests/selenium/modules/clock32/includes/WidgetForm.php:130
@@ -22427,6 +24708,10 @@ msgstr ""
 msgid "To complete the setup, configure the following variables (host macros)."
 msgstr ""
 
+#: app/views/proxy.edit.php:251
+msgid "To enable OpenTelemetry data collection set up Proxy configuration file first."
+msgstr ""
+
 #: jsLoader.php:398
 msgid "To set a host interface select a single item type for all items"
 msgstr ""
@@ -22439,12 +24724,21 @@ msgstr ""
 msgid "Today so far"
 msgstr ""
 
+#: include/classes/setup/CSetupWizard.php:744
+#: include/classes/setup/CSetupWizard.php:1081
+msgid "Token"
+msgstr ""
+
 #: app/controllers/CControllerPopup.php:60
 msgid "Token edit"
 msgstr ""
 
 #: app/views/oauth.edit.php:188
 msgid "Token endpoint"
+msgstr ""
+
+#: app/views/user.device.list.php:143
+msgid "Token expired"
 msgstr ""
 
 #: app/views/oauth.edit.php:201
@@ -22500,6 +24794,11 @@ msgctxt "compact table header"
 msgid "Total"
 msgstr ""
 
+#: include/classes/debug/CProfiler.php:172
+#, c-format
+msgid "Total ClickHouse time: %1$s"
+msgstr ""
+
 #: include/classes/debug/CProfiler.php:153
 #, c-format
 msgid "Total Elasticsearch time: %1$s"
@@ -22529,6 +24828,32 @@ msgstr ""
 
 #: app/controllers/CControllerMediatypeTestSend.php:192
 msgid "Trace"
+msgstr ""
+
+#: app/partials/apm.trace.list.split.view.php:32 app/views/apm.log.list.php:55
+#: app/views/apm.trace.list.php:48 app/views/js/apm.log.list.js.php:169
+#: app/views/js/apm.log.list.js.php:601 app/views/js/apm.metric.list.js.php:678
+#: app/views/js/apm.trace.list.js.php:143
+msgid "Trace ID"
+msgstr ""
+
+#: app/controllers/CControllerApmTraceListSplitView.php:72
+msgid "Trace not found."
+msgstr ""
+
+#: app/views/js/apm.trace.list.js.php:155
+msgid "Trace state"
+msgstr ""
+
+#: app/controllers/CControllerApmTraceList.php:164
+#: app/partials/item.edit.item.tab.php:660
+#: app/partials/lldrule.edit.lldrule.tab.php:624
+#: app/partials/lldrule.edit.prototype.tab.php:624
+#: app/views/apm.trace.list.php:148 app/views/js/apm.metric.list.js.php:640
+#: app/views/proxy.edit.php:297 app/views/usergroup.edit.php:395
+#: include/classes/helpers/CMenuHelper.php:81
+#: include/classes/helpers/CRoleHelper.php:440
+msgid "Traces"
 msgstr ""
 
 #: include/page_footer.php:40
@@ -22574,6 +24899,10 @@ msgstr ""
 msgid "Trend function cache statistics. Valid parameters are: all, hits, phits, misses, pmisses, items, pitems and requests."
 msgstr ""
 
+#: include/classes/data/CItemData.php:3013
+msgid "Trend function cache statistics. Valid parameters are: all, hits, phits, misses, pmisses, items, pitems, paccessed and requests."
+msgstr ""
+
 #: app/controllers/CControllerPopupLldOperation.php:226
 #: app/partials/configuration.filter.items.php:162
 #: app/partials/monitoring.latest.view.html.php:74
@@ -22589,6 +24918,11 @@ msgstr ""
 #: widgets/tophosts/views/column.edit.php:206
 msgid "Trends"
 msgstr "Trends"
+
+#: app/partials/item.edit.item.tab.php:774
+#: app/views/administration.housekeeping.edit.php:204
+msgid "Trends are not calculated or stored for items whose history is kept in Elasticsearch or ClickHouse."
+msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:257
 #: app/views/reports.toptriggers.list.php:120 app/views/trigger.edit.php:54
@@ -23096,6 +25430,10 @@ msgstr ""
 msgid "URL parameter name is empty."
 msgstr ""
 
+#: include/classes/validators/CUrlValidator.php:148
+msgid "URL scheme is required"
+msgstr ""
+
 #: include/classes/api/services/CMap.php:955
 #: include/classes/api/services/CMap.php:1430
 #, c-format
@@ -23137,6 +25475,10 @@ msgstr ""
 msgid "Unable to create the configuration file."
 msgstr ""
 
+#: include/classes/db/ApmDbClickHouse.php:373
+msgid "Unable to decode data received from ClickHouse."
+msgstr ""
+
 #: include/classes/db/MysqlDbBackend.php:35
 #: include/classes/db/OracleDbBackend.php:36
 #: include/classes/db/PostgresqlDbBackend.php:61
@@ -23153,6 +25495,12 @@ msgstr ""
 msgid "Unable to load authentication API parameters."
 msgstr ""
 
+#: include/classes/db/ApmDbClickHouse.php:93
+#: include/classes/db/ApmDbClickHouse.php:127
+#, c-format
+msgid "Unable to load data from ClickHouse: %1$s."
+msgstr ""
+
 #: include/classes/core/ZBase.php:469
 #: include/classes/vaults/CVaultCyberArk.php:106
 #: include/classes/vaults/CVaultHashiCorp.php:93
@@ -23165,6 +25513,11 @@ msgstr ""
 
 #: include/classes/helpers/CSettingsHelper.php:124
 msgid "Unable to load settings API parameters."
+msgstr ""
+
+#: include/classes/vaults/CVaultHashiCorp.php:125
+#: include/classes/vaults/CVaultHashiCorp.php:133
+msgid "Unable to load token from Vault."
 msgstr ""
 
 #: include/classes/core/CConfigFile.php:233
@@ -23223,6 +25576,11 @@ msgstr ""
 msgid "Unacknowledged only"
 msgstr "Alleen niet bevestigd"
 
+#: app/controllers/CControllerUserDeviceList.php:227
+#: app/views/user.device.list.php:106
+msgid "Unassigned"
+msgstr ""
+
 #: app/partials/administration.ha.nodes.php:56
 msgid "Unavailable"
 msgstr ""
@@ -23262,7 +25620,7 @@ msgstr ""
 msgid "Unexpected HTTP response status code."
 msgstr ""
 
-#: app/views/mediatype.edit.php:158
+#: app/views/mediatype.edit.php:166
 msgid "Unexpected access token update time."
 msgstr ""
 
@@ -23348,6 +25706,11 @@ msgstr ""
 #: widgets/svggraph/views/widget.edit.js.php:922
 #: widgets/tophosts/views/column.edit.js.php:175
 msgid "Unexpected server error."
+msgstr ""
+
+#: app/views/js/apm.metric.list.js.php:160
+#: app/views/js/apm.metric.list.js.php:814
+msgid "Unit"
 msgstr ""
 
 #: app/views/popup.massupdate.item.php:157
@@ -23470,6 +25833,20 @@ msgstr "Geluid aan"
 msgid "Unmute for %1$s"
 msgstr ""
 
+#: include/classes/helpers/CApmTraceHelper.php:21
+msgid "Unset"
+msgstr ""
+
+#: widgets/svggraph/includes/WidgetForm.php:339
+#: widgets/svggraph/includes/WidgetForm.php:375
+msgid "Unsigned"
+msgstr ""
+
+#: app/views/js/apm.metric.list.js.php:77
+#: include/classes/helpers/CApmLogHelper.php:21
+msgid "Unspecified"
+msgstr ""
+
 #: app/partials/administration.system.info.php:161
 #, c-format
 msgid "Unsupported %1$s database server version. Must be at least %2$s."
@@ -23478,6 +25855,11 @@ msgstr ""
 #: app/partials/administration.system.info.php:174
 #, c-format
 msgid "Unsupported %1$s database server version. Must not be higher than %2$s."
+msgstr ""
+
+#: include/classes/db/ApmDbClickHouse.php:247
+#, c-format
+msgid "Unsupported ClickHouse query parameter type: %1$s."
 msgstr ""
 
 #: app/partials/administration.system.info.php:206
@@ -23526,6 +25908,10 @@ msgstr ""
 msgid "Unsuppressed"
 msgstr ""
 
+#: include/actions.inc.php:2257
+msgid "Unsuppressed by maintenance"
+msgstr ""
+
 #: include/blocks.inc.php:670 include/classes/screens/CScreenProblem.php:1425
 #: widgets/problems/includes/WidgetProblems.php:278
 #, c-format
@@ -23554,6 +25940,11 @@ msgstr ""
 #: app/partials/administration.system.info.php:59
 #: app/partials/administration.system.info.php:64
 msgid "Up to date"
+msgstr ""
+
+#: app/views/maintenance.list.php:66 app/views/maintenance.list.php:104
+msgctxt "maintenance status"
+msgid "Upcoming"
 msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:205
@@ -23706,6 +26097,11 @@ msgstr ""
 #: include/actions.inc.php:61
 msgid "Uptime/Downtime"
 msgstr "Uptime/Downtime"
+
+#: app/partials/administration.system.info.php:328
+#, c-format
+msgid "Use %1$s instead"
+msgstr ""
 
 #: app/views/popup.ldap.edit.php:173
 msgid "Use %{ref} in group filter to reference value of this user attribute."
@@ -23934,6 +26330,10 @@ msgstr ""
 msgid "User group membership attribute"
 msgstr ""
 
+#: app/views/administration.user.edit.php:428
+msgid "User group permissions"
+msgstr ""
+
 #: include/classes/api/services/CMap.php:784
 #: include/classes/api/services/CMap.php:1252
 #, c-format
@@ -23981,6 +26381,10 @@ msgstr "Gebruiker mag zichzelf niet verwijderen"
 msgid "User is not allowed to delete oneself."
 msgstr ""
 
+#: include/classes/api/services/CDevice.php:254
+msgid "User is not allowed to use linked devices."
+msgstr ""
+
 #: app/views/administration.authentication.edit.php:462
 #: app/views/popup.ldap.edit.php:222
 msgid "User last name attribute"
@@ -24023,6 +26427,11 @@ msgstr "Gebruikerswachtwoord"
 #: app/views/administration.user.edit.php:40 include/html.inc.php:847
 msgid "User profile"
 msgstr "Gebruikersprofiel"
+
+#: app/views/administration.user.edit.php:468
+#: app/views/administration.userrole.edit.php:148
+msgid "User profile settings"
+msgstr ""
 
 #: app/controllers/CControllerAuditLogList.php:263
 #: app/views/administration.authentication.edit.php:488
@@ -24696,6 +27105,18 @@ msgstr ""
 msgid "Value must be greater than %1$s."
 msgstr ""
 
+#: include/classes/validators/CFormValidator.php:1089
+#: include/classes/validators/CFormValidator.php:1147 jsLoader.php:435
+#, c-format
+msgid "Value must be greater than or equal to %1$s."
+msgstr ""
+
+#: include/classes/validators/CFormValidator.php:1095
+#: include/classes/validators/CFormValidator.php:1153 jsLoader.php:434
+#, c-format
+msgid "Value must be less than or equal to %1$s."
+msgstr ""
+
 #: include/classes/validators/CFormValidator.php:1033
 #: include/classes/validators/CFormValidator.php:1042
 #, c-format
@@ -24768,9 +27189,28 @@ msgstr ""
 msgid "Vault API endpoint"
 msgstr ""
 
+#: include/classes/vaults/CVaultHashiCorp.php:117
+msgid "Vault AppRole login connection failed"
+msgstr ""
+
+#: include/classes/setup/CSetupWizard.php:762
+#: include/classes/setup/CSetupWizard.php:1093
+msgid "Vault authentication role ID"
+msgstr ""
+
+#: include/classes/setup/CSetupWizard.php:773
+#: include/classes/setup/CSetupWizard.php:1097
+msgid "Vault authentication secret ID"
+msgstr ""
+
 #: include/classes/setup/CSetupWizard.php:598
 #: include/classes/setup/CSetupWizard.php:799
 msgid "Vault authentication token"
+msgstr ""
+
+#: include/classes/setup/CSetupWizard.php:742
+#: include/classes/setup/CSetupWizard.php:1080
+msgid "Vault authentication type"
 msgstr ""
 
 #: include/classes/setup/CSetupWizard.php:616
@@ -24782,6 +27222,10 @@ msgstr ""
 #: include/classes/vaults/CVaultCyberArk.php:98
 #: include/classes/vaults/CVaultHashiCorp.php:85 include/config.inc.php:53
 msgid "Vault connection failed."
+msgstr ""
+
+#: include/classes/db/ApmDb.php:94
+msgid "Vault is not configured."
 msgstr ""
 
 #: include/classes/setup/CSetupWizard.php:609
@@ -24832,6 +27276,14 @@ msgstr ""
 
 #: include/classes/setup/CSetupWizard.php:655
 msgid "Verify database certificate"
+msgstr ""
+
+#: app/views/administration.apm.db.edit.php:111
+msgid "Verify hostname"
+msgstr ""
+
+#: app/views/administration.apm.db.edit.php:99
+msgid "Verify server certificate"
 msgstr ""
 
 #: include/classes/setup/CSetupWizard.php:881
@@ -25114,7 +27566,7 @@ msgstr ""
 msgid "Widget is deprecated."
 msgstr ""
 
-#: jsLoader.php:253
+#: jsLoader.php:255
 msgid "Widget is not fully configured"
 msgstr ""
 
@@ -25149,6 +27601,14 @@ msgstr ""
 #: widgets/svggraph/includes/CWidgetFieldOverrideView.php:213
 msgid "Width"
 msgstr "Breedte"
+
+#: app/partials/ceprule.modal.operation.php:42
+msgid "Window"
+msgstr ""
+
+#: include/classes/helpers/CCepRuleHelper.php:447
+msgid "Window closed"
+msgstr ""
 
 #: app/views/host.wizard.edit.php:435
 msgid "Windows"
@@ -25251,8 +27711,22 @@ msgstr ""
 msgid "X"
 msgstr "X"
 
+#: widgets/scatterplot/includes/WidgetForm.php:79
+#: widgets/scatterplot/includes/WidgetForm.php:194
+#: widgets/scatterplot/includes/WidgetForm.php:199
+msgid "X axis"
+msgstr ""
+
+#: widgets/scatterplot/includes/WidgetForm.php:80
+msgid "X axis MAX value must be greater than X axis MIN value"
+msgstr ""
+
 #: widgets/svggraph/includes/WidgetForm.php:341
 msgid "X-Axis"
+msgstr ""
+
+#: widgets/scatterplot/includes/CWidgetFieldAxisThresholdsView.php:40
+msgid "X-Axis threshold"
 msgstr ""
 
 #: app/views/administration.miscconfig.edit.php:120
@@ -25308,6 +27782,12 @@ msgstr ""
 msgid "Y"
 msgstr "Y"
 
+#: widgets/scatterplot/includes/WidgetForm.php:95
+#: widgets/scatterplot/includes/WidgetForm.php:226
+#: widgets/scatterplot/includes/WidgetForm.php:231
+msgid "Y axis"
+msgstr ""
+
 #: include/views/configuration.graph.edit.php:357
 msgid "Y axis MAX value"
 msgstr "Y-as MAX waarde"
@@ -25329,6 +27809,17 @@ msgstr "Y lijn MIN waarde"
 #: include/views/configuration.graph.edit.php:394
 msgid "Y axis side"
 msgstr "Y lijn zijde"
+
+#: widgets/scatterplot/includes/CWidgetFieldDataSetView.php:164
+#: widgets/scatterplot/includes/CWidgetFieldDataSetView.php:261
+#: widgets/scatterplot/includes/CWidgetFieldDataSetView.php:362
+#: widgets/scatterplot/includes/WidgetForm.php:216
+msgid "Y-Axis"
+msgstr ""
+
+#: widgets/scatterplot/includes/CWidgetFieldAxisThresholdsView.php:41
+msgid "Y-Axis threshold"
+msgstr ""
 
 #: widgets/svggraph/includes/CWidgetFieldDataSetView.php:367
 #: widgets/svggraph/includes/CWidgetFieldOverrideView.php:185
@@ -25486,6 +27977,10 @@ msgstr ""
 msgid "You cannot switch templates for current selection."
 msgstr ""
 
+#: app/controllers/CControllerHostWizardGet.php:83
+msgid "You do not have permission to add a host monitored by Zabbix server."
+msgstr ""
+
 #: include/classes/api/services/CAuditLog.php:73
 #: include/classes/api/services/CHaNode.php:45
 #: include/classes/api/services/CHost.php:896
@@ -25502,7 +27997,7 @@ msgstr ""
 msgid "You do not have permission to perform this operation."
 msgstr ""
 
-#: index_sso.php:337
+#: index_sso.php:358
 msgid "You have been authorized via Single sign-on (SSO), but logging in to Zabbix failed."
 msgstr ""
 
@@ -25526,6 +28021,10 @@ msgstr ""
 msgid "Your progress will be discarded and you will exit the Host Wizard. Are you sure you want to cancel?"
 msgstr ""
 
+#: jsLoader.php:307
+msgid "Your table settings will be reset to default and duplicated columns will be removed."
+msgstr ""
+
 #: include/page_header.php:122
 msgid "Zabbix"
 msgstr "Zabbix"
@@ -25536,6 +28035,10 @@ msgstr ""
 
 #: app/views/connector.edit.php:49
 msgid "Zabbix Streaming Protocol v1.0"
+msgstr ""
+
+#: include/classes/helpers/CMenuHelper.php:470
+msgid "Zabbix Subscriptions"
 msgstr ""
 
 #: include/classes/helpers/CMenuHelper.php:427
@@ -25613,6 +28116,11 @@ msgstr ""
 msgid "Zabbix server (proxy)"
 msgstr ""
 
+#: app/partials/administration.system.info.php:32
+#: include/classes/helpers/CSystemInfoHelper.php:225
+msgid "Zabbix server ID"
+msgstr ""
+
 #: app/views/administration.miscconfig.edit.php:112
 msgid "Zabbix server and proxy"
 msgstr ""
@@ -25650,6 +28158,11 @@ msgstr ""
 msgid "Zabbix trapper"
 msgstr "Zabbix trapper"
 
+#: widgets/geomap/includes/WidgetForm.php:68
+#: widgets/geomap/includes/WidgetForm.php:72
+msgid "Zoom level"
+msgstr ""
+
 #: include/classes/html/CFilter.php:258 include/classes/html/CTabFilter.php:324
 msgid "Zoom out"
 msgstr ""
@@ -25674,6 +28187,18 @@ msgstr ""
 
 #: include/classes/validators/CApiInputValidator.php:2764
 msgid "a DNS name is expected"
+msgstr ""
+
+#: include/classes/validators/CApiInputValidator.php:4407
+msgid "a PEM-encoded certificate is expected"
+msgstr ""
+
+#: include/classes/validators/CApiInputValidator.php:4444
+msgid "a PEM-encoded private key is expected"
+msgstr ""
+
+#: include/classes/validators/CUuidV7Validator.php:49
+msgid "a UUIDv7 is expected"
 msgstr ""
 
 #: include/classes/validators/CApiInputValidator.php:1381
@@ -25728,6 +28253,10 @@ msgstr ""
 msgid "a hexadecimal color code (6 symbols) is expected"
 msgstr ""
 
+#: include/classes/validators/CUuidV7Validator.php:39
+msgid "a hyphenated UUID is expected"
+msgstr ""
+
 #: include/classes/validators/CApiInputValidator.php:2090
 msgid "a low-level discovery macro is expected"
 msgstr ""
@@ -25757,6 +28286,13 @@ msgstr ""
 msgid "a port number is expected"
 msgstr ""
 
+#: include/classes/validators/CFrontendActionValidator.php:35
+#: include/classes/validators/CFrontendActionValidator.php:42
+#: include/classes/validators/CFrontendActionValidator.php:51
+#: include/classes/validators/CFrontendActionValidator.php:59
+msgid "a relative URL to the frontend is expected"
+msgstr ""
+
 #: app/controllers/CControllerPopupItemTestSend.php:193
 #: app/controllers/CControllerPopupItemTestSend.php:207
 msgid "a relative time is expected"
@@ -25764,6 +28300,14 @@ msgstr ""
 
 #: app/views/administration.authentication.edit.php:122
 msgid "a special character"
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:283
+#: include/classes/core/CConfigFile.php:293
+#: include/classes/core/CConfigFile.php:800
+#: include/classes/core/CConfigFile.php:835
+#: include/classes/core/CConfigFile.php:876
+msgid "a string is expected"
 msgstr ""
 
 #: app/views/administration.miscconfig.edit.php:133
@@ -25810,8 +28354,16 @@ msgstr ""
 msgid "a timestamp is too large"
 msgstr ""
 
+#: include/classes/validators/CPushNotificationRecipientValidator.php:37
+msgid "a wildcard pattern '*' or a UUIDv7 is expected"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:333
 msgid "abs() - Absolute value"
+msgstr ""
+
+#: include/classes/api/services/CUserGroup.php:694
+msgid "access to this proxy is managed by its proxy group"
 msgstr ""
 
 #: app/controllers/CControllerPopupTriggerExpr.php:339
@@ -26035,6 +28587,10 @@ msgstr ""
 #: app/controllers/CControllerScheduledReportCreate.php:83
 #: app/controllers/CControllerScheduledReportUpdate.php:87
 msgid "at least one day of the week must be selected"
+msgstr ""
+
+#: include/classes/api/services/CCepRule.php:908
+msgid "at least one operation must execute when pattern matched"
 msgstr ""
 
 #: tests/selenium/modules/clock32/includes/WidgetForm.php:63
@@ -26303,6 +28859,11 @@ msgstr ""
 msgid "cannot be greater than or equal to the value of parameter \"%1$s\""
 msgstr ""
 
+#: include/classes/api/item_types/CItemTypeTelemetryQuery.php:245
+#, c-format
+msgid "cannot be greater than the value of parameter \"%1$s\""
+msgstr ""
+
 #: include/classes/validators/CApiInputValidator.php:3487
 #, c-format
 msgid "cannot be less than or equal to the value of parameter \"%1$s\""
@@ -26406,6 +28967,11 @@ msgstr ""
 msgid "color"
 msgstr ""
 
+#: include/classes/validators/CTimeRangesValidator.php:33
+#: tests/unit/include/classes/validators/CTimeRagesValidatorTest.php:22
+msgid "comma separated list of time periods is expected"
+msgstr ""
+
 #: app/controllers/CControllerSlaCreateUpdate.php:35
 msgid "comma separated list of time periods is expected for scheduled week days"
 msgstr ""
@@ -26429,6 +28995,10 @@ msgstr ""
 #: include/views/inventory.host.list.php:71
 #: include/views/js/configuration.host.discovery.edit.overr.js.php:163
 msgid "contains"
+msgstr ""
+
+#: include/classes/data/CTriggerConditionFunctionData.php:177
+msgid "contains() - Returns 1 if search value is found in value, 0 otherwise"
 msgstr ""
 
 #: app/controllers/CControllerPopupTriggerExpr.php:538
@@ -26468,6 +29038,10 @@ msgstr "d.M"
 
 #: include/classes/widgets/fields/CWidgetFieldTimePeriod.php:100
 msgid "data is missing"
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:855
+msgid "database vault should be configured if vault path is provided"
 msgstr ""
 
 #: app/controllers/CControllerPopupTriggerExpr.php:573
@@ -26583,6 +29157,16 @@ msgstr ""
 msgid "does not match"
 msgstr ""
 
+#: jsLoader.php:268
+msgid "duplicate"
+msgstr ""
+
+#: app/views/js/ceprule.edit.js.php:770
+#: include/classes/helpers/CCepRuleHelper.php:504
+#, c-format
+msgid "duration %1$s"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:598
 msgid "e() - Returns Euler's number"
 msgstr ""
@@ -26618,6 +29202,10 @@ msgstr ""
 msgid "error-matching"
 msgstr ""
 
+#: app/partials/ceprule.modal.condition.php:84
+msgid "event name"
+msgstr ""
+
 #: app/views/popup.lldoverride.php:104
 #: include/views/configuration.host.discovery.edit.php:820
 #: include/views/js/configuration.host.discovery.edit.js.php:50
@@ -26643,6 +29231,11 @@ msgstr ""
 
 #: include/classes/helpers/CElasticsearchHelper.php:185
 msgid "failed to parse JSON"
+msgstr ""
+
+#: include/classes/api/services/CDevice.php:329
+#: include/classes/api/services/CDevice.php:335
+msgid "failed to parse key material"
 msgstr ""
 
 #: include/classes/validators/CApiInputValidator.php:3251
@@ -26686,6 +29279,10 @@ msgstr ""
 
 #: include/classes/validators/CApiInputValidator.php:3317
 msgid "geographical coordinates (values of comma separated latitude and longitude) are expected"
+msgstr ""
+
+#: app/views/item.edit.php:224 app/views/item.edit.php:228
+msgid "global housekeeping settings"
 msgstr ""
 
 #: include/views/configuration.item.edit.php:886
@@ -26748,10 +29345,19 @@ msgstr ""
 msgid "host"
 msgstr "host"
 
+#: include/classes/validators/CEventNameValidator.php:108
+#, c-format
+msgid "host \"%1$s\" is not allowed in event name"
+msgstr ""
+
 #: include/classes/api/services/CMap.php:849
 #: include/classes/api/services/CMap.php:1317
 msgid "host group"
 msgstr "host groep"
+
+#: app/partials/ceprule.modal.condition.php:98
+msgid "host group name"
+msgstr ""
 
 #: include/classes/api/services/CHostGroup.php:797
 msgid "host group with the same UUID already exists"
@@ -26847,6 +29453,11 @@ msgstr ""
 msgid "incorrect expression starting from \"%1$s\""
 msgstr ""
 
+#: include/classes/core/CConfigFile.php:212
+#: include/classes/core/CConfigFile.php:220
+msgid "incorrect format"
+msgstr ""
+
 #: jsLoader.php:298
 msgid "incorrect item value type"
 msgstr ""
@@ -26891,6 +29502,10 @@ msgstr ""
 
 #: include/classes/validators/CApiInputValidator.php:4263
 msgid "invalid Prometheus pattern"
+msgstr ""
+
+#: include/classes/validators/CFrontendActionValidator.php:65
+msgid "invalid action in the frontend URL"
 msgstr ""
 
 #: include/classes/parsers/CIPRangeParser.php:135
@@ -27005,6 +29620,10 @@ msgstr ""
 msgid "invalid trend storage period"
 msgstr ""
 
+#: widgets/svggraph/includes/CSvgGraphHelper.php:1119
+msgid "inverted"
+msgstr ""
+
 #: app/views/popup.valuemap.edit.php:75 include/actions.inc.php:29
 msgid "is greater than or equals"
 msgstr ""
@@ -27058,6 +29677,11 @@ msgstr ""
 
 #: app/controllers/CControllerPopupTriggerExpr.php:688
 msgid "jsonpath() - Returns JSONPath result"
+msgstr ""
+
+#: include/classes/helpers/CTagFilterFieldHelper.php:100
+#: include/forms.inc.php:697
+msgid "key"
 msgstr ""
 
 #: include/classes/parsers/CItemKey.php:54
@@ -27239,6 +29863,10 @@ msgstr ""
 msgid "memberOf is a preferable way to configure groups because it is faster. Use groupOfNames if your LDAP server does not support memberOf or group filtering is required."
 msgstr ""
 
+#: include/classes/data/CTriggerConditionFunctionData.php:213
+msgid "mid() - Alias for substring()"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:813
 msgid "mid() - Returns a substring beginning at the character position specified by start for N characters"
 msgstr ""
@@ -27386,6 +30014,11 @@ msgctxt "new element in multiselect"
 msgid "new"
 msgstr ""
 
+#: app/partials/ceprule.modal.operation.php:288
+#: app/partials/ceprule.modal.operation.php:289
+msgid "new name"
+msgstr ""
+
 #: include/classes/graphdraw/CLineGraphDraw.php:1515
 #: include/classes/graphdraw/CPieGraphDraw.php:347
 #: include/classes/html/svg/CSvgGraphLegend.php:116
@@ -27482,6 +30115,14 @@ msgstr ""
 msgid "now() - Number of seconds since the Epoch"
 msgstr ""
 
+#: app/controllers/CControllerApmTraceListData.php:241
+#: app/controllers/CControllerApmTraceListSplitView.php:131
+#: app/controllers/CControllerApmTraceListSplitView.php:145
+#: include/func.inc.php:546
+msgctxt "nanosecond short"
+msgid "ns"
+msgstr ""
+
 #: include/forms.inc.php:1311 include/views/js/item.preprocessing.js.php:293
 msgid "number"
 msgstr ""
@@ -27541,6 +30182,11 @@ msgstr "of"
 msgid "off"
 msgstr ""
 
+#: app/partials/ceprule.modal.operation.php:283
+#: app/partials/ceprule.modal.operation.php:284
+msgid "old name"
+msgstr ""
+
 #: app/views/administration.user.edit.php:381
 #: include/classes/setup/CFrontendSetup.php:292
 #: include/classes/setup/CFrontendSetup.php:309
@@ -27576,6 +30222,10 @@ msgstr ""
 msgid "only one time unit is allowed"
 msgstr ""
 
+#: include/classes/api/services/CCepRule.php:925
+msgid "operations must be grouped by \"execute_when\" in ascending order"
+msgstr ""
+
 #: include/views/general.login.php:41
 msgid "or"
 msgstr ""
@@ -27601,8 +30251,17 @@ msgstr ""
 msgid "patterns"
 msgstr ""
 
+#: include/classes/helpers/CTelemetryHelper.php:238
+msgid "percentile"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:878
 msgid "percentile() - Percentile P of a period T"
+msgstr ""
+
+#: include/classes/validators/CTimeRangesValidator.php:56
+#: tests/unit/include/classes/validators/CTimeRagesValidatorTest.php:24
+msgid "periods must be unique"
 msgstr ""
 
 #: app/controllers/CControllerPopupTriggerExpr.php:885
@@ -27742,6 +30401,10 @@ msgctxt "second short"
 msgid "s"
 msgstr ""
 
+#: app/views/js/apm.metric.list.js.php:880
+msgid "schema url"
+msgstr ""
+
 #: app/views/administration.mediatype.edit.php:236
 #: app/views/administration.script.edit.php:242
 #: app/views/mediatype.edit.php:293 include/forms.inc.php:1362
@@ -27793,8 +30456,31 @@ msgstr "korte beschrijving"
 msgid "should be empty"
 msgstr ""
 
+#: include/classes/core/CConfigFile.php:914
+msgid "should be empty string if the url scheme is not \"https\""
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:884
+#, c-format
+msgid "should be enabled if \"%1$s\" is enabled"
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:890
+#: include/classes/core/CConfigFile.php:896
+#, c-format
+msgid "should be enabled if \"%1$s\" is provided"
+msgstr ""
+
 #: app/controllers/CControllerPopupItemTestSend.php:217
 msgid "should be less than current time"
+msgstr ""
+
+#: include/classes/validators/CRelativeTimeValidator.php:72
+msgid "should be less than or equal to current time"
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:905
+msgid "should be set to false if the url scheme is not \"https\""
 msgstr ""
 
 #: include/views/monitoring.sysmap.edit.php:137
@@ -27825,6 +30511,11 @@ msgstr ""
 msgid "sqrt() - Square root of a value"
 msgstr ""
 
+#: include/classes/validators/CTimeRangesValidator.php:44
+#: tests/unit/include/classes/validators/CTimeRagesValidatorTest.php:23
+msgid "start time must be less than end time"
+msgstr ""
+
 #: app/controllers/CControllerPopupTriggerExpr.php:1027
 msgid "stddevpop() - Population standard deviation"
 msgstr ""
@@ -27835,6 +30526,10 @@ msgstr ""
 
 #: widgets/actionlog/views/widget.edit.php:43
 msgid "subject or body text"
+msgstr ""
+
+#: include/classes/data/CTriggerConditionFunctionData.php:238
+msgid "substring() - Returns a substring beginning at the character position specified by start for N characters"
 msgstr ""
 
 #: include/graphs.inc.php:84 widgets/piechart/actions/WidgetView.php:666
@@ -27878,6 +30573,10 @@ msgstr ""
 
 #: widgets/hostnavigator/includes/CWidgetFieldHostGrouping.php:61
 msgid "tag cannot be empty"
+msgstr ""
+
+#: app/partials/ceprule.window.php:26
+msgid "tag names"
 msgstr ""
 
 #: app/controllers/CControllerPopupTriggerExpr.php:1055
@@ -28074,7 +30773,8 @@ msgstr ""
 msgid "unacceptable URL"
 msgstr ""
 
-#: include/classes/validators/CUrlValidator.php:147
+#: include/classes/validators/CUrlValidator.php:156
+#: include/classes/validators/CUrlValidator.php:163
 msgid "unacceptable URL scheme"
 msgstr ""
 
@@ -28144,6 +30844,10 @@ msgstr "onbekend"
 msgid "unknown function \"%1$s\""
 msgstr ""
 
+#: include/classes/api/services/CMap.php:1999
+msgid "unsupported data type"
+msgstr ""
+
 #: app/controllers/CControllerPopupItemTestSend.php:212
 msgid "unsupported time suffix"
 msgstr ""
@@ -28159,6 +30863,10 @@ msgstr ""
 
 #: include/classes/validators/CApiInputValidator.php:596
 msgid "uppercase identifier expected"
+msgstr ""
+
+#: include/classes/core/CConfigFile.php:849
+msgid "username and password must be empty if vault path is provided"
 msgstr ""
 
 #: app/partials/configuration.tags.tab.php:79
@@ -28235,9 +30943,22 @@ msgstr ""
 msgid "value %1$s already exists"
 msgstr ""
 
+#: include/classes/api/item_types/CItemTypeTelemetryQuery.php:307
+#, c-format
+msgid "value cannot have more than %1$s fractional digits"
+msgstr ""
+
 #: include/classes/parsers/CEscapedStringParser.php:72
 #, c-format
 msgid "value contains unescaped character at position %1$d"
+msgstr ""
+
+#: include/classes/validators/CNumberValidator.php:74
+msgid "value is not a valid floating point number"
+msgstr ""
+
+#: include/classes/validators/CNumberValidator.php:77
+msgid "value is not a valid integer"
 msgstr ""
 
 #: app/controllers/CControllerUsergroupTagFilterCheck.php:101
@@ -28390,6 +31111,11 @@ msgstr ""
 msgid "value must be within the range of %1$s"
 msgstr ""
 
+#: include/classes/api/item_types/CItemTypeTelemetryQuery.php:316
+#, c-format
+msgid "value must not be %1$s"
+msgstr ""
+
 #: app/views/js/correlation.edit.js.php:235
 #: include/classes/helpers/CCorrelationHelper.php:141
 msgid "value of new event tag"
@@ -28407,8 +31133,16 @@ msgstr ""
 msgid "varsamp() - Sample variance"
 msgstr ""
 
+#: app/views/js/apm.metric.list.js.php:876
+msgid "version"
+msgstr ""
+
 #: include/actions.inc.php:552 include/actions.inc.php:568
 msgid "via"
+msgstr ""
+
+#: app/partials/ceprule.modal.condition.php:91
+msgid "visible name"
 msgstr ""
 
 #: include/func.inc.php:633
@@ -28489,7 +31223,29 @@ msgctxt "year short"
 msgid "y"
 msgstr ""
 
+#: include/classes/api/services/CHost.php:2186
+msgid "you do not have permission to current proxy"
+msgstr ""
+
+#: include/classes/api/services/CHost.php:2197
+msgid "you do not have permission to current proxy group"
+msgstr ""
+
+#: include/classes/api/services/CDRule.php:682
+#: include/classes/api/services/CHost.php:2120
+msgid "you do not have permission to select Server for monitoring and discovery"
+msgstr ""
+
+#: include/classes/api/services/CUser.php:1439
+msgid "you do not have permission to update the parameter while redirect url is enforced by role rule"
+msgstr ""
+
 #: include/classes/validators/CApiInputValidator.php:3324
 #, c-format
 msgid "zoom level must be between \"%1$s\" and \"%2$s\""
+msgstr ""
+
+#: include/func.inc.php:545
+msgctxt "microsecond short"
+msgid "μs"
 msgstr ""

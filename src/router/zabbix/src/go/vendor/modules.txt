@@ -1,8 +1,8 @@
 # github.com/BurntSushi/locker v0.0.0-20171006230638-a6e239ea1c69
 ## explicit
 github.com/BurntSushi/locker
-# github.com/DATA-DOG/go-sqlmock v1.5.0
-## explicit
+# github.com/DATA-DOG/go-sqlmock v1.5.2
+## explicit; go 1.15
 github.com/DATA-DOG/go-sqlmock
 # github.com/Microsoft/go-winio v0.6.1
 ## explicit; go 1.17
@@ -191,17 +191,17 @@ github.com/stretchr/objx
 ## explicit; go 1.20
 github.com/stretchr/testify/assert
 github.com/stretchr/testify/mock
-# golang.org/x/exp v0.0.0-20250620022241-b7579e27df2b
+# golang.org/x/exp v0.0.0-20250506013437-ce4c2cf36ca6
 ## explicit; go 1.23.0
 golang.org/x/exp/slices
 golang.org/x/exp/slog
 golang.org/x/exp/slog/internal
 golang.org/x/exp/slog/internal/buffer
-# golang.org/x/mod v0.27.0
-## explicit; go 1.23.0
+# golang.org/x/mod v0.37.0
+## explicit; go 1.25.0
 golang.org/x/mod/semver
-# golang.org/x/net v0.44.0
-## explicit; go 1.24.0
+# golang.org/x/net v0.57.0
+## explicit; go 1.25.0
 golang.org/x/net/bpf
 golang.org/x/net/html
 golang.org/x/net/html/atom
@@ -212,20 +212,20 @@ golang.org/x/net/internal/socks
 golang.org/x/net/ipv4
 golang.org/x/net/ipv6
 golang.org/x/net/proxy
-# golang.org/x/sync v0.17.0
-## explicit; go 1.24.0
+# golang.org/x/sync v0.22.0
+## explicit; go 1.25.0
 golang.org/x/sync/errgroup
 golang.org/x/sync/semaphore
-# golang.org/x/sys v0.36.0
-## explicit; go 1.24.0
+# golang.org/x/sys v0.47.0
+## explicit; go 1.25.0
 golang.org/x/sys/unix
 golang.org/x/sys/windows
 golang.org/x/sys/windows/registry
 golang.org/x/sys/windows/svc
 golang.org/x/sys/windows/svc/eventlog
 golang.org/x/sys/windows/svc/mgr
-# golang.org/x/text v0.29.0
-## explicit; go 1.24.0
+# golang.org/x/text v0.40.0
+## explicit; go 1.25.0
 golang.org/x/text/encoding
 golang.org/x/text/encoding/charmap
 golang.org/x/text/encoding/htmlindex
@@ -243,9 +243,11 @@ golang.org/x/text/internal/utf8internal
 golang.org/x/text/language
 golang.org/x/text/runes
 golang.org/x/text/transform
-# golang.org/x/tools v0.36.0
-## explicit; go 1.23.0
+# golang.org/x/tools v0.47.0
+## explicit; go 1.25.0
 golang.org/x/tools/cmd/stringer
+golang.org/x/tools/go/ast/edge
+golang.org/x/tools/go/ast/inspector
 golang.org/x/tools/go/gcexportdata
 golang.org/x/tools/go/packages
 golang.org/x/tools/go/types/objectpath
@@ -267,17 +269,20 @@ golang.org/x/tools/internal/versions
 ## explicit; go 1.17
 golang.org/x/xerrors
 golang.org/x/xerrors/internal
-# golang.zabbix.com/sdk v1.2.2-0.20260513084949-98586186ba5d
-## explicit; go 1.25.9
+# golang.zabbix.com/sdk v1.2.2-0.20261015120058-e4c11fbee74d
+## explicit; go 1.25.12
 golang.zabbix.com/sdk/conf
 golang.zabbix.com/sdk/errs
 golang.zabbix.com/sdk/log
 golang.zabbix.com/sdk/metric
 golang.zabbix.com/sdk/plugin
 golang.zabbix.com/sdk/plugin/comms
+golang.zabbix.com/sdk/plugin/itemutil
+golang.zabbix.com/sdk/profiler
 golang.zabbix.com/sdk/std
 golang.zabbix.com/sdk/tlsconfig
 golang.zabbix.com/sdk/uri
+golang.zabbix.com/sdk/wildcard
 golang.zabbix.com/sdk/zbxerr
 golang.zabbix.com/sdk/zbxflag
 golang.zabbix.com/sdk/zbxnet

@@ -35,6 +35,8 @@ var (
 	_ rawError = (*constantWrappedError)(nil) //nolint:errcheck
 )
 
+var ErrExitGracefully = New("Commands executed successfully, exit gracefully")
+
 // rawError defines an internal interface for retrieving raw error message
 // strings.
 type rawError interface {

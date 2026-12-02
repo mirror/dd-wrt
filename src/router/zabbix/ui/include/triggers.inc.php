@@ -88,16 +88,6 @@ function get_trigger_by_triggerid($triggerid) {
 	return false;
 }
 
-function get_triggers_by_hostid($hostid) {
-	return DBselect(
-		'SELECT DISTINCT t.*'.
-		' FROM triggers t,functions f,items i'.
-		' WHERE i.hostid='.zbx_dbstr($hostid).
-			' AND f.itemid=i.itemid'.
-			' AND f.triggerid=t.triggerid'
-	);
-}
-
 /**
  * Prepare arrays containing only hosts and triggers that will be shown results table.
  *
@@ -1285,6 +1275,7 @@ function get_item_function_info(string $expr) {
 		'firstclock' => $rules['numeric'] + $rules['string'],
 		'forecast' => $rules['numeric_as_float'],
 		'fuzzytime' => $rules['numeric_as_0or1'],
+		'jsonpath' => $rules['string'],
 		'kurtosis' => $rules['numeric_as_float'],
 		'last' => $rules['numeric'] + $rules['string'],
 		'lastclock' => $rules['numeric'] + $rules['string'],
@@ -1313,7 +1304,8 @@ function get_item_function_info(string $expr) {
 		'trendstl' => $rules['numeric'],
 		'trendsum' => $rules['numeric'],
 		'varpop' => $rules['numeric_as_float'],
-		'varsamp' => $rules['numeric_as_float']
+		'varsamp' => $rules['numeric_as_float'],
+		'xmlxpath' => $rules['string']
 	];
 
 	$math_functions = [
@@ -1337,6 +1329,7 @@ function get_item_function_info(string $expr) {
 		'ceil' => ['any' => $rule_int],
 		'char' => ['any' => $rule_str],
 		'concat' => ['any' => $rule_str],
+		'contains' => ['any' => $rule_0or1],
 		'cos' => ['any' => $rule_float],
 		'cosh' => ['any' => $rule_float],
 		'cot' => ['any' => $rule_float],
@@ -1380,6 +1373,7 @@ function get_item_function_info(string $expr) {
 		'sin' => ['any' => $rule_float],
 		'sinh' => ['any' => $rule_float],
 		'sqrt' => ['any' => $rule_float],
+		'substring' => ['any' => $rule_str],
 		'sum' => ['any' => $rule_float],
 		'tan' => ['any' => $rule_float],
 		'time' => [
@@ -2021,9 +2015,11 @@ function makeTriggerDependencies(array $dependencies, bool $freeze_on_click = tr
 
 	foreach (['down', 'up'] as $type) {
 		if (array_key_exists($type, $dependencies)) {
+			$title = $type === 'down' ? _('Dependent trigger') : _('Parent trigger');
+
 			$table = (new CTableInfo())
 				->setAttribute('style', 'max-width: '.ZBX_TEXTAREA_STANDARD_WIDTH.'px;')
-				->setHeader([$type === 'down' ? _('Depends on') : _('Dependent')]);
+				->setHeader([$title]);
 
 			foreach ($dependencies[$type] as $description) {
 				$table->addRow($description);
@@ -2031,6 +2027,7 @@ function makeTriggerDependencies(array $dependencies, bool $freeze_on_click = tr
 
 			$result[] = (new CButtonIcon($type === 'down' ? ZBX_ICON_BULLET_ALT_DOWN : ZBX_ICON_BULLET_ALT_UP))
 				->addClass(ZBX_STYLE_COLOR_ICON)
+				->setAttribute('aria-label', $title)
 				->setHint($table, '', $freeze_on_click);
 		}
 	}

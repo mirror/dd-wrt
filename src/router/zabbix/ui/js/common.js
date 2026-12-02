@@ -111,13 +111,14 @@ function is_array(obj) {
  *
  * @returns {Array}
  */
-Array.prototype.xor = function(arr) {
-	var merged_arr = this.concat(arr);
+Object.defineProperty(Array.prototype, 'xor', {
+	value: function(arr) {
+		const merged = this.concat(arr);
 
-	return merged_arr.filter(function(e) {
-		return (merged_arr.indexOf(e) === merged_arr.lastIndexOf(e));
-	});
-};
+		return merged.filter(e => merged.indexOf(e) === merged.lastIndexOf(e));
+	},
+	enumerable: false
+});
 
 function addListener(element, eventname, expression, bubbling) {
 	bubbling = bubbling || false;
@@ -172,38 +173,6 @@ function checkAll(form_name, chkMain, shkName) {
 
 function Confirm(msg) {
 	return confirm(msg);
-}
-
-/**
- * Function removes input elements in specified form that matches given selector.
- *
- * @param {object}|{string}  form_name  Form element in which input elements will be selected. If given value is 'null',
- *                                      the DOM document object will be used.
- * @param {string} selector             String containing one or more commas separated CSS selectors.
- *
- * @returns {bool}
- */
-function removeVarsBySelector(form_name, selector) {
-	if (form_name !== null) {
-		var source = is_string(form_name) ? document.forms[form_name] : form_name;
-	}
-	else {
-		var source = document;
-	}
-
-	if (!source) {
-		return false;
-	}
-
-	var inputs = source.querySelectorAll(selector);
-
-	if (inputs.length) {
-		for (var i in inputs) {
-			if (typeof inputs[i] === 'object') {
-				inputs[i].parentNode.removeChild(inputs[i]);
-			}
-		}
-	}
 }
 
 function create_var(form_name, var_name, var_value, doSubmit) {
@@ -407,6 +376,9 @@ function PopUp(action, parameters, {
 					data: resp.data || null
 				});
 
+				// Display the close button after the screen reader announces the dialog title.
+				overlay.$dialogue.$head.$close_button.show();
+
 				overlay.$dialogue[0].addEventListener('dialogue.close', () => {
 					for (const form of overlay.$dialogue.$body[0].querySelectorAll('form')) {
 						form.dispatchEvent(new CustomEvent('form.destroyed'));
@@ -573,15 +545,16 @@ function removeFromOverlaysStack(dialogueid, return_focus = true) {
 /**
  * Reload content of Modal Overlay dialogue without closing it.
  *
- * @param {object} form		Filter form in which element has been changed. Assumed that form is inside Overlay Dialogue.
- * @param {string} action	(optional) action value that is used in CRouter. Default value is 'popup.generic'.
+ * @param {object} form			Filter form in which element has been changed. Assumed that form is inside Overlay Dialogue.
+ * @param {string} action		(optional) action value that is used in CRouter. Default value is 'popup.generic'.
+ * @param {object} parameters	(optional) Form values to use instead of serializing form fields.
  */
-function reloadPopup(form, action) {
+function reloadPopup(form, action, parameters = null) {
 	const dialogueid = form.closest('[data-dialogueid]').dataset.dialogueid;
 	const dialogue_class = jQuery(form).closest('[data-dialogueid]').prop('class');
-	const parameters = getFormFields(form);
 
 	action = action || 'popup.generic';
+	parameters = parameters !== null ? parameters : getFormFields(form);
 
 	PopUp(action, parameters, {dialogueid, dialogue_class});
 }
@@ -784,60 +757,6 @@ function addSelectedValues(object, parentid) {
 	jQuery(document).trigger('add.popup', data);
 }
 
-/**
- * Send trigger expression form data to server for validation before adding it to trigger expression field.
- *
- * @param {Overlay} overlay
- */
-function validate_trigger_expression(overlay) {
-	var $form = overlay.$dialogue.find('form'),
-		url = new Curl($form.attr('action'));
-
-	url.setArgument('add', 1);
-
-	overlay.setLoading();
-	overlay.xhr = jQuery.ajax({
-		url: url.getUrl(),
-		data: $form.serialize(),
-		complete: function() {
-			overlay.unsetLoading();
-		},
-		success: function(ret) {
-			overlay.$dialogue.find('.msg-bad, .msg-good').remove();
-
-			if ('error' in ret) {
-				const message_box = makeMessageBox('bad', ret.error.messages, ret.error.title);
-
-				message_box.insertBefore($form);
-
-				return;
-			}
-
-			var form = window.document.forms[ret.dstfrm];
-			var obj = (typeof form !== 'undefined')
-				? jQuery(form).find('#' + ret.dstfld1).get(0)
-				: document.getElementById(ret.dstfld1);
-
-			if ((ret.dstfld1 === 'expr_temp' || ret.dstfld1 === 'recovery_expr_temp')) {
-				jQuery(obj).val(ret.expression);
-			}
-			else {
-				jQuery(obj).val(jQuery(obj).val() + ret.expression);
-			}
-
-			overlayDialogueDestroy(overlay.dialogueid);
-
-			obj.dispatchEvent(new Event('change'));
-
-			if (window.trigger_edit_popup) {
-				window.trigger_edit_popup.form.validateChanges(['expression', 'recovery_expression']);
-			}
-		},
-		dataType: 'json',
-		type: 'POST'
-	});
-}
-
 function redirect(uri, method, needle, invert_needle, allow_empty) {
 	method = (method || 'get').toLowerCase();
 
@@ -991,36 +910,6 @@ function showHideVisible(obj) {
  */
 function isVisible(element) {
 	return element.getClientRects().length > 0 && window.getComputedStyle(element).visibility !== 'hidden';
-}
-
-/**
- * Switch element classes and return final class.
- *
- * @param object|string obj			object or object id
- * @param string        class1
- * @param string        class2
- *
- * @return string
- */
-function switchElementClass(obj, class1, class2) {
-	obj = (typeof obj === 'string') ? jQuery('#' + obj) : jQuery(obj);
-
-	if (obj.length > 0) {
-		if (obj.hasClass(class1)) {
-			obj.removeClass(class1);
-			obj.addClass(class2);
-
-			return class2;
-		}
-		else if (obj.hasClass(class2)) {
-			obj.removeClass(class2);
-			obj.addClass(class1);
-
-			return class1;
-		}
-	}
-
-	return null;
 }
 
 /**
@@ -1204,6 +1093,68 @@ function uncheckTableRows(page, keepids = [], mvc = true) {
 }
 
 /**
+ * Deep comparison of two values.
+ * Returns true if values are the same and false if not.
+ *
+ * @param {any} first
+ * @param {any} second
+ * @returns {boolean}
+ */
+function deepCompare(first, second) {
+	if (first == second) {
+		return true;
+	}
+
+	if (Array.isArray(first) && Array.isArray(second)) {
+		if (first.length != second.length) {
+			return false;
+		}
+
+		for (let i = 0; i < first.length; i++) {
+			if (!deepCompare(first[i], second[i])) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	if (typeof first == 'object' && typeof second == 'object') {
+		if (deepCompare(Object.keys(first), Object.keys(second))) {
+			return deepCompare(Object.values(first), Object.values(second));
+		}
+
+		return Object.is(first, second);
+	}
+
+	return false;
+}
+
+function deepMerge(target, ...sources) {
+	if (!sources.length) {
+		return target;
+	}
+
+	const source = sources.shift();
+
+	if (typeof target === 'object' && typeof source === 'object') {
+		for (const key in source) {
+			if (typeof source[key] === 'object') {
+				if (!target[key]) {
+					Object.assign(target, {[key]: {}});
+				}
+
+				deepMerge(target[key], source[key]);
+			} else {
+				Object.assign(target, {[key]: source[key]});
+			}
+		}
+	}
+
+	return deepMerge(target, ...sources);
+}
+
+/**
  * Set value in multidimensional object.
  *
  * @param {object} object - object to modify
@@ -1220,6 +1171,14 @@ function objectSetDeepValue(object, path, value) {
 
 		if (!Object.hasOwn(tmp, key)) {
 			tmp[key] = Object.create(null);
+		}
+		else if (tmp[key] === null) {
+			if (value === null) {
+				return object;
+			}
+			else {
+				throw Error('Trying to set value to null object.');
+			}
 		}
 
 		if (typeof tmp[key] !== 'object') {
@@ -1249,7 +1208,7 @@ $.widget("ui.sortable", $.extend({}, $.ui.sortable.prototype, {
 	_getParentOffset: function () {
 		this.offsetParent = this.helper.offsetParent();
 
-		const pos = this.offsetParent.offset();
+		let pos = this.offsetParent.offset();
 
 		if (this.scrollParent[0] !== this.document[0]
 				&& $.contains(this.scrollParent[0], this.offsetParent[0])) {
@@ -1268,3 +1227,25 @@ $.widget("ui.sortable", $.extend({}, $.ui.sortable.prototype, {
 		};
 	}
 }));
+
+// Publish an event for back/forward navigation.
+// Use the Navigation Timing API as a fallback (in case the browser bypasses the bfcache).
+window.addEventListener('pageshow', event => {
+	if (!event.persisted) {
+		if (!PerformanceObserver.supportedEntryTypes.includes('navigation')) {
+			return;
+		}
+
+		const entries = performance.getEntriesByType('navigation').filter(entry => entry.type === 'back_forward');
+		if (entries.length === 0) {
+			return;
+		}
+	}
+
+	ZABBIX.EventHub.publish(new CEventHubEvent({
+		descriptor: {
+			context: EVENT_CONTEXT_PAGE_NAVIGATION,
+			event: EVENT_BACK_FORWARD
+		}
+	}))
+});

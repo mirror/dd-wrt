@@ -22,7 +22,11 @@ package conf
 import (
 	"bytes"
 	"fmt"
+
+	"golang.zabbix.com/sdk/errs"
 )
+
+var errNotfound = errs.New("no value found")
 
 // Node structure is used to store parsed conf file parameters or parameter components.
 type Node struct {
@@ -36,6 +40,7 @@ type Node struct {
 	includeFail bool
 }
 
+// Value holds the value and line of the node.
 type Value struct {
 	Value []byte
 	Line  int
@@ -54,8 +59,10 @@ func (n *Node) get(name string) *Node {
 
 // add appends new child node.
 func (n *Node) add(name, value []byte, lineNum int) {
-	var node *Node
-	var key string
+	var (
+		node *Node
+		key  string
+	)
 
 	split := bytes.IndexByte(name, '.')
 	if split == -1 {
@@ -64,14 +71,16 @@ func (n *Node) add(name, value []byte, lineNum int) {
 		key = string(name[:split])
 	}
 
-	if node = n.get(key); node == nil {
+	node = n.get(key)
+	if node == nil {
 		node = &Node{
-			Name:   string(key),
+			Name:   key,
 			used:   false,
 			Nodes:  make([]any, 0),
 			parent: n,
 			Line:   lineNum,
 		}
+
 		n.Nodes = append(n.Nodes, node)
 	}
 
@@ -92,7 +101,7 @@ func (n *Node) checkUsage() error {
 		}
 
 		if !child.used {
-			return child.newError("unknown parameter")
+			return newError(child, "unknown parameter")
 		}
 
 		err := child.checkUsage()
@@ -116,12 +125,15 @@ func (n *Node) markUsed(used bool) {
 
 // getValue returns node value or meta data default value or nil if
 // metadata 'optional' tag is set. Otherwise error is returned.
-func (n *Node) getValue(meta *Meta) (value *string, err error) {
+func getValue(n *Node, meta *Meta) (*string, error) {
+	var value *string
+
 	if n != nil {
 		var tmp string
 
 		for _, v := range n.Nodes {
-			if val, ok := v.(*Value); ok {
+			val, ok := v.(*Value)
+			if ok {
 				tmp = string(val.Value)
 			}
 
@@ -129,25 +141,30 @@ func (n *Node) getValue(meta *Meta) (value *string, err error) {
 		}
 	}
 
-	if value == nil && meta != nil {
-		if meta.defaultValue != nil {
-			value = meta.defaultValue
-		} else if meta.optional {
-			return
-		} else {
-			return nil, fmt.Errorf("cannot find mandatory parameter %s", meta.name)
-		}
+	if value != nil {
+		return value, nil
 	}
 
-	return
+	if meta == nil {
+		return nil, errNotfound
+	}
+
+	switch {
+	case meta.defaultValue != nil:
+		return meta.defaultValue, nil
+	case meta.optional:
+		return nil, nil //nolint:nilnil // expected output and makes reading of the returns easier.
+	default:
+		return nil, errs.Errorf("cannot find mandatory parameter %s", meta.name)
+	}
 }
 
-// newNodeError creates error based on the specified node. The error message will
+// newError creates error based on the specified node. The error message will
 // have full node name (parameter name up to the node, including it) and the line
 // number where parameter was defined.
-func (n *Node) newError(format string, a ...any) (err error) {
+func newError(n *Node, format string, a ...any) error {
 	if n == nil {
-		return fmt.Errorf(format, a...)
+		return errs.Errorf(format, a...)
 	}
 
 	var name string
@@ -162,5 +179,5 @@ func (n *Node) newError(format string, a ...any) (err error) {
 
 	desc := fmt.Sprintf(format, a...)
 
-	return fmt.Errorf("invalid parameter %s at line %d: %s", name, n.Line, desc)
+	return errs.Errorf("invalid parameter %s at line %d: %s", name, n.Line, desc)
 }

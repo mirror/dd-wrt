@@ -50,8 +50,9 @@ class CIconMap extends CApiService {
 
 		$sqlParts = [
 			'select'	=> ['icon_map' => 'im.iconmapid'],
-			'from'		=> ['icon_map' => 'icon_map im'],
+			'from'		=> 'icon_map im',
 			'where'		=> [],
+			'group'		=> [],
 			'order'		=> [],
 			'limit'		=> null
 		];
@@ -95,9 +96,8 @@ class CIconMap extends CApiService {
 		if (!is_null($options['sysmapids'])) {
 			zbx_value2array($options['sysmapids']);
 
-			$sqlParts['from']['sysmaps'] = 'sysmaps s';
+			$sqlParts['join']['s'] = ['table' => 'sysmaps', 'using' => 'iconmapid'];
 			$sqlParts['where'][] = dbConditionInt('s.sysmapid', $options['sysmapids']);
-			$sqlParts['where']['ims'] = 'im.iconmapid=s.iconmapid';
 		}
 
 		// filter
@@ -551,13 +551,17 @@ class CIconMap extends CApiService {
 
 		if ($options['selectMappings'] !== null && $options['selectMappings'] != API_OUTPUT_COUNT) {
 			$mappings = API::getApiService()->select('icon_mapping', [
-				'output' => $this->outputExtend($options['selectMappings'], ['iconmapid', 'iconmappingid']),
+				'output' => $this->outputExtend($options['selectMappings'], ['iconmapid', 'iconmappingid', 'sortorder']),
 				'filter' => ['iconmapid' => $iconMapIds],
 				'preservekeys' => true
 			]);
+			CArrayHelper::sort($mappings, [['field' => 'sortorder', 'order' => ZBX_SORT_UP]]);
+
 			$relationMap = $this->createRelationMap($mappings, 'iconmapid', 'iconmappingid');
 
-			$mappings = $this->unsetExtraFields($mappings, ['iconmapid', 'iconmappingid'], $options['selectMappings']);
+			$mappings = $this->unsetExtraFields($mappings, ['iconmapid', 'iconmappingid', 'sortorder'],
+				$options['selectMappings']
+			);
 			$result = $relationMap->mapMany($result, $mappings, 'mappings');
 		}
 

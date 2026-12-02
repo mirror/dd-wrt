@@ -40,6 +40,8 @@
 #include "zbxjson.h"
 #include "zbxstr.h"
 #include "zbxautoreg.h"
+#include "zbx_rtc_constants.h"
+#include "zbxrtc.h"
 
 /* the space reserved in json buffer to hold at least one record plus service data */
 #define ZBX_DATA_JSON_RESERVED		(ZBX_HISTORY_TEXT_VALUE_LEN * 4 + ZBX_KIBIBYTE * 4)
@@ -613,8 +615,8 @@ static void	process_item_value(const zbx_history_recv_item_t *item, AGENT_RESULT
 {
 	if (HOST_MONITORED_BY_SERVER == item->host.monitored_by)
 	{
-		preprocess_item_value_cb(item->itemid, item->host.hostid, item->value_type, item->flags,
-				item->preprocessing, result, ts, item->state, error);
+		preprocess_item_value_cb(item->itemid, item->value_type, item->flags, item->preprocessing, result,
+				ts, item->state, error);
 		*h_num = 0;
 	}
 	else
@@ -647,6 +649,9 @@ static void	process_item_value(const zbx_history_recv_item_t *item, AGENT_RESULT
  ******************************************************************************/
 static int	process_history_data_value(zbx_history_recv_item_t *item, zbx_agent_value_t *value, int *h_num)
 {
+	AGENT_RESULT	result;
+	zbx_log_t	*log;
+
 	if (ITEM_STATUS_ACTIVE != item->status)
 		return FAIL;
 
@@ -675,19 +680,17 @@ static int	process_history_data_value(zbx_history_recv_item_t *item, zbx_agent_v
 
 		item->state = ITEM_STATE_NOTSUPPORTED;
 		process_item_value(item, NULL, &value->ts, h_num, value->value);
+
+		return SUCCEED;
 	}
-	else
+
+	zbx_init_agent_result(&result);
+
+	if (NULL != value->value)
 	{
-		AGENT_RESULT	result;
-
-		zbx_init_agent_result(&result);
-
-		if (NULL != value->value)
+		switch (item->value_type)
 		{
-			if (ITEM_VALUE_TYPE_LOG == item->value_type)
-			{
-				zbx_log_t	*log;
-
+			case ITEM_VALUE_TYPE_LOG:
 				log = (zbx_log_t *)zbx_malloc(NULL, sizeof(zbx_log_t));
 				log->value = zbx_strdup(NULL, value->value);
 				zbx_replace_invalid_utf8(log->value);
@@ -712,19 +715,35 @@ static int	process_history_data_value(zbx_history_recv_item_t *item, zbx_agent_v
 					log->source = NULL;
 
 				SET_LOG_RESULT(&result, log);
-			}
-			else
-				zbx_set_agent_result_type(&result, ITEM_VALUE_TYPE_TEXT, value->value);
+				break;
+			case ITEM_VALUE_TYPE_JSON:
+				if (FAIL == zbx_set_agent_result_type(&result, ITEM_VALUE_TYPE_JSON, value->value))
+					return FAIL;
+				break;
+			case ITEM_VALUE_TYPE_FLOAT:
+			case ITEM_VALUE_TYPE_UINT64:
+				if ((HOST_MONITORED_BY_PROXY == item->host.monitored_by ||
+						HOST_MONITORED_BY_PROXY_GROUP == item->host.monitored_by ||
+						ZBX_ITEM_PREPROCESSING_NONE == item->preprocessing) &&
+						SUCCEED == zbx_set_agent_result_type(&result,
+								item->value_type, value->value))
+				{
+					break;
+				}
+				ZBX_FALLTHROUGH;
+			default:
+				if (FAIL == zbx_set_agent_result_type(&result, ITEM_VALUE_TYPE_TEXT, value->value))
+					return FAIL;
 		}
-
-		if (0 != value->meta)
-			zbx_set_agent_result_meta(&result, value->lastlogsize, value->mtime);
-
-		item->state = ITEM_STATE_NORMAL;
-		process_item_value(item, &result, &value->ts, h_num, NULL);
-
-		zbx_free_agent_result(&result);
 	}
+
+	if (0 != value->meta)
+		zbx_set_agent_result_meta(&result, value->lastlogsize, value->mtime);
+
+	item->state = ITEM_STATE_NORMAL;
+	process_item_value(item, &result, &value->ts, h_num, NULL);
+
+	zbx_free_agent_result(&result);
 
 	return SUCCEED;
 }
@@ -733,7 +752,8 @@ static int	process_history_data_value(zbx_history_recv_item_t *item, zbx_agent_v
  *                                                                            *
  * Purpose: process new item values                                           *
  *                                                                            *
- * Parameters: items    - [IN] the items to process                           *
+ * Parameters: rtc      - [IN] RTC socket                                     *
+ *             items    - [IN] the items to process                           *
  *             values   - [IN] the item values value to process               *
  *             errcodes - [IN/OUT] in - item configuration error code         *
  *                                      (FAIL - item/host was not found)      *
@@ -745,11 +765,15 @@ static int	process_history_data_value(zbx_history_recv_item_t *item, zbx_agent_v
  * Return value: the number of processed values                               *
  *                                                                            *
  ******************************************************************************/
-int	zbx_process_history_data(zbx_history_recv_item_t *items, zbx_agent_value_t *values, int *errcodes,
-		size_t values_num, zbx_proxy_suppress_t *nodata_win)
+int	zbx_process_history_data(zbx_ipc_async_socket_t *rtc, zbx_history_recv_item_t *items, zbx_agent_value_t *values,
+		int *errcodes, size_t values_num, zbx_proxy_suppress_t *nodata_win)
 {
-	size_t	i;
-	int	processed_num = 0, history_num;
+#define MIN_SECONDS_BETWEEN_NOTIFICATIONS	0.1
+
+	static double	time_flush = 0;
+	size_t		i;
+	int		processed_num = 0, history_num;
+	double		sec = zbx_time();
 
 	zabbix_log(LOG_LEVEL_DEBUG, "In %s()", __func__);
 
@@ -790,12 +814,16 @@ int	zbx_process_history_data(zbx_history_recv_item_t *items, zbx_agent_value_t *
 	if (0 < processed_num)
 		zbx_dc_items_update_nextcheck(items, values, errcodes, values_num);
 
-	preprocessor_flush_cb();
-	zbx_dc_flush_history();
+	if (0 != preprocessor_flush_cb() && MIN_SECONDS_BETWEEN_NOTIFICATIONS < sec - time_flush)
+	{
+		zbx_rtc_notify_generic(rtc, ZBX_PROCESS_TYPE_HISTSYNCER, 1, ZBX_RTC_HISTORY_SYNC_NOTIFY, NULL, 0);
+		time_flush = sec;
+	}
 
 	zabbix_log(LOG_LEVEL_DEBUG, "End of %s() processed:%d", __func__, processed_num);
 
 	return processed_num;
+#undef MIN_SECONDS_BETWEEN_NOTIFICATIONS
 }
 
 /******************************************************************************
@@ -882,79 +910,102 @@ static void	log_client_timediff(int level, struct zbx_json_parse *jp, const zbx_
  *                FAIL    - otherwise                                         *
  *                                                                            *
  ******************************************************************************/
-static int	parse_history_data_row_value(const struct zbx_json_parse *jp_row, zbx_timespec_t *unique_shift,
-		zbx_agent_value_t *av)
+static void	parse_history_data_row_value(const struct zbx_json_parse *jp_row, zbx_timespec_t *unique_shift,
+		zbx_agent_value_t *av, char **tmp, size_t *tmp_alloc)
 {
-	char	*tmp = NULL;
-	size_t	tmp_alloc = 0;
-	int	ret = FAIL;
+	char		buffer[MAX_STRING_LEN];
+	const char	*p = NULL;
+	int		found_clock = FAIL, found_ns = FAIL;
 
 	memset(av, 0, sizeof(zbx_agent_value_t));
 
-	if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_CLOCK, &tmp, &tmp_alloc, NULL))
+	while (NULL != (p = zbx_json_pair_next(jp_row, p, buffer, sizeof(buffer))))
 	{
-		if (FAIL == zbx_is_uint31(tmp, &av->ts.sec))
-			goto out;
+		const char	*ptr;
 
-		if (FAIL == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_NS, &tmp, &tmp_alloc, NULL))
+		if (NULL == (ptr = zbx_json_decodevalue_dyn(p, tmp, tmp_alloc, NULL)))
+			continue;
+
+		p = ptr;
+
+		if (0 == strcmp(ZBX_PROTO_TAG_ID, buffer))
+		{
+			if (SUCCEED != zbx_is_uint64(*tmp, &av->id))
+				av->id = 0;
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_CLOCK, buffer))
+		{
+			if (SUCCEED == zbx_is_uint31(*tmp, &av->ts.sec))
+				found_clock = SUCCEED;
+			else
+				zabbix_log(LOG_LEVEL_DEBUG, "invalid clock");
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_NS, buffer))
+		{
+			if (SUCCEED == zbx_is_uint_n_range(*tmp, *tmp_alloc, &av->ts.ns, sizeof(av->ts.ns), 0LL,
+					999999999LL))
+			{
+				found_ns = SUCCEED;
+			}
+			else
+				zabbix_log(LOG_LEVEL_DEBUG, "invalid ns");
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_STATE, buffer))
+		{
+			av->state = (unsigned char)atoi(*tmp);
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_LASTLOGSIZE, buffer))
+		{
+			if (SUCCEED == zbx_is_uint64(*tmp, &av->lastlogsize))
+				av->meta = 1;
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_MTIME, buffer))
+		{
+			av->mtime = atoi(*tmp);
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_VALUE, buffer))
+		{
+			av->value = zbx_strdup(av->value, *tmp);
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_LOGTIMESTAMP, buffer))
+		{
+			av->timestamp = atoi(*tmp);
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_LOGSOURCE, buffer))
+		{
+			av->source = zbx_strdup(av->source, *tmp);
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_LOGSEVERITY, buffer))
+		{
+			av->severity = atoi(*tmp);
+		}
+		else if (0 == strcmp(ZBX_PROTO_TAG_LOGEVENTID, buffer))
+		{
+			av->logeventid = atoi(*tmp);
+		}
+	}
+
+	if (SUCCEED == found_clock)
+	{
+		if (FAIL == found_ns)
 		{
 			/* ensure unique value timestamp (clock, ns) if only clock is available */
 			av->ts.sec += unique_shift->sec;
 			av->ts.ns = unique_shift->ns++;
 			zbx_timespec_normalize(unique_shift);
 		}
-		else if (FAIL == zbx_is_uint_n_range(tmp, tmp_alloc, &av->ts.ns, sizeof(av->ts.ns), 0LL, 999999999LL))
-		{
-			goto out;
-		}
 	}
 	else
 		zbx_timespec(&av->ts);
 
-	if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_STATE, &tmp, &tmp_alloc, NULL))
-		av->state = (unsigned char)atoi(tmp);
-
 	/* Unsupported item meta information must be ignored for backwards compatibility. */
 	/* New agents will not send meta information for items in unsupported state.      */
-	if (ITEM_STATE_NOTSUPPORTED != av->state)
+	if (ITEM_STATE_NOTSUPPORTED == av->state)
 	{
-		if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_LASTLOGSIZE, &tmp, &tmp_alloc, NULL))
-		{
-			av->meta = 1;	/* contains meta information */
-
-			zbx_is_uint64(tmp, &av->lastlogsize);
-
-			if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_MTIME, &tmp, &tmp_alloc, NULL))
-				av->mtime = atoi(tmp);
-		}
+		av->lastlogsize = 0;
+		av->mtime = 0;
+		av->meta = 0;
 	}
-
-	if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_VALUE, &tmp, &tmp_alloc, NULL))
-		av->value = zbx_strdup(av->value, tmp);
-
-	if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_LOGTIMESTAMP, &tmp, &tmp_alloc, NULL))
-		av->timestamp = atoi(tmp);
-
-	if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_LOGSOURCE, &tmp, &tmp_alloc, NULL))
-		av->source = zbx_strdup(av->source, tmp);
-
-	if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_LOGSEVERITY, &tmp, &tmp_alloc, NULL))
-		av->severity = atoi(tmp);
-
-	if (SUCCEED == zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_LOGEVENTID, &tmp, &tmp_alloc, NULL))
-		av->logeventid = atoi(tmp);
-
-	if (SUCCEED != zbx_json_value_by_name_dyn(jp_row, ZBX_PROTO_TAG_ID, &tmp, &tmp_alloc, NULL) ||
-			SUCCEED != zbx_is_uint64(tmp, &av->id))
-	{
-		av->id = 0;
-	}
-
-	zbx_free(tmp);
-
-	ret = SUCCEED;
-out:
-	return ret;
 }
 
 /******************************************************************************
@@ -1038,6 +1089,8 @@ static int	parse_history_data(struct zbx_json_parse *jp_data, const char **pnext
 {
 	struct zbx_json_parse	jp_row;
 	int			ret = FAIL;
+	char			*tmp = NULL;
+	size_t			tmp_alloc = 0;
 
 	zabbix_log(LOG_LEVEL_DEBUG, "In %s()", __func__);
 
@@ -1067,8 +1120,7 @@ static int	parse_history_data(struct zbx_json_parse *jp_data, const char **pnext
 		if (SUCCEED != parse_history_data_row_hostkey(&jp_row, &hostkeys[*values_num]))
 			continue;
 
-		if (SUCCEED != parse_history_data_row_value(&jp_row, unique_shift, &values[*values_num]))
-			continue;
+		parse_history_data_row_value(&jp_row, unique_shift, &values[*values_num], &tmp, &tmp_alloc);
 
 		(*values_num)++;
 	}
@@ -1076,6 +1128,7 @@ static int	parse_history_data(struct zbx_json_parse *jp_data, const char **pnext
 
 	ret = SUCCEED;
 out:
+	zbx_free(tmp);
 	zabbix_log(LOG_LEVEL_DEBUG, "End of %s():%s processed:%d/%d", __func__, zbx_result_string(ret),
 			*values_num, *parsed_num);
 
@@ -1113,6 +1166,8 @@ static int	parse_history_data_by_itemids(struct zbx_json_parse *jp_data, const c
 {
 	struct zbx_json_parse	jp_row;
 	int			ret = FAIL;
+	char			*tmp = NULL;
+	size_t			tmp_alloc = 0;
 
 	zabbix_log(LOG_LEVEL_DEBUG, "In %s()", __func__);
 
@@ -1142,8 +1197,7 @@ static int	parse_history_data_by_itemids(struct zbx_json_parse *jp_data, const c
 		if (SUCCEED != parse_history_data_row_itemid(&jp_row, &itemids[*values_num]))
 			continue;
 
-		if (SUCCEED != parse_history_data_row_value(&jp_row, unique_shift, &values[*values_num]))
-			continue;
+		parse_history_data_row_value(&jp_row, unique_shift, &values[*values_num], &tmp, &tmp_alloc);
 
 		(*values_num)++;
 	}
@@ -1151,6 +1205,7 @@ static int	parse_history_data_by_itemids(struct zbx_json_parse *jp_data, const c
 
 	ret = SUCCEED;
 out:
+	zbx_free(tmp);
 	zabbix_log(LOG_LEVEL_DEBUG, "End of %s():%s processed:%d/%d", __func__, zbx_result_string(ret),
 			*values_num, *parsed_num);
 
@@ -1193,6 +1248,7 @@ static int	proxy_item_validator(zbx_history_recv_item_t *item, zbx_socket_t *soc
  * Purpose: parses history data array and processes the data                  *
  *                                                                            *
  * Parameters:                                                                *
+ *   rtc            - [IN] RTC socket                                         *
  *   sock           - [IN]  socket for host permission validation             *
  *   validator_func - [IN]  function to validate item permission              *
  *   validator_args - [IN]  validator function arguments                      *
@@ -1213,9 +1269,10 @@ static int	proxy_item_validator(zbx_history_recv_item_t *item, zbx_socket_t *soc
  *           proxy or agent.                                                  *
  *                                                                            *
  ******************************************************************************/
-static int	process_history_data_by_itemids(zbx_socket_t *sock, zbx_client_item_validator_t validator_func,
-		void *validator_args, struct zbx_json_parse *jp_data, zbx_session_t *session,
-		zbx_proxy_suppress_t *nodata_win, char **info, unsigned int mode, const char *source)
+static int	process_history_data_by_itemids(zbx_ipc_async_socket_t *rtc, zbx_socket_t *sock,
+		zbx_client_item_validator_t validator_func, void *validator_args, struct zbx_json_parse *jp_data,
+		zbx_session_t *session, zbx_proxy_suppress_t *nodata_win, char **info, unsigned int mode,
+		const char *source)
 {
 	const char		*pnext = NULL;
 	int			ret = SUCCEED, processed_num = 0, total_num = 0, values_num, read_num, i, *errcodes;
@@ -1262,7 +1319,7 @@ static int	process_history_data_by_itemids(zbx_socket_t *sock, zbx_client_item_v
 			}
 		}
 
-		processed_num += zbx_process_history_data(items, values, errcodes, values_num, nodata_win);
+		processed_num += zbx_process_history_data(rtc, items, values, errcodes, values_num, nodata_win);
 
 		total_num += read_num;
 
@@ -1273,6 +1330,9 @@ static int	process_history_data_by_itemids(zbx_socket_t *sock, zbx_client_item_v
 		if (NULL == pnext)
 			break;
 	}
+
+	/* free values left by parsing error */
+	zbx_agent_values_clean(values, values_num);
 
 	if (NULL != session && 0 != last_valueid)
 	{
@@ -1358,7 +1418,9 @@ static int	agent_item_validator(zbx_history_recv_item_t *item, zbx_socket_t *soc
 static int	sender_item_validator(zbx_history_recv_item_t *item, zbx_socket_t *sock, void *args, char **error)
 {
 	zbx_host_rights_t	*rights;
-	char			key_short[VALUE_ERRMSG_MAX * ZBX_MAX_BYTES_IN_UTF8_CHAR + 1];
+	char			key_short[VALUE_ERRMSG_MAX * ZBX_MAX_BYTES_IN_UTF8_CHAR + 1], *allowed_peers;
+	int			ret = FAIL;
+	zbx_dc_um_handle_t	*um_handle;
 
 	if (HOST_MONITORED_BY_SERVER != item->host.monitored_by)
 	{
@@ -1389,26 +1451,19 @@ static int	sender_item_validator(zbx_history_recv_item_t *item, zbx_socket_t *so
 			return FAIL;
 	}
 
-	if ('\0' != *item->trapper_hosts)	/* list of allowed hosts not empty */
+	allowed_peers = zbx_strdup(NULL, item->trapper_hosts);
+	um_handle = zbx_dc_open_user_macros();
+	zbx_substitute_macros(&allowed_peers, NULL, 0, zbx_macro_allowed_hosts_resolv, um_handle, item);
+	ret = zbx_tcp_check_allowed_peers(sock, allowed_peers);
+	zbx_free(allowed_peers);
+	zbx_dc_close_user_macros(um_handle);
+
+	if (FAIL == ret)
 	{
-		char			*allowed_peers;
-		int			ret;
-		zbx_dc_um_handle_t	*um_handle = zbx_dc_open_user_macros();
-
-		allowed_peers = zbx_strdup(NULL, item->trapper_hosts);
-		zbx_substitute_macros(&allowed_peers, NULL, 0, zbx_macro_allowed_hosts_resolv, um_handle, item);
-		ret = zbx_tcp_check_allowed_peers(sock, allowed_peers);
-		zbx_free(allowed_peers);
-
-		zbx_dc_close_user_macros(um_handle);
-
-		if (FAIL == ret)
-		{
-			*error = zbx_dsprintf(*error, "cannot process item \"%s\" trap: %s",
-					zbx_truncate_itemkey(item->key_orig, VALUE_ERRMSG_MAX, key_short,
-					sizeof(key_short)), zbx_socket_strerror());
-			return FAIL;
-		}
+		*error = zbx_dsprintf(*error, "cannot process item \"%s\" trap: %s",
+				zbx_truncate_itemkey(item->key_orig, VALUE_ERRMSG_MAX, key_short,
+				sizeof(key_short)), zbx_socket_strerror());
+		return FAIL;
 	}
 
 	rights = (zbx_host_rights_t *)args;
@@ -1450,8 +1505,9 @@ static int	item_timestamp_compare(const void *d1, const void *d2)
 	return 0;
 }
 
-static void	process_history_data_by_keys(zbx_socket_t *sock, zbx_client_item_validator_t validator_func,
-		void *validator_args, char **info, struct zbx_json_parse *jp_data, const char *token)
+static void	process_history_data_by_keys(zbx_ipc_async_socket_t *rtc, zbx_socket_t *sock,
+		zbx_client_item_validator_t validator_func, void *validator_args, char **info,
+		struct zbx_json_parse *jp_data, const char *token)
 {
 	int			values_num, read_num, processed_num = 0, total_num = 0, i;
 	zbx_timespec_t		unique_shift = {0, 0};
@@ -1555,7 +1611,7 @@ static void	process_history_data_by_keys(zbx_socket_t *sock, zbx_client_item_val
 				session->last_id = values[i].id;
 		}
 
-		processed_num += zbx_process_history_data(items, values, errcodes, values_num, NULL);
+		processed_num += zbx_process_history_data(rtc, items, values, errcodes, values_num, NULL);
 		total_num += read_num;
 
 		zbx_agent_values_clean(values, values_num);
@@ -1563,6 +1619,9 @@ static void	process_history_data_by_keys(zbx_socket_t *sock, zbx_client_item_val
 		if (NULL == pnext)
 			break;
 	}
+
+	/* free values left by parsing error */
+	zbx_agent_values_clean(values, values_num);
 
 	for (i = 0; i < ZBX_HISTORY_VALUES_MAX; i++)
 	{
@@ -1623,7 +1682,8 @@ static int	peek_hostkey_host(const struct zbx_json_parse *jp_data, char *host, s
  *                                                                            *
  * Purpose: process history data received from Zabbix active agent            *
  *                                                                            *
- * Parameters: sock         - [IN] connection socket                          *
+ * Parameters: rtc          - [IN] RTC socket                                 *
+ *             sock         - [IN] connection socket                          *
  *             jp           - [IN] JSON with history data                     *
  *             ts           - [IN] connection timestamp                       *
  *             info         - [OUT] address of a pointer to the info string   *
@@ -1633,7 +1693,8 @@ static int	peek_hostkey_host(const struct zbx_json_parse *jp_data, char *host, s
  *                FAIL - an error occurred                                    *
  *                                                                            *
  ******************************************************************************/
-int	zbx_process_agent_history_data(zbx_socket_t *sock, struct zbx_json_parse *jp, zbx_timespec_t *ts, char **info)
+int	zbx_process_agent_history_data(zbx_ipc_async_socket_t *rtc, zbx_socket_t *sock, struct zbx_json_parse *jp,
+		zbx_timespec_t *ts, char **info)
 {
 	zbx_comms_redirect_t	redirect;
 	struct zbx_json_parse	jp_data;
@@ -1718,12 +1779,12 @@ int	zbx_process_agent_history_data(zbx_socket_t *sock, struct zbx_json_parse *jp
 		else
 			session = zbx_dc_get_or_create_session(hostid, token, ZBX_SESSION_TYPE_DATA);
 
-		ret = process_history_data_by_itemids(sock, agent_item_validator, &rights, &jp_data, session, NULL,
+		ret = process_history_data_by_itemids(rtc, sock, agent_item_validator, &rights, &jp_data, session, NULL,
 				info, ZBX_ITEM_GET_DEFAULT, "agent");
 	}
 	else
 	{
-		process_history_data_by_keys(sock, agent_item_validator, &rights, info, &jp_data, token);
+		process_history_data_by_keys(rtc, sock, agent_item_validator, &rights, info, &jp_data, token);
 		ret = SUCCEED;
 	}
 out:
@@ -1738,7 +1799,8 @@ out:
  *                                                                            *
  * Purpose: process history data received from Zabbix sender                  *
  *                                                                            *
- * Parameters: sock         - [IN] connection socket                          *
+ * Parameters: rtc          - [IN] RTC socket                                 *
+ *             sock         - [IN] connection socket                          *
  *             jp           - [IN] JSON with history data                     *
  *             ts           - [IN] connection timestamp                       *
  *             info         - [OUT] address of a pointer to the info string   *
@@ -1748,7 +1810,8 @@ out:
  *                FAIL - an error occurred                                    *
  *                                                                            *
  ******************************************************************************/
-int	zbx_process_sender_history_data(zbx_socket_t *sock, struct zbx_json_parse *jp, zbx_timespec_t *ts, char **info)
+int	zbx_process_sender_history_data(zbx_ipc_async_socket_t *rtc, zbx_socket_t *sock, struct zbx_json_parse *jp,
+		zbx_timespec_t *ts, char **info)
 {
 	zbx_host_rights_t	rights = {0};
 	int			ret = FAIL;
@@ -1768,7 +1831,7 @@ int	zbx_process_sender_history_data(zbx_socket_t *sock, struct zbx_json_parse *j
 
 	if (SUCCEED == zbx_json_brackets_by_name(jp, ZBX_PROTO_TAG_DATA, &jp_data))
 	{
-		if (SUCCEED == (ret = peek_hostkey_host(&jp_data, host, sizeof(host), info)))
+		if (SUCCEED == peek_hostkey_host(&jp_data, host, sizeof(host), info))
 		{
 			zbx_comms_redirect_t	redirect;
 			zbx_uint64_t		hostid;
@@ -1786,7 +1849,7 @@ int	zbx_process_sender_history_data(zbx_socket_t *sock, struct zbx_json_parse *j
 			}
 		}
 
-		process_history_data_by_keys(sock, sender_item_validator, &rights, info, &jp_data, NULL);
+		process_history_data_by_keys(rtc, sock, sender_item_validator, &rights, info, &jp_data, NULL);
 		ret = SUCCEED;
 	}
 	else
@@ -2314,7 +2377,7 @@ json_parse_error:
 		}
 
 		if (NULL != events_cbs->process_events_cb)
-			events_cbs->process_events_cb(NULL, NULL, NULL);
+			events_cbs->process_events_cb();
 
 		if (NULL != events_cbs->clean_events_cb)
 			events_cbs->clean_events_cb();
@@ -2371,9 +2434,8 @@ static int	process_autoregistration_contents(struct zbx_json_parse *jp_data, con
 	const char		*p = NULL;
 	time_t			itemtime;
 	char			host[ZBX_HOSTNAME_BUF_LEN], ip[ZBX_INTERFACE_IP_LEN_MAX],
-				dns[ZBX_INTERFACE_DNS_LEN_MAX], tmp[MAX_STRING_LEN], *host_metadata = NULL;
+				dns[ZBX_INTERFACE_DNS_LEN_MAX], tmp[MAX_STRING_LEN], host_metadata[MAX_BUFFER_LEN];
 	unsigned short		port;
-	size_t			host_metadata_alloc = 1;	/* for at least NUL-terminating string */
 
 	zbx_vector_autoreg_host_ptr_t	autoreg_hosts;
 
@@ -2387,7 +2449,6 @@ static int	process_autoregistration_contents(struct zbx_json_parse *jp_data, con
 	}
 
 	zbx_vector_autoreg_host_ptr_create(&autoreg_hosts);
-	host_metadata = (char *)zbx_malloc(host_metadata, host_metadata_alloc);
 
 	while (NULL != (p = zbx_json_next(jp_data, p)))
 	{
@@ -2411,10 +2472,16 @@ static int	process_autoregistration_contents(struct zbx_json_parse *jp_data, con
 			continue;
 		}
 
-		if (FAIL == zbx_json_value_by_name_dyn(&jp_row, ZBX_PROTO_TAG_HOST_METADATA,
-				&host_metadata, &host_metadata_alloc, NULL))
+		if (NULL == zbx_json_pair_by_name(&jp_row, ZBX_PROTO_TAG_HOST_METADATA))
 		{
 			*host_metadata = '\0';
+		}
+		else if (FAIL == zbx_json_value_by_name(&jp_row, ZBX_PROTO_TAG_HOST_METADATA, host_metadata,
+				sizeof(host_metadata), NULL))
+		{
+			zabbix_log(LOG_LEVEL_WARNING, "cannot process auto registration for host \"%s\":"
+					" host metadata is too long", host);
+			continue;
 		}
 
 		if (FAIL != zbx_json_value_by_name(&jp_row, ZBX_PROTO_TAG_FLAGS, tmp, sizeof(tmp), NULL))
@@ -2497,7 +2564,6 @@ static int	process_autoregistration_contents(struct zbx_json_parse *jp_data, con
 		zbx_autoreg_host_invalidate_cache(&autoreg_hosts);
 	}
 
-	zbx_free(host_metadata);
 	zbx_vector_autoreg_host_ptr_clear_ext(&autoreg_hosts, autoreg_host_free_cb);
 	zbx_vector_autoreg_host_ptr_destroy(&autoreg_hosts);
 
@@ -2616,6 +2682,7 @@ static void	check_proxy_nodata_empty(const zbx_timespec_t *ts, unsigned char pro
  * Purpose: processes 'proxy data' request                                   *
  *                                                                           *
  * Parameters:                                                               *
+ *    rtc                         - [IN] RTC socket                          *
  *    proxy                       - [IN] source proxy                        *
  *    jp                          - [IN] JSON with proxy data                *
  *    ts                          - [IN] timestamp when proxy connection was *
@@ -2637,7 +2704,8 @@ static void	check_proxy_nodata_empty(const zbx_timespec_t *ts, unsigned char pro
  *                FAIL - error occurred                                      *
  *                                                                           *
  *****************************************************************************/
-int	zbx_process_proxy_data(const zbx_dc_proxy_t *proxy, const struct zbx_json_parse *jp, const zbx_timespec_t *ts,
+int	zbx_process_proxy_data(zbx_ipc_async_socket_t *rtc, const zbx_dc_proxy_t *proxy,
+		const struct zbx_json_parse *jp, const zbx_timespec_t *ts,
 		unsigned char proxy_status, const zbx_events_funcs_t *events_cbs, int proxydata_frequency,
 		zbx_discovery_update_host_func_t discovery_update_host_cb,
 		zbx_discovery_update_hosts_func_t discovery_update_hosts_cb,
@@ -2670,13 +2738,13 @@ int	zbx_process_proxy_data(const zbx_dc_proxy_t *proxy, const struct zbx_json_pa
 
 	proxy_diff.lastaccess = lastaccess;
 
-	if (SUCCEED == zbx_json_value_by_name(jp, ZBX_PROTO_TAG_MORE, value, sizeof(value), NULL))
-		proxy_diff.more_data = atoi(value);
-	else
-		proxy_diff.more_data = ZBX_PROXY_DATA_DONE;
-
 	if (NULL != more)
-		*more = proxy_diff.more_data;
+	{
+		if (SUCCEED == zbx_json_value_by_name(jp, ZBX_PROTO_TAG_MORE, value, sizeof(value), NULL))
+			*more = atoi(value);
+		else
+			*more = ZBX_PROXY_DATA_DONE;
+	}
 
 	if (SUCCEED == zbx_json_value_by_name(jp, ZBX_PROTO_TAG_PROXY_DELAY, value, sizeof(value), NULL))
 		proxy_diff.proxy_delay = atoi(value);
@@ -2689,10 +2757,10 @@ int	zbx_process_proxy_data(const zbx_dc_proxy_t *proxy, const struct zbx_json_pa
 	check_proxy_nodata(ts, proxy_status, proxydata_frequency, &proxy_diff);
 
 	zabbix_log(LOG_LEVEL_DEBUG, "%s() flag_win:%d/%d flag:%d proxy_status:%d period_end:%d delay:" ZBX_FS_TIME_T
-			" timestamp:%d lastaccess:" ZBX_FS_TIME_T " proxy_delay:%d more:%d", __func__,
+			" timestamp:%d lastaccess:" ZBX_FS_TIME_T " proxy_delay:%d", __func__,
 			proxy_diff.nodata_win.flags, flags_old, (int)proxy_diff.flags, proxy_status,
 			proxy_diff.nodata_win.period_end, (zbx_fs_time_t)(ts->sec - proxy_diff.lastaccess), ts->sec,
-			(zbx_fs_time_t)proxy_diff.lastaccess, proxy_diff.proxy_delay, proxy_diff.more_data);
+			(zbx_fs_time_t)proxy_diff.lastaccess, proxy_diff.proxy_delay);
 
 	if (ZBX_FLAGS_PROXY_DIFF_UNSET != proxy_diff.flags)
 		zbx_dc_update_proxy(&proxy_diff);
@@ -2723,7 +2791,7 @@ int	zbx_process_proxy_data(const zbx_dc_proxy_t *proxy, const struct zbx_json_pa
 			session = zbx_dc_get_or_create_session(proxy->proxyid, value, ZBX_SESSION_TYPE_DATA);
 		}
 
-		if (SUCCEED != (ret = process_history_data_by_itemids(NULL, proxy_item_validator,
+		if (SUCCEED != (ret = process_history_data_by_itemids(rtc, NULL, proxy_item_validator,
 				(void *)&proxy->proxyid, &jp_data, session, &proxy_diff.nodata_win, &error_step,
 				ZBX_ITEM_GET_PROCESS, "proxy")))
 		{
@@ -2968,23 +3036,25 @@ static zbx_proxy_compatibility_t	zbx_get_proxy_compatibility(int proxy_version)
 #undef SERVER_VERSION
 }
 
-/******************************************************************************
- *                                                                            *
- * Purpose: updates proxy runtime properties in cache and database.           *
- *                                                                            *
- * Parameters: proxy       - [IN/OUT] the proxy                               *
- *             version_str - [IN] the proxy version as string                 *
- *             version_int - [IN] the proxy version in numeric representation *
- *             lastaccess  - [IN] the last proxy access time                  *
- *             compress    - [IN] 1 if proxy is using data compression,       *
- *                                0 otherwise                                 *
- *             flags_add   - [IN] additional flags for update proxy           *
- *                                                                            *
- * Comments: The proxy parameter properties are also updated.                 *
- *                                                                            *
- ******************************************************************************/
+/************************************************************************************
+ *                                                                                  *
+ * Purpose: updates proxy runtime properties in cache and database.                 *
+ *                                                                                  *
+ * Parameters: proxy           - [IN/OUT] the proxy                                 *
+ *             version_str     - [IN] the proxy version as string                   *
+ *             version_int     - [IN] the proxy version in numeric representation   *
+ *             lastaccess      - [IN] the last proxy access time                    *
+ *             compress        - [IN] 1 if proxy is using data compression,         *
+ *             pending_history - [IN] flag to specify that proxy has more           *
+ *                                    history to send (required by history          *
+ *                                    cache to make decision about throttling)      *
+ *             flags_add       - [IN] additional flags for update proxy             *
+ *                                                                                  *
+ * Comments: The proxy parameter properties are also updated.                       *
+ *                                                                                  *
+ ***********************************************************************************/
 void	zbx_update_proxy_data(zbx_dc_proxy_t *proxy, char *version_str, int version_int, time_t lastaccess,
-		zbx_uint64_t flags_add)
+		int pending_history, zbx_uint64_t flags_add)
 {
 	zbx_proxy_diff_t		diff;
 	zbx_proxy_compatibility_t	compatibility;
@@ -2997,6 +3067,7 @@ void	zbx_update_proxy_data(zbx_dc_proxy_t *proxy, char *version_str, int version
 	diff.version_int = version_int;
 	diff.compatibility = compatibility;
 	diff.lastaccess = lastaccess;
+	diff.pending_history = pending_history;
 
 	zbx_dc_update_proxy(&diff);
 

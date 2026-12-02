@@ -14,7 +14,7 @@ dnl
 
 dnl Process this file with autoconf to produce a configure script.
 
-AC_INIT([Zabbix], [7.4.13])
+AC_INIT([Zabbix], [8.0.0])
 
 AC_MSG_NOTICE([Configuring $PACKAGE_NAME $PACKAGE_VERSION])
 
@@ -22,7 +22,7 @@ AC_CONFIG_MACRO_DIR([m4])
 AC_CONFIG_SRCDIR([src/zabbix_server/server.c])
 AC_CONFIG_HEADERS([include/common/config.h])
 
-AC_SUBST(DEFAULT_INCLUDES, ['-I$(top_srcdir)/include/common -I$(top_srcdir)/include'])
+AC_SUBST(DEFAULT_INCLUDES, ['-I$(top_srcdir)/include/common -I$(top_srcdir)/include -I$(top_srcdir)/src'])
 
 AC_CANONICAL_BUILD
 AC_CANONICAL_HOST
@@ -198,7 +198,7 @@ dnl ISO C Standard Library
 dnl
 AC_CHECK_HEADERS([assert.h ctype.h dirent.h dlfcn.h errno.h float.h          \
                   inttypes.h limits.h math.h signal.h stdarg.h stddef.h      \
-                  stdint.h stdio.h stdlib.h string.h time.h                  \
+                  stdint.h stdio.h stdlib.h string.h time.h setjmp.h         \
 ])
 
 dnl POSIX C Standard Library
@@ -210,6 +210,9 @@ AC_CHECK_HEADERS([sys/ipc.h sys/resource.h sys/sem.h sys/shm.h sys/socket.h  \
                   pthread.h pwd.h strings.h syslog.h termios.h unistd.h      \
                   utmpx.h libgen.h                                           \
 ])
+
+dnl atomics
+AC_CHECK_HEADERS([stdatomic.h])
 
 dnl X/Open and SUS
 AC_CHECK_HEADERS([sys/timeb.h])
@@ -382,6 +385,27 @@ dnl AIX
 AC_SEARCH_LIBS(perfstat_memory_total, perfstat, [AC_DEFINE([HAVE_LIBPERFSTAT], 1, [Define to 1 if you have the 'libperfstat' library (-lperfstat)])])
 AC_SEARCH_LIBS(devstat_getdevs, devstat, [AC_DEFINE([HAVE_LIBDEVSTAT], 1, [Define to 1 if you have the 'libdevstat' library (-ldevstat)])])
 AC_SEARCH_LIBS(getdevs, devstat, [AC_DEFINE([HAVE_LIBDEVSTAT], 1, [Define to 1 if you have the 'libdevstat' library (-ldevstat)])])
+
+case "$host_os" in
+  aix*)
+    AC_MSG_CHECKING([for ODM libraries (-lodm -lcfg)])
+    saved_LIBS="$LIBS"
+    LIBS="$LIBS -lodm -lcfg"
+    AC_LINK_IFELSE(
+      [AC_LANG_PROGRAM(
+        [#include <odmi.h>
+         #include <sys/cfgodm.h>],
+        [odm_initialize();
+         odm_open_class(CuAt_CLASS);]
+      )],
+      [AC_MSG_RESULT([yes])
+       AC_DEFINE([HAVE_LIBODM], 1, [Define to 1 if you have the ODM libraries (-lodm -lcfg)])],
+      [AC_MSG_RESULT([no])
+       LIBS="$saved_LIBS"
+       AC_MSG_ERROR([ODM libraries (-lodm -lcfg) not found, ODM support will not be available])]
+    )
+    ;;
+esac
 
 dnl on FreeBSD we have to link with -lexecinfo to get backtraces and also check jail_getname() availability (available after __FreeBSD_version >= 800099)
 AC_SEARCH_LIBS(backtrace_symbols, execinfo, [AC_DEFINE([HAVE_LIBEXECINFO], 1, [Define to 1 if you have the 'libexecinfo' library (-lexecinfo)])])
@@ -1489,7 +1513,6 @@ fi
 
 if test "x$server" = "xyes" || test "x$proxy" = "xyes"; then
 
-
 	dnl Checking for MySQL support
 	AX_LIB_MYSQL()
 	if test "x$want_mysql" = "xyes"; then
@@ -1716,28 +1739,31 @@ if test "x$server" = "xyes" || test "x$proxy" = "xyes"; then
 
 	AC_SUBST(ZLIB_CFLAGS)
 
-	dnl Checking for c-ares support
-	ARES_CHECK_CONFIG([no])
-	if test "x$want_ares" = "xyes"; then
-		if test "x$found_ares" != "xyes"; then
-			AC_MSG_ERROR([Unable to use ares (ares check failed)])
-		fi
-		have_ares="yes"
-	fi
-	SERVER_LDFLAGS="$SERVER_LDFLAGS $ARES_LDFLAGS"
-	SERVER_LIBS="$SERVER_LIBS $ARES_LIBS"
-
-	PROXY_LDFLAGS="$PROXY_LDFLAGS $ARES_LDFLAGS"
-	PROXY_LIBS="$PROXY_LIBS $ARES_LIBS"
-
-	AC_SUBST(ARES_CFLAGS)
-
 	dnl Check for 'libpthread' library that supports PTHREAD_PROCESS_SHARED flag
 	LIBPTHREAD_CHECK_CONFIG([no])
 	if test "x$found_libpthread" != "xyes"; then
 		AC_MSG_ERROR([Unable to use libpthread (libpthread check failed)])
 	fi
 fi
+
+have_apm="no"
+want_apm="no"
+
+if test "x$proxy" = "xyes"; then
+	dnl *****************************************************************
+	dnl * OTLP/gRPC event collector (proxy only)                        *
+	dnl *****************************************************************
+	APM_CHECK_CONFIG()
+	if test "x$want_apm" = "xyes"; then
+		if test "x$found_apm" != "xyes"; then
+			AC_MSG_ERROR([Unable to use APM collector (APM check failed)])
+		fi
+		have_apm="yes"
+		AC_DEFINE([HAVE_APM], [1], [Define to 1 if built with OTLP/gRPC event collector support])
+	fi
+fi
+
+AM_CONDITIONAL([HAVE_APM], [test "x$have_apm" = "xyes"])
 
 SERVER_LDFLAGS="$SERVER_LDFLAGS $ZLIB_LDFLAGS $LIBPTHREAD_LDFLAGS"
 SERVER_LIBS="$SERVER_LIBS $ZLIB_LIBS $LIBPTHREAD_LIBS"
@@ -1937,6 +1963,34 @@ AGENT_LIBS="$AGENT_LIBS $LDAP_LIBS"
 
 AC_SUBST(LDAP_CPPFLAGS)
 
+
+dnl Checking for c-ares support
+ARES_CHECK_CONFIG([no])
+if test "x$want_ares" = "xyes"; then
+	if test "x$found_ares" != "xyes"; then
+		AC_MSG_ERROR([Unable to use ares (ares check failed)])
+	fi
+	have_ares="yes"
+fi
+AM_CONDITIONAL(HAVE_ARES, [test "x$have_ares" = "xyes"])
+
+SERVER_LDFLAGS="$SERVER_LDFLAGS $ARES_LDFLAGS"
+SERVER_LIBS="$SERVER_LIBS $ARES_LIBS"
+
+PROXY_LDFLAGS="$PROXY_LDFLAGS $ARES_LDFLAGS"
+PROXY_LIBS="$PROXY_LIBS $ARES_LIBS"
+
+AGENT_LDFLAGS="$AGENT_LDFLAGS $ARES_LDFLAGS"
+AGENT_LIBS="$AGENT_LIBS $ARES_LIBS"
+
+ZBXGET_LDFLAGS="$ZBXGET_LDFLAGS $ARES_LDFLAGS"
+ZBXGET_LIBS="$ZBXGET_LIBS $ARES_LIBS"
+
+SENDER_LDFLAGS="$SENDER_LDFLAGS $ARES_LDFLAGS"
+SENDER_LIBS="$SENDER_LIBS $ARES_LIBS"
+
+AC_SUBST(ARES_CFLAGS)
+
 dnl Currently required cURL library version is 7.19.1 . When it is
 dnl increased all the functionality in zbxcurl.h must be revised.
 found_curl="no"
@@ -2040,17 +2094,9 @@ if test "x$agent2" = "xyes"; then
 	CGO_CFLAGS="$TLS_CFLAGS $LIBPCRE2_CFLAGS"
 	CGO_LDFLAGS="$AGENT2_LDFLAGS $LD_START_GROUP \
 		\${abs_top_builddir}/src/libs/zbxalgo/libzbxalgo.a \
-		\${abs_top_builddir}/src/libs/zbxinterface/libzbxinterface.a \
 		\${abs_top_builddir}/src/libs/zbxcommon/libzbxcommon.a \
-		\${abs_top_builddir}/src/libs/zbxcomms/libzbxcomms.a \
-		\${abs_top_builddir}/src/libs/zbxcompress/libzbxcompress.a \
-		\${abs_top_builddir}/src/libs/zbxcrypto/libzbxcrypto.a \
-		\${abs_top_builddir}/src/libs/zbxexec/libzbxexec.a \
 		\${abs_top_builddir}/src/libs/zbxhash/libzbxhash.a \
-		\${abs_top_builddir}/src/libs/zbxhttp/libzbxhttp.a \
 		\${abs_top_builddir}/src/libs/zbxjson/libzbxjson.a \
-		\${abs_top_builddir}/src/libs/zbxmutexs/libzbxmutexs.a \
-		\${abs_top_builddir}/src/libs/zbxprof/libzbxprof.a \
 		\${abs_top_builddir}/src/libs/zbxnix/libzbxnix.a \
 		\${abs_top_builddir}/src/libs/zbxregexp/libzbxregexp.a \
 		\${abs_top_builddir}/src/libs/zbxnum/libzbxnum.a \
@@ -2059,19 +2105,10 @@ if test "x$agent2" = "xyes"; then
 		\${abs_top_builddir}/src/libs/zbxparam/libzbxparam.a \
 		\${abs_top_builddir}/src/libs/zbxexpr/libzbxexpr.a \
 		\${abs_top_builddir}/src/libs/zbxtime/libzbxtime.a \
-		\${abs_top_builddir}/src/libs/zbxip/libzbxip.a \
-		\${abs_top_builddir}/src/libs/zbxsysinfo/"$ARCH"/libspechostnamesysinfo.a \
-		\${abs_top_builddir}/src/libs/zbxsysinfo/"$ARCH"/libspecsysinfo.a \
-		\${abs_top_builddir}/src/libs/zbxsysinfo/alias/libalias.a \
-		\${abs_top_builddir}/src/libs/zbxsysinfo/common/libcommonsysinfo.a \
+		\${abs_top_builddir}/src/libs/zbxsysinfo/"$ARCH"/libzbxagent2specsysinfo.a \
 		\${abs_top_builddir}/src/libs/zbxsysinfo/libzbxagent2sysinfo.a \
-		\${abs_top_builddir}/src/libs/zbxsysinfo/simple/libsimplesysinfo.a \
-		\${abs_top_builddir}/src/libs/zbxthreads/libzbxthreads.a \
 		\${abs_top_builddir}/src/libs/zbxvariant/libzbxvariant.a \
-		\${abs_top_builddir}/src/libs/zbxxml/libzbxxml.a \
-		\${abs_top_builddir}/src/zabbix_agent/logfiles/libzbxlogfiles.a \
-		\${abs_top_builddir}/src/zabbix_agent/active_checks/libzbxactive_checks.a \
-		\${abs_top_builddir}/src/zabbix_agent/metrics/libzbxmetrics.a \
+		\${abs_top_builddir}/src/zabbix_agent/logfiles/libzbxagent2logfiles.a \
 		$LIBS $AGENT2_LIBS $LD_END_GROUP"
 
 	AC_SUBST(CGO_CFLAGS)
@@ -2158,6 +2195,7 @@ AC_CONFIG_FILES([
 	src/go/Makefile
 	src/libs/Makefile
 	src/libs/zbxalgo/Makefile
+	src/libs/zbxapm_client/Makefile
 	src/libs/zbxasyncpoller/Makefile
 	src/libs/zbxasynchttppoller/Makefile
 	src/libs/zbxaudit/Makefile
@@ -2166,9 +2204,11 @@ AC_CONFIG_FILES([
 	src/libs/zbxconnector/Makefile
 	src/libs/zbxcommon/Makefile
 	src/libs/zbxbincommon/Makefile
+	src/libs/zbxcep_client/Makefile
 	src/libs/zbxcomms/Makefile
 	src/libs/zbxcommshigh/Makefile
 	src/libs/zbxcompress/Makefile
+	src/libs/zbxcalc/Makefile
 	src/libs/zbxcfg/Makefile
 	src/libs/zbxcrypto/Makefile
 	src/libs/zbxcurl/Makefile
@@ -2206,6 +2246,7 @@ AC_CONFIG_FILES([
 	src/libs/zbxmedia/Makefile
 	src/libs/zbxmodules/Makefile
 	src/libs/zbxmutexs/Makefile
+	src/libs/zbxmw/Makefile
 	src/libs/zbxpgservice/Makefile
 	src/libs/zbxprof/Makefile
 	src/libs/zbxnix/Makefile
@@ -2222,10 +2263,12 @@ AC_CONFIG_FILES([
 	src/libs/zbxrtc/Makefile
 	src/libs/zbxself/Makefile
 	src/libs/zbxserialize/Makefile
-	src/libs/zbxexpression/Makefile
+	src/libs/zbxsupervisor/Makefile
+    src/libs/zbxsupervisor_client/Makefile
 	src/libs/zbxscripts/Makefile
 	src/libs/zbxservice/Makefile
 	src/libs/zbxshmem/Makefile
+	src/libs/zbxsnmp/Makefile
 	src/libs/zbxsnmptrapper/Makefile
 	src/libs/zbxstr/Makefile
 	src/libs/zbxvmware/Makefile
@@ -2247,6 +2290,7 @@ AC_CONFIG_FILES([
 	src/libs/zbxtagfilter/Makefile
 	src/libs/zbxtasks/Makefile
 	src/libs/zbxhttppoller/Makefile
+	src/libs/zbxtelemetry/Makefile
 	src/libs/zbxthreads/Makefile
 	src/libs/zbxtime/Makefile
 	src/libs/zbxtimekeeper/Makefile
@@ -2259,6 +2303,7 @@ AC_CONFIG_FILES([
 	src/libs/zbxalerter/Makefile
 	src/libs/zbxpinger/Makefile
 	src/libs/zbxescalations/Makefile
+	src/libs/zbxresolver/Makefile
 	src/zabbix_agent/Makefile
 	src/zabbix_agent/logfiles/Makefile
 	src/zabbix_agent/active_checks/Makefile
@@ -2275,6 +2320,7 @@ AC_CONFIG_FILES([
 	src/zabbix_proxy/diag/Makefile
 	src/zabbix_proxy/discovery/Makefile
 	src/zabbix_proxy/housekeeper/Makefile
+	src/zabbix_proxy/apm/Makefile
 	src/zabbix_proxy/proxyconfig/Makefile
 	src/zabbix_proxy/rtc/Makefile
 	src/zabbix_proxy/poller/Makefile
@@ -2288,8 +2334,8 @@ AC_CONFIG_FILES([
 	src/zabbix_server/audit/Makefile
 	src/zabbix_server/autoreg/Makefile
 	src/zabbix_server/actions/Makefile
-	src/zabbix_server/postinit/Makefile
 	src/zabbix_server/cachehistory/Makefile
+    src/zabbix_server/cep/Makefile
 	src/zabbix_server/connector/Makefile
 	src/zabbix_server/dbconfigworker/Makefile
 	src/zabbix_server/dbconfig/Makefile
@@ -2429,6 +2475,10 @@ if test "x$LIBEVENT_CFLAGS" != "x"; then
 	echo "    libevent:              ${LIBEVENT_CFLAGS}"
 fi
 
+if test "x$APM_CFLAGS" != "x"; then
+	echo "    APM:                   ${APM_CFLAGS}"
+fi
+
 echo "
   Enable server:         ${server}"
 
@@ -2476,6 +2526,7 @@ echo "    SNMP:                  ${have_snmp}
     SSH:                   ${have_ssh}
     TLS:                   ${have_tls}
     ODBC:                  ${have_unixodbc}
+    APM:                   ${have_apm}
     Linker flags:          ${PROXY_LDFLAGS} ${LDFLAGS}
     Libraries:             ${PROXY_LIBS} ${LIBS}
     Configuration file:    ${PROXY_CONFIG_FILE}

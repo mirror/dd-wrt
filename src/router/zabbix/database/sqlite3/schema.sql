@@ -32,6 +32,7 @@ CREATE TABLE users (
 	roleid                   bigint          DEFAULT NULL              NULL REFERENCES role (roleid) ON DELETE CASCADE,
 	userdirectoryid          bigint          DEFAULT NULL              NULL REFERENCES userdirectory (userdirectoryid),
 	ts_provisioned           integer         DEFAULT '0'               NOT NULL,
+	default_maintenance_period varchar(32)     DEFAULT '1h'              NOT NULL,
 	PRIMARY KEY (userid)
 );
 CREATE UNIQUE INDEX users_1 ON users (username);
@@ -302,6 +303,11 @@ CREATE TABLE items (
 	lifetime_type            integer         DEFAULT '0'               NOT NULL,
 	enabled_lifetime_type    integer         DEFAULT '2'               NOT NULL,
 	enabled_lifetime         varchar(255)    DEFAULT '0'               NOT NULL,
+	query                    text            DEFAULT '{}'              NOT NULL,
+	time_shift               varchar(255)    DEFAULT '15s'             NOT NULL,
+	lookback_limit           varchar(255)    DEFAULT '10m'             NOT NULL,
+	granularity              varchar(255)    DEFAULT '15s'             NOT NULL,
+	storage_mode             integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (itemid)
 );
 CREATE INDEX items_1 ON items (hostid,key_);
@@ -404,6 +410,8 @@ CREATE TABLE usrgrp (
 	userdirectoryid          bigint          DEFAULT NULL              NULL REFERENCES userdirectory (userdirectoryid),
 	mfa_status               integer         DEFAULT '0'               NOT NULL,
 	mfaid                    bigint                                    NULL REFERENCES mfa (mfaid),
+	proxy_mode               integer         DEFAULT '1'               NOT NULL,
+	proxy_group_mode         integer         DEFAULT '1'               NOT NULL,
 	PRIMARY KEY (usrgrpid)
 );
 CREATE UNIQUE INDEX usrgrp_1 ON usrgrp (name);
@@ -592,21 +600,17 @@ CREATE TABLE triggers (
 	description              varchar(255)    DEFAULT ''                NOT NULL,
 	url                      varchar(2048)   DEFAULT ''                NOT NULL,
 	status                   integer         DEFAULT '0'               NOT NULL,
-	value                    integer         DEFAULT '0'               NOT NULL,
 	priority                 integer         DEFAULT '0'               NOT NULL,
-	lastchange               integer         DEFAULT '0'               NOT NULL,
 	comments                 text            DEFAULT ''                NOT NULL,
-	error                    varchar(2048)   DEFAULT ''                NOT NULL,
 	templateid               bigint                                    NULL REFERENCES triggers (triggerid),
 	type                     integer         DEFAULT '0'               NOT NULL,
-	state                    integer         DEFAULT '0'               NOT NULL,
 	flags                    integer         DEFAULT '0'               NOT NULL,
 	recovery_mode            integer         DEFAULT '0'               NOT NULL,
 	recovery_expression      varchar(2048)   DEFAULT ''                NOT NULL,
 	correlation_mode         integer         DEFAULT '0'               NOT NULL,
 	correlation_tag          varchar(255)    DEFAULT ''                NOT NULL,
 	manual_close             integer         DEFAULT '0'               NOT NULL,
-	opdata                   varchar(255)    DEFAULT ''                NOT NULL,
+	opdata                   varchar(2048)   DEFAULT ''                NOT NULL,
 	discover                 integer         DEFAULT '0'               NOT NULL,
 	event_name               varchar(2048)   DEFAULT ''                NOT NULL,
 	uuid                     varchar(32)     DEFAULT ''                NOT NULL,
@@ -614,13 +618,12 @@ CREATE TABLE triggers (
 	PRIMARY KEY (triggerid)
 );
 CREATE INDEX triggers_1 ON triggers (status);
-CREATE INDEX triggers_2 ON triggers (value,lastchange);
 CREATE INDEX triggers_3 ON triggers (templateid);
 CREATE INDEX triggers_4 ON triggers (uuid);
 CREATE TABLE trigger_depends (
 	triggerdepid             bigint                                    NOT NULL,
-	triggerid_down           bigint                                    NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,
-	triggerid_up             bigint                                    NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,
+	triggerid_down           bigint                                    NOT NULL REFERENCES triggers (triggerid),
+	triggerid_up             bigint                                    NOT NULL REFERENCES triggers (triggerid),
 	PRIMARY KEY (triggerdepid)
 );
 CREATE UNIQUE INDEX trigger_depends_1 ON trigger_depends (triggerid_down,triggerid_up);
@@ -986,6 +989,14 @@ CREATE TABLE maintenances_groups (
 );
 CREATE UNIQUE INDEX maintenances_groups_1 ON maintenances_groups (maintenanceid,groupid);
 CREATE INDEX maintenances_groups_2 ON maintenances_groups (groupid);
+CREATE TABLE maintenance_trigger (
+	maintenance_triggerid    bigint                                    NOT NULL,
+	maintenanceid            bigint                                    NOT NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,
+	triggerid                bigint                                    NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,
+	PRIMARY KEY (maintenance_triggerid)
+);
+CREATE UNIQUE INDEX maintenance_trigger_1 ON maintenance_trigger (maintenanceid,triggerid);
+CREATE INDEX maintenance_trigger_2 ON maintenance_trigger (triggerid);
 CREATE TABLE timeperiods (
 	timeperiodid             bigint                                    NOT NULL,
 	timeperiod_type          integer         DEFAULT '0'               NOT NULL,
@@ -1010,13 +1021,14 @@ CREATE TABLE regexps (
 	regexpid                 bigint                                    NOT NULL,
 	name                     varchar(128)    DEFAULT ''                NOT NULL,
 	test_string              text            DEFAULT ''                NOT NULL,
+	description              text            DEFAULT ''                NOT NULL,
 	PRIMARY KEY (regexpid)
 );
 CREATE UNIQUE INDEX regexps_1 ON regexps (name);
 CREATE TABLE expressions (
 	expressionid             bigint                                    NOT NULL,
 	regexpid                 bigint                                    NOT NULL REFERENCES regexps (regexpid) ON DELETE CASCADE,
-	expression               varchar(255)    DEFAULT ''                NOT NULL,
+	expression               varchar(2048)   DEFAULT ''                NOT NULL,
 	expression_type          integer         DEFAULT '0'               NOT NULL,
 	exp_delimiter            varchar(1)      DEFAULT ''                NOT NULL,
 	case_sensitive           integer         DEFAULT '0'               NOT NULL,
@@ -1103,6 +1115,13 @@ CREATE TABLE history_bin (
 	value                    longblob        DEFAULT ''                NOT NULL,
 	PRIMARY KEY (itemid,clock,ns)
 );
+CREATE TABLE history_json (
+	itemid                   bigint                                    NOT NULL,
+	clock                    integer         DEFAULT '0'               NOT NULL,
+	ns                       integer         DEFAULT '0'               NOT NULL,
+	value                    jsonb                                     NOT NULL,
+	PRIMARY KEY (itemid,clock,ns)
+);
 CREATE TABLE proxy_history (
 	id                       bigint                                    NOT NULL,
 	itemid                   bigint                                    NOT NULL,
@@ -1147,6 +1166,7 @@ CREATE TABLE events (
 	ns                       integer         DEFAULT '0'               NOT NULL,
 	name                     varchar(2048)   DEFAULT ''                NOT NULL,
 	severity                 integer         DEFAULT '0'               NOT NULL,
+	flags                    integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (eventid)
 );
 CREATE INDEX events_1 ON events (source,object,objectid,clock);
@@ -1177,7 +1197,7 @@ CREATE TABLE trends_uint (
 );
 CREATE TABLE acknowledges (
 	acknowledgeid            bigint                                    NOT NULL,
-	userid                   bigint                                    NOT NULL REFERENCES users (userid) ON DELETE CASCADE,
+	userid                   bigint                                    NULL,
 	eventid                  bigint                                    NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,
 	clock                    integer         DEFAULT '0'               NOT NULL,
 	message                  varchar(2048)   DEFAULT ''                NOT NULL,
@@ -1186,6 +1206,9 @@ CREATE TABLE acknowledges (
 	new_severity             integer         DEFAULT '0'               NOT NULL,
 	suppress_until           integer         DEFAULT '0'               NOT NULL,
 	taskid                   bigint                                    NULL,
+	maintenanceid            bigint                                    NULL,
+	details                  varchar(2048)   DEFAULT ''                NOT NULL,
+	cep_ruleid               bigint                                    NULL,
 	PRIMARY KEY (acknowledgeid)
 );
 CREATE INDEX acknowledges_1 ON acknowledges (userid);
@@ -1249,7 +1272,7 @@ CREATE TABLE proxy_autoreg_host (
 CREATE INDEX proxy_autoreg_host_1 ON proxy_autoreg_host (clock);
 CREATE TABLE dhosts (
 	dhostid                  bigint                                    NOT NULL,
-	druleid                  bigint                                    NOT NULL REFERENCES drules (druleid) ON DELETE CASCADE,
+	druleid                  bigint                                    NOT NULL REFERENCES drules (druleid),
 	status                   integer         DEFAULT '0'               NOT NULL,
 	lastup                   integer         DEFAULT '0'               NOT NULL,
 	lastdown                 integer         DEFAULT '0'               NOT NULL,
@@ -1258,13 +1281,13 @@ CREATE TABLE dhosts (
 CREATE INDEX dhosts_1 ON dhosts (druleid);
 CREATE TABLE dservices (
 	dserviceid               bigint                                    NOT NULL,
-	dhostid                  bigint                                    NOT NULL REFERENCES dhosts (dhostid) ON DELETE CASCADE,
+	dhostid                  bigint                                    NOT NULL REFERENCES dhosts (dhostid),
 	value                    varchar(255)    DEFAULT ''                NOT NULL,
 	port                     integer         DEFAULT '0'               NOT NULL,
 	status                   integer         DEFAULT '0'               NOT NULL,
 	lastup                   integer         DEFAULT '0'               NOT NULL,
 	lastdown                 integer         DEFAULT '0'               NOT NULL,
-	dcheckid                 bigint                                    NOT NULL REFERENCES dchecks (dcheckid) ON DELETE CASCADE,
+	dcheckid                 bigint                                    NOT NULL REFERENCES dchecks (dcheckid),
 	ip                       varchar(39)     DEFAULT ''                NOT NULL,
 	dns                      varchar(255)    DEFAULT ''                NOT NULL,
 	PRIMARY KEY (dserviceid)
@@ -1379,11 +1402,9 @@ CREATE TABLE host_inventory (
 	PRIMARY KEY (hostid)
 );
 CREATE TABLE housekeeper (
-	housekeeperid            bigint                                    NOT NULL,
-	tablename                varchar(64)     DEFAULT ''                NOT NULL,
-	field                    varchar(64)     DEFAULT ''                NOT NULL,
-	value                    bigint                                    NOT NULL,
-	PRIMARY KEY (housekeeperid)
+	housekeeperid            integer                                   NOT NULL PRIMARY KEY AUTOINCREMENT,
+	object                   integer                                   NOT NULL,
+	objectid                 bigint                                    NOT NULL
 );
 CREATE TABLE images (
 	imageid                  bigint                                    NOT NULL,
@@ -1496,6 +1517,7 @@ CREATE TABLE trigger_tag (
 	triggerid                bigint                                    NOT NULL REFERENCES triggers (triggerid),
 	tag                      varchar(255)    DEFAULT ''                NOT NULL,
 	value                    varchar(255)    DEFAULT ''                NOT NULL,
+	automatic                integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (triggertagid)
 );
 CREATE INDEX trigger_tag_1 ON trigger_tag (triggerid);
@@ -1514,7 +1536,7 @@ CREATE TABLE problem (
 	objectid                 bigint          DEFAULT '0'               NOT NULL,
 	clock                    integer         DEFAULT '0'               NOT NULL,
 	ns                       integer         DEFAULT '0'               NOT NULL,
-	r_eventid                bigint                                    NULL REFERENCES events (eventid) ON DELETE CASCADE,
+	r_eventid                bigint                                    NULL REFERENCES events (eventid),
 	r_clock                  integer         DEFAULT '0'               NOT NULL,
 	r_ns                     integer         DEFAULT '0'               NOT NULL,
 	correlationid            bigint                                    NULL,
@@ -1523,6 +1545,8 @@ CREATE TABLE problem (
 	acknowledged             integer         DEFAULT '0'               NOT NULL,
 	severity                 integer         DEFAULT '0'               NOT NULL,
 	cause_eventid            bigint                                    NULL REFERENCES events (eventid),
+	cep_ruleid               bigint                                    NULL,
+	flags                    integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (eventid)
 );
 CREATE INDEX problem_1 ON problem (source,object,objectid);
@@ -1549,10 +1573,11 @@ CREATE INDEX tag_filter_1 ON tag_filter (usrgrpid);
 CREATE INDEX tag_filter_2 ON tag_filter (groupid);
 CREATE TABLE event_recovery (
 	eventid                  bigint                                    NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,
-	r_eventid                bigint                                    NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,
+	r_eventid                bigint                                    NOT NULL REFERENCES events (eventid),
 	c_eventid                bigint                                    NULL REFERENCES events (eventid) ON DELETE CASCADE,
 	correlationid            bigint                                    NULL,
 	userid                   bigint                                    NULL,
+	cep_ruleid               bigint                                    NULL,
 	PRIMARY KEY (eventid)
 );
 CREATE INDEX event_recovery_1 ON event_recovery (r_eventid);
@@ -1732,7 +1757,7 @@ CREATE TABLE dashboard (
 	private                  integer         DEFAULT '1'               NOT NULL,
 	templateid               bigint                                    NULL REFERENCES hosts (hostid) ON DELETE CASCADE,
 	display_period           integer         DEFAULT '30'              NOT NULL,
-	auto_start               integer         DEFAULT '1'               NOT NULL,
+	auto_start               integer         DEFAULT '0'               NOT NULL,
 	uuid                     varchar(32)     DEFAULT ''                NOT NULL,
 	PRIMARY KEY (dashboardid)
 );
@@ -1785,7 +1810,7 @@ CREATE TABLE widget_field (
 	type                     integer         DEFAULT '0'               NOT NULL,
 	name                     varchar(255)    DEFAULT ''                NOT NULL,
 	value_int                integer         DEFAULT '0'               NOT NULL,
-	value_str                varchar(2048)   DEFAULT ''                NOT NULL,
+	value_str                text            DEFAULT ''                NOT NULL,
 	value_groupid            bigint                                    NULL REFERENCES hstgrp (groupid) ON DELETE CASCADE,
 	value_hostid             bigint                                    NULL REFERENCES hosts (hostid) ON DELETE CASCADE,
 	value_itemid             bigint                                    NULL REFERENCES items (itemid) ON DELETE CASCADE,
@@ -1817,15 +1842,17 @@ CREATE TABLE task_check_now (
 CREATE TABLE event_suppress (
 	event_suppressid         bigint                                    NOT NULL,
 	eventid                  bigint                                    NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,
-	maintenanceid            bigint                                    NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,
+	maintenanceid            bigint                                    NULL,
 	suppress_until           integer         DEFAULT '0'               NOT NULL,
 	userid                   bigint                                    NULL REFERENCES users (userid) ON DELETE CASCADE,
+	cep_ruleid               bigint                                    NULL,
 	PRIMARY KEY (event_suppressid)
 );
 CREATE UNIQUE INDEX event_suppress_1 ON event_suppress (eventid,maintenanceid);
 CREATE INDEX event_suppress_2 ON event_suppress (suppress_until);
 CREATE INDEX event_suppress_3 ON event_suppress (maintenanceid);
 CREATE INDEX event_suppress_4 ON event_suppress (userid);
+CREATE INDEX event_suppress_5 ON event_suppress (cep_ruleid);
 CREATE TABLE maintenance_tag (
 	maintenancetagid         bigint                                    NOT NULL,
 	maintenanceid            bigint                                    NOT NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,
@@ -1835,6 +1862,14 @@ CREATE TABLE maintenance_tag (
 	PRIMARY KEY (maintenancetagid)
 );
 CREATE INDEX maintenance_tag_1 ON maintenance_tag (maintenanceid);
+CREATE TABLE maintenance_eventname (
+	maintenance_eventnameid  bigint                                    NOT NULL,
+	maintenanceid            bigint                                    NOT NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,
+	operator                 integer         DEFAULT '2'               NOT NULL,
+	value                    varchar(2048)   DEFAULT ''                NOT NULL,
+	PRIMARY KEY (maintenance_eventnameid)
+);
+CREATE INDEX maintenance_eventname_1 ON maintenance_eventname (maintenanceid);
 CREATE TABLE lld_macro_path (
 	lld_macro_pathid         bigint                                    NOT NULL,
 	itemid                   bigint                                    NOT NULL REFERENCES items (itemid) ON DELETE CASCADE,
@@ -1852,6 +1887,12 @@ CREATE TABLE host_tag (
 	PRIMARY KEY (hosttagid)
 );
 CREATE INDEX host_tag_1 ON host_tag (hostid);
+CREATE TABLE host_template_cache (
+	hostid                   bigint                                    NOT NULL REFERENCES hosts (hostid) ON DELETE CASCADE,
+	link_hostid              bigint                                    NOT NULL REFERENCES hosts (hostid) ON DELETE CASCADE,
+	PRIMARY KEY (hostid,link_hostid)
+);
+CREATE INDEX host_template_cache_1 ON host_template_cache (link_hostid);
 CREATE TABLE config_autoreg_tls (
 	autoreg_tlsid            bigint                                    NOT NULL,
 	tls_psk_identity         varchar(128)    DEFAULT ''                NOT NULL,
@@ -1879,7 +1920,8 @@ CREATE TABLE interface_snmp (
 	authprotocol             integer         DEFAULT '0'               NOT NULL,
 	privprotocol             integer         DEFAULT '0'               NOT NULL,
 	contextname              varchar(255)    DEFAULT ''                NOT NULL,
-	max_repetitions          integer         DEFAULT '10'              NOT NULL,
+	max_repetitions          varchar(255)    DEFAULT '10'              NOT NULL,
+	retries                  varchar(255)    DEFAULT '5'               NOT NULL,
 	PRIMARY KEY (interfaceid)
 );
 CREATE TABLE lld_override (
@@ -1984,7 +2026,7 @@ CREATE TABLE role_rule (
 	type                     integer         DEFAULT '0'               NOT NULL,
 	name                     varchar(255)    DEFAULT ''                NOT NULL,
 	value_int                integer         DEFAULT '0'               NOT NULL,
-	value_str                varchar(255)    DEFAULT ''                NOT NULL,
+	value_str                varchar(2048)   DEFAULT ''                NOT NULL,
 	value_moduleid           bigint                                    NULL REFERENCES module (moduleid) ON DELETE CASCADE,
 	value_serviceid          bigint                                    NULL REFERENCES services (serviceid) ON DELETE CASCADE,
 	PRIMARY KEY (role_ruleid)
@@ -2003,10 +2045,11 @@ CREATE TABLE token (
 	expires_at               integer         DEFAULT '0'               NOT NULL,
 	created_at               integer         DEFAULT '0'               NOT NULL,
 	creator_userid           bigint                                    NULL REFERENCES users (userid),
+	auth_scheme              integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (tokenid)
 );
 CREATE INDEX token_1 ON token (name);
-CREATE UNIQUE INDEX token_2 ON token (userid,name);
+CREATE UNIQUE INDEX token_2 ON token (userid,auth_scheme,name);
 CREATE UNIQUE INDEX token_3 ON token (token);
 CREATE INDEX token_4 ON token (creator_userid);
 CREATE TABLE item_tag (
@@ -2017,6 +2060,12 @@ CREATE TABLE item_tag (
 	PRIMARY KEY (itemtagid)
 );
 CREATE INDEX item_tag_1 ON item_tag (itemid);
+CREATE TABLE item_template_cache (
+	itemid                   bigint                                    NOT NULL REFERENCES items (itemid) ON DELETE CASCADE,
+	link_hostid              bigint                                    NOT NULL REFERENCES hosts (hostid) ON DELETE CASCADE,
+	PRIMARY KEY (itemid,link_hostid)
+);
+CREATE INDEX item_template_cache_1 ON item_template_cache (link_hostid);
 CREATE TABLE httptest_tag (
 	httptesttagid            bigint                                    NOT NULL,
 	httptestid               bigint                                    NOT NULL REFERENCES httptest (httptestid) ON DELETE CASCADE,
@@ -2212,17 +2261,20 @@ CREATE TABLE userdirectory_saml (
 	username_attribute       varchar(128)    DEFAULT ''                NOT NULL,
 	sp_entityid              varchar(1024)   DEFAULT ''                NOT NULL,
 	nameid_format            varchar(2048)   DEFAULT ''                NOT NULL,
-	sign_messages            integer         DEFAULT '0'               NOT NULL,
-	sign_assertions          integer         DEFAULT '0'               NOT NULL,
-	sign_authn_requests      integer         DEFAULT '0'               NOT NULL,
-	sign_logout_requests     integer         DEFAULT '0'               NOT NULL,
-	sign_logout_responses    integer         DEFAULT '0'               NOT NULL,
+	sign_messages            integer         DEFAULT '1'               NOT NULL,
+	sign_assertions          integer         DEFAULT '1'               NOT NULL,
+	sign_authn_requests      integer         DEFAULT '1'               NOT NULL,
+	sign_logout_requests     integer         DEFAULT '1'               NOT NULL,
+	sign_logout_responses    integer         DEFAULT '1'               NOT NULL,
 	encrypt_nameid           integer         DEFAULT '0'               NOT NULL,
 	encrypt_assertions       integer         DEFAULT '0'               NOT NULL,
 	group_name               varchar(255)    DEFAULT ''                NOT NULL,
 	user_username            varchar(255)    DEFAULT ''                NOT NULL,
 	user_lastname            varchar(255)    DEFAULT ''                NOT NULL,
 	scim_status              integer         DEFAULT '0'               NOT NULL,
+	idp_certificate          text            DEFAULT ''                NOT NULL,
+	sp_certificate           text            DEFAULT ''                NOT NULL,
+	sp_private_key           text            DEFAULT ''                NOT NULL,
 	PRIMARY KEY (userdirectoryid)
 );
 CREATE TABLE userdirectory_media (
@@ -2342,6 +2394,8 @@ CREATE TABLE proxy (
 	local_port               varchar(64)     DEFAULT '10051'           NOT NULL,
 	proxy_groupid            bigint                                    NULL REFERENCES proxy_group (proxy_groupid),
 	timeout_browser          varchar(255)    DEFAULT ''                NOT NULL,
+	timeout_telemetry_query  varchar(255)    DEFAULT ''                NOT NULL,
+	apm                      text            DEFAULT '{}'              NOT NULL,
 	PRIMARY KEY (proxyid)
 );
 CREATE UNIQUE INDEX proxy_1 ON proxy (name);
@@ -2383,6 +2437,31 @@ CREATE TABLE host_proxy (
 CREATE UNIQUE INDEX host_proxy_1 ON host_proxy (hostid);
 CREATE INDEX host_proxy_2 ON host_proxy (proxyid);
 CREATE INDEX host_proxy_3 ON host_proxy (revision);
+CREATE TABLE usrgrp_proxy (
+	usrgrp_proxyid           bigint                                    NOT NULL,
+	usrgrpid                 bigint                                    NOT NULL REFERENCES usrgrp (usrgrpid) ON DELETE CASCADE,
+	proxyid                  bigint                                    NOT NULL REFERENCES proxy (proxyid) ON DELETE CASCADE,
+	PRIMARY KEY (usrgrp_proxyid)
+);
+CREATE UNIQUE INDEX usrgrp_proxy_1 ON usrgrp_proxy (usrgrpid,proxyid);
+CREATE INDEX usrgrp_proxy_2 ON usrgrp_proxy (proxyid);
+CREATE TABLE usrgrp_proxy_group (
+	usrgrp_proxy_groupid     bigint                                    NOT NULL,
+	usrgrpid                 bigint                                    NOT NULL REFERENCES usrgrp (usrgrpid) ON DELETE CASCADE,
+	proxy_groupid            bigint                                    NOT NULL REFERENCES proxy_group (proxy_groupid) ON DELETE CASCADE,
+	PRIMARY KEY (usrgrp_proxy_groupid)
+);
+CREATE UNIQUE INDEX usrgrp_proxy_group_1 ON usrgrp_proxy_group (usrgrpid,proxy_groupid);
+CREATE INDEX usrgrp_proxy_group_2 ON usrgrp_proxy_group (proxy_groupid);
+CREATE TABLE usrgrp_apm_filter (
+	usrgrp_apm_filterid      bigint                                    NOT NULL,
+	usrgrpid                 bigint                                    NOT NULL REFERENCES usrgrp (usrgrpid) ON DELETE CASCADE,
+	attribute_key            varchar(255)    DEFAULT ''                NOT NULL,
+	value                    varchar(255)    DEFAULT ''                NOT NULL,
+	signal_type              integer         DEFAULT '-1'              NOT NULL,
+	PRIMARY KEY (usrgrp_apm_filterid)
+);
+CREATE INDEX usrgrp_apm_filter_1 ON usrgrp_apm_filter (usrgrpid);
 CREATE TABLE mfa (
 	mfaid                    bigint                                    NOT NULL,
 	type                     integer         DEFAULT '0'               NOT NULL,
@@ -2429,13 +2508,168 @@ CREATE TABLE lld_macro_export (
 	PRIMARY KEY (lld_macro_exportid)
 );
 CREATE INDEX lld_macro_export_1 ON lld_macro_export (itemid);
+CREATE TABLE dpop_jti_cache (
+	jti                      varchar(36)     DEFAULT ''                NOT NULL,
+	expires_at               integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (jti)
+);
+CREATE TABLE device (
+	deviceid                 bigint                                    NOT NULL,
+	userid                   bigint                                    NULL REFERENCES users (userid),
+	uuid                     varchar(36)     DEFAULT ''                NOT NULL,
+	name                     varchar(255)    DEFAULT ''                NOT NULL,
+	status                   integer         DEFAULT '0'               NOT NULL,
+	push_token               varchar(255)    DEFAULT ''                NOT NULL,
+	activated_at             integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (deviceid)
+);
+CREATE INDEX device_1 ON device (userid);
+CREATE UNIQUE INDEX device_2 ON device (uuid);
+CREATE TABLE token_device (
+	tokenid                  bigint                                    NOT NULL REFERENCES token (tokenid),
+	deviceid                 bigint                                    NOT NULL REFERENCES device (deviceid),
+	PRIMARY KEY (tokenid)
+);
+CREATE INDEX token_device_1 ON token_device (deviceid);
+CREATE TABLE device_key (
+	device_keyid             bigint                                    NOT NULL,
+	deviceid                 bigint                                    NOT NULL REFERENCES device (deviceid) ON DELETE CASCADE,
+	scope                    integer         DEFAULT '0'               NOT NULL,
+	kid                      varchar(255)    DEFAULT ''                NOT NULL,
+	key_                     varchar(512)    DEFAULT ''                NOT NULL,
+	active                   integer         DEFAULT '0'               NOT NULL,
+	created_at               integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (device_keyid)
+);
+CREATE INDEX device_key_1 ON device_key (deviceid);
+CREATE INDEX device_key_2 ON device_key (kid);
+CREATE TABLE device_enrollment_token (
+	deviceid                 bigint                                    NOT NULL REFERENCES device (deviceid) ON DELETE CASCADE,
+	token                    varchar(128)    DEFAULT ''                NOT NULL,
+	expires_at               integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (deviceid)
+);
+CREATE UNIQUE INDEX device_enrollment_token_1 ON device_enrollment_token (token);
+CREATE TABLE trigger_rtdata (
+	triggerid                bigint                                    NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,
+	value                    integer         DEFAULT '0'               NOT NULL,
+	state                    integer         DEFAULT '0'               NOT NULL,
+	lastchange               integer         DEFAULT '0'               NOT NULL,
+	error                    varchar(2048)   DEFAULT ''                NOT NULL,
+	PRIMARY KEY (triggerid)
+);
+CREATE INDEX trigger_rtdata_1 ON trigger_rtdata (value,lastchange);
+CREATE TABLE cep_rule (
+	cep_ruleid               bigint                                    NOT NULL,
+	name                     varchar(255)    DEFAULT ''                NOT NULL,
+	description              text            DEFAULT ''                NOT NULL,
+	evaltype                 integer         DEFAULT '0'               NOT NULL,
+	formula                  varchar(255)    DEFAULT ''                NOT NULL,
+	status                   integer         DEFAULT '0'               NOT NULL,
+	stop                     integer         DEFAULT '0'               NOT NULL,
+	sortorder                integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_ruleid)
+);
+CREATE TABLE cep_rule_rtdata (
+	cep_ruleid               bigint                                    NOT NULL REFERENCES cep_rule (cep_ruleid) ON DELETE CASCADE,
+	error                    varchar(2048)   DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_ruleid)
+);
+CREATE TABLE cep_condition (
+	cep_conditionid          bigint                                    NOT NULL,
+	cep_ruleid               bigint                                    NOT NULL REFERENCES cep_rule (cep_ruleid),
+	type                     integer         DEFAULT '25'              NOT NULL,
+	operator                 integer         DEFAULT '12'              NOT NULL,
+	event_name               varchar(2048)   DEFAULT ''                NOT NULL,
+	tag                      varchar(255)    DEFAULT ''                NOT NULL,
+	tag_value                varchar(255)    DEFAULT ''                NOT NULL,
+	host_name                varchar(128)    DEFAULT ''                NOT NULL,
+	host_group_name          varchar(255)    DEFAULT ''                NOT NULL,
+	time_period              varchar(255)    DEFAULT ''                NOT NULL,
+	severity                 integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_conditionid)
+);
+CREATE INDEX cep_condition_1 ON cep_condition (cep_ruleid);
+CREATE TABLE cep_rule_window (
+	cep_ruleid               bigint                                    NOT NULL REFERENCES cep_rule (cep_ruleid),
+	type                     integer         DEFAULT '1'               NOT NULL,
+	duration                 varchar(255)    DEFAULT '10m'             NOT NULL,
+	capacity                 varchar(255)    DEFAULT '0'               NOT NULL,
+	script                   text            DEFAULT ''                NOT NULL,
+	group_by_host_group      integer         DEFAULT '0'               NOT NULL,
+	group_by_host            integer         DEFAULT '0'               NOT NULL,
+	group_by_tags            integer         DEFAULT '0'               NOT NULL,
+	tags                     varchar(255)    DEFAULT ''                NOT NULL,
+	event_count_tag          varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_ruleid)
+);
+CREATE INDEX cep_rule_window_1 ON cep_rule_window (cep_ruleid);
+CREATE TABLE cep_window (
+	cep_windowid             bigint                                    NOT NULL,
+	cep_ruleid               bigint                                    NOT NULL,
+	group_by                 integer         DEFAULT '0'               NOT NULL,
+	groupid                  bigint                                    NULL,
+	hostid                   bigint                                    NULL,
+	tags                     text            DEFAULT ''                NOT NULL,
+	tags_value               varchar(255)    DEFAULT ''                NOT NULL,
+	created_at               integer         DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_windowid)
+);
+CREATE INDEX cep_window_1 ON cep_window (cep_ruleid);
+CREATE TABLE cep_window_event (
+	cep_windowid             bigint                                    NOT NULL,
+	eventid                  bigint                                    NOT NULL,
+	event_index              bigint          DEFAULT '0'               NOT NULL,
+	PRIMARY KEY (cep_windowid,eventid)
+);
+CREATE INDEX cep_window_event_1 ON cep_window_event (eventid);
+CREATE TABLE cep_operation (
+	cep_operationid          bigint                                    NOT NULL,
+	cep_ruleid               bigint                                    NOT NULL REFERENCES cep_rule (cep_ruleid),
+	execute_when             integer         DEFAULT '0'               NOT NULL,
+	type                     integer         DEFAULT '1'               NOT NULL,
+	evaltype                 integer         DEFAULT '0'               NOT NULL,
+	formula                  varchar(255)    DEFAULT ''                NOT NULL,
+	event_name               varchar(2048)   DEFAULT ''                NOT NULL,
+	tag                      varchar(255)    DEFAULT ''                NOT NULL,
+	new_tag                  varchar(255)    DEFAULT ''                NOT NULL,
+	tag_value                varchar(255)    DEFAULT ''                NOT NULL,
+	severity                 integer         DEFAULT '0'               NOT NULL,
+	suppress_duration        varchar(32)     DEFAULT '0'               NOT NULL,
+	sortorder                integer         DEFAULT '0'               NOT NULL,
+	scope                    integer         DEFAULT '0'               NOT NULL,
+	scope_evaltype           integer         DEFAULT '0'               NOT NULL,
+	scope_formula            varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_operationid)
+);
+CREATE INDEX cep_operation_1 ON cep_operation (cep_ruleid);
+CREATE TABLE cep_operation_condition (
+	cep_operation_conditionid bigint                                    NOT NULL,
+	cep_operationid          bigint                                    NOT NULL REFERENCES cep_operation (cep_operationid),
+	type                     integer         DEFAULT '29'              NOT NULL,
+	operator                 integer         DEFAULT '10'              NOT NULL,
+	tag                      varchar(255)    DEFAULT ''                NOT NULL,
+	tag_value                varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_operation_conditionid)
+);
+CREATE INDEX cep_operation_condition_1 ON cep_operation_condition (cep_operationid);
+CREATE TABLE cep_operation_scope_condition (
+	cep_operation_scope_conditionid bigint                                    NOT NULL,
+	cep_operationid          bigint                                    NOT NULL REFERENCES cep_operation (cep_operationid),
+	type                     integer         DEFAULT '29'              NOT NULL,
+	operator                 integer         DEFAULT '10'              NOT NULL,
+	tag                      varchar(255)    DEFAULT ''                NOT NULL,
+	tag_value                varchar(255)    DEFAULT ''                NOT NULL,
+	PRIMARY KEY (cep_operation_scope_conditionid)
+);
+CREATE INDEX cep_operation_scope_condition_1 ON cep_operation_scope_condition (cep_operationid);
 CREATE TABLE dbversion (
 	dbversionid              bigint                                    NOT NULL,
 	mandatory                integer         DEFAULT '0'               NOT NULL,
 	optional                 integer         DEFAULT '0'               NOT NULL,
 	PRIMARY KEY (dbversionid)
 );
-INSERT INTO dbversion VALUES ('1','7040000','7040011');
+INSERT INTO dbversion VALUES ('1','8000000','8000000');
 create trigger hosts_insert after insert on hosts
 for each row
 begin
@@ -2544,6 +2778,12 @@ begin
 insert into changelog (object,objectid,operation,clock)
 values (3,old.itemid,3,cast(strftime('%s', 'now') as integer));
 end;
+create trigger items_housekeeping before delete on items
+for each row
+begin
+insert into housekeeper (object,objectid)
+values (0,old.itemid);
+end;
 create trigger httpstepitem_insert after insert on httpstepitem
 for each row
 begin
@@ -2598,6 +2838,30 @@ begin
 insert into changelog (object,objectid,operation,clock)
 values (5,old.triggerid,3,cast(strftime('%s', 'now') as integer));
 end;
+create trigger triggers_housekeeping before delete on triggers
+for each row
+begin
+insert into housekeeper (object,objectid)
+values (1,old.triggerid);
+end;
+create trigger trigger_depends_insert after insert on trigger_depends
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (22,new.triggerdepid,1,cast(strftime('%s', 'now') as integer));
+end;
+create trigger trigger_depends_update after update on trigger_depends
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (22,old.triggerdepid,2,cast(strftime('%s', 'now') as integer));
+end;
+create trigger trigger_depends_delete before delete on trigger_depends
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (22,old.triggerdepid,3,cast(strftime('%s', 'now') as integer));
+end;
 create trigger functions_insert after insert on functions
 for each row
 begin
@@ -2615,6 +2879,24 @@ for each row
 begin
 insert into changelog (object,objectid,operation,clock)
 values (7,old.functionid,3,cast(strftime('%s', 'now') as integer));
+end;
+create trigger services_housekeeping before delete on services
+for each row
+begin
+insert into housekeeper (object,objectid)
+values (2,old.serviceid);
+end;
+create trigger dhosts_housekeeping before delete on dhosts
+for each row
+begin
+insert into housekeeper (object,objectid)
+values (3,old.dhostid);
+end;
+create trigger dservices_housekeeping before delete on dservices
+for each row
+begin
+insert into housekeeper (object,objectid)
+values (4,old.dserviceid);
 end;
 create trigger trigger_tag_insert after insert on trigger_tag
 for each row
@@ -2813,4 +3095,112 @@ for each row
 begin
 insert into changelog (object,objectid,operation,clock)
 values (21,old.hostproxyid,3,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_rule_insert after insert on cep_rule
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (23,new.cep_ruleid,1,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_rule_update after update on cep_rule
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (23,old.cep_ruleid,2,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_rule_delete before delete on cep_rule
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (23,old.cep_ruleid,3,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_condition_insert after insert on cep_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (24,new.cep_conditionid,1,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_condition_update after update on cep_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (24,old.cep_conditionid,2,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_condition_delete before delete on cep_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (24,old.cep_conditionid,3,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_rule_window_insert after insert on cep_rule_window
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (25,new.cep_ruleid,1,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_rule_window_update after update on cep_rule_window
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (25,old.cep_ruleid,2,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_rule_window_delete before delete on cep_rule_window
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (25,old.cep_ruleid,3,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_insert after insert on cep_operation
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (26,new.cep_operationid,1,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_update after update on cep_operation
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (26,old.cep_operationid,2,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_delete before delete on cep_operation
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (26,old.cep_operationid,3,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_condition_insert after insert on cep_operation_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (27,new.cep_operation_conditionid,1,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_condition_update after update on cep_operation_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (27,old.cep_operation_conditionid,2,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_condition_delete before delete on cep_operation_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (27,old.cep_operation_conditionid,3,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_scope_condition_insert after insert on cep_operation_scope_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (28,new.cep_operation_scope_conditionid,1,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_scope_condition_update after update on cep_operation_scope_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (28,old.cep_operation_scope_conditionid,2,cast(strftime('%s', 'now') as integer));
+end;
+create trigger cep_operation_scope_condition_delete before delete on cep_operation_scope_condition
+for each row
+begin
+insert into changelog (object,objectid,operation,clock)
+values (28,old.cep_operation_scope_conditionid,3,cast(strftime('%s', 'now') as integer));
 end;

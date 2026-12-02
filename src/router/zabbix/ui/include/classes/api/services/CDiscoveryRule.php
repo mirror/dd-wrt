@@ -27,9 +27,9 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 		'trapper_hosts', 'templateid', 'params', 'ipmi_sensor', 'authtype', 'username', 'password', 'publickey',
 		'privatekey', 'flags', 'interfaceid', 'description', 'lifetime_type', 'lifetime', 'enabled_lifetime_type',
 		'enabled_lifetime', 'jmx_endpoint', 'master_itemid', 'timeout', 'url', 'query_fields', 'posts', 'status_codes',
-		'follow_redirects', 'post_type', 'http_proxy', 'headers', 'retrieve_mode', 'request_method', 'ssl_cert_file',
-		'ssl_key_file', 'ssl_key_password', 'verify_peer', 'verify_host', 'allow_traps', 'state', 'error', 'parameters',
-		'uuid'
+		'follow_redirects', 'post_type', 'http_proxy', 'headers', 'retrieve_mode', 'request_method', 'output_format',
+		'ssl_cert_file', 'ssl_key_file', 'ssl_key_password', 'verify_peer', 'verify_host', 'allow_traps', 'state',
+		'error', 'parameters', 'uuid', 'time_shift', 'lookback_limit', 'granularity', 'query'
 	];
 
 	public static function getOutputFieldsOnHost(): array {
@@ -48,7 +48,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 
 		$sqlParts = [
 			'select'	=> ['items' => 'i.itemid'],
-			'from'		=> ['items' => 'items i'],
+			'from'		=> 'items i',
 			'where'		=> ['i.flags IN ('.ZBX_FLAG_DISCOVERY_RULE.','.ZBX_FLAG_DISCOVERY_RULE_CREATED.')'],
 			'group'		=> [],
 			'order'		=> [],
@@ -101,10 +101,8 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 				return $options['countOutput'] ? '0' : [];
 			}
 
-			$sqlParts['from'][] = 'host_hgset hh';
-			$sqlParts['from'][] = 'permission p';
-			$sqlParts['where'][] = 'i.hostid=hh.hostid';
-			$sqlParts['where'][] = 'hh.hgsetid=p.hgsetid';
+			$sqlParts['join']['hh'] = ['table' => 'host_hgset', 'using' => 'hostid'];
+			$sqlParts['join']['p'] = ['left_table' => 'hh', 'table' => 'permission', 'using' => 'hgsetid'];
 			$sqlParts['where'][] = 'p.ugsetid='.self::$userData['ugsetid'];
 
 			if ($options['editable']) {
@@ -158,9 +156,8 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 		if ($options['groupids'] !== null) {
 			zbx_value2array($options['groupids']);
 
-			$sqlParts['from']['hosts_groups'] = 'hosts_groups hg';
+			$sqlParts['join']['hg'] = ['table' => 'hosts_groups', 'using' => 'hostid'];
 			$sqlParts['where'][] = dbConditionInt('hg.groupid', $options['groupids']);
-			$sqlParts['where'][] = 'hg.hostid=i.hostid';
 
 			if ($options['groupCount']) {
 				$sqlParts['group']['hg'] = 'hg.groupid';
@@ -179,8 +176,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 
 		// templated
 		if (!is_null($options['templated'])) {
-			$sqlParts['from']['hosts'] = 'hosts h';
-			$sqlParts['where']['hi'] = 'h.hostid=i.hostid';
+			$sqlParts['join']['h'] = ['table' => 'hosts', 'using' => 'hostid'];
 
 			if ($options['templated']) {
 				$sqlParts['where'][] = 'h.status='.HOST_STATUS_TEMPLATE;
@@ -192,8 +188,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 
 		// monitored
 		if (!is_null($options['monitored'])) {
-			$sqlParts['from']['hosts'] = 'hosts h';
-			$sqlParts['where']['hi'] = 'h.hostid=i.hostid';
+			$sqlParts['join']['h'] = ['table' => 'hosts', 'using' => 'hostid'];
 
 			if ($options['monitored']) {
 				$sqlParts['where'][] = 'h.status='.HOST_STATUS_MONITORED;
@@ -242,8 +237,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 			if (isset($options['filter']['host'])) {
 				zbx_value2array($options['filter']['host']);
 
-				$sqlParts['from']['hosts'] = 'hosts h';
-				$sqlParts['where']['hi'] = 'h.hostid=i.hostid';
+				$sqlParts['join']['h'] = ['table' => 'hosts', 'using' => 'hostid'];
 				$sqlParts['where']['h'] = dbConditionString('h.host', $options['filter']['host']);
 			}
 		}
@@ -277,16 +271,34 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 		if ($result) {
 			self::prepareItemsForApi($result, false);
 
+			foreach ($result as &$lldrule) {
+				if (array_key_exists('query', $lldrule) && $lldrule['query']) {
+					$lldrule['query']['signal_type'] = (string) $lldrule['query']['signal_type'];
+					$lldrule['query']['metric_point_type'] = (string) $lldrule['query']['metric_point_type'];
+					$lldrule['query']['filter']['evaltype'] = (string) $lldrule['query']['filter']['evaltype'];
+
+					foreach ($lldrule['query']['aggregated_columns'] as &$column) {
+						$column['function'] = (string) $column['function'];
+					}
+					unset($column);
+
+					foreach ($lldrule['query']['filter']['conditions'] as &$condition) {
+						$condition['operator'] = (string) $condition['operator'];
+					}
+					unset($condition);
+
+					$lldrule['query'] = CItemTypeTelemetryQuery::resolveFilterFormulaFields($lldrule['query']);
+				}
+
+				// Make telemetry query field storage_mode inaccessible.
+				unset($lldrule['storage_mode']);
+			}
+			unset($lldrule);
+
 			$result = $this->addRelatedObjects($options, $result);
 			$result = $this->unsetExtraFields($result, ['formula', 'evaltype']);
 			$result = $this->unsetExtraFields($result, ['hostid'], $options['output']);
 		}
-
-		foreach ($result as &$item) {
-			// Option 'Convert to JSON' is not supported for discovery rule.
-			unset($item['output_format']);
-		}
-		unset($item);
 
 		if (!$options['preservekeys']) {
 			$result = array_values($result);
@@ -317,8 +329,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 				|| $this->outputIsRequested('error', $options['output'])))
 				|| (is_array($options['search']) && array_key_exists('error', $options['search']))
 				|| (is_array($options['filter']) && array_key_exists('state', $options['filter']))) {
-			$sqlParts['left_join'][] = ['alias' => 'ir', 'table' => 'item_rtdata', 'using' => 'itemid'];
-			$sqlParts['left_table'] = ['alias' => $this->tableAlias, 'table' => $this->tableName];
+			$sqlParts['join']['ir'] = ['type' => 'left', 'table' => 'item_rtdata', 'using' => 'itemid'];
 		}
 
 		if (!$options['countOutput']) {
@@ -444,7 +455,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 		self::checkHostInterfaces($items);
 		self::checkDependentItems($items);
 		self::checkNestedItems($items);
-		self::checkFilterFormula($items);
+		CConditionHelper::checkFilterFormula($items);
 		self::checkOverridesFilterFormula($items);
 		self::checkOverridesOperationTemplates($items);
 	}
@@ -595,7 +606,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 		self::checkHostInterfaces($items, $db_items);
 		self::checkDependentItems($items, $db_items);
 		self::checkNestedItems($items, $db_items);
-		self::checkFilterFormula($items);
+		CConditionHelper::checkFilterFormula($items);
 		self::checkOverridesFilterFormula($items);
 		self::checkOverridesOperationTemplates($items);
 	}
@@ -1007,6 +1018,7 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 			$_upd_items = self::getUpdChildObjectsUsingTemplateid($items_to_update, $_upd_db_items);
 
 			self::checkDuplicates($_upd_items, $_upd_db_items);
+			self::validateInheritedTelemetryQueryItems($_upd_items, $_upd_db_items);
 
 			$upd_items = array_merge($upd_items, $_upd_items);
 			$upd_db_items += $_upd_db_items;
@@ -1331,18 +1343,6 @@ class CDiscoveryRule extends CDiscoveryRuleGeneral {
 			'where' => ['itemid' => $del_itemids]
 		]);
 		DB::delete('items', ['itemid' => $del_itemids]);
-
-		$ins_housekeeper = [];
-
-		foreach ($del_itemids as $itemid) {
-			$ins_housekeeper[] = [
-				'tablename' => 'events',
-				'field' => 'lldruleid',
-				'value' => $itemid
-			];
-		}
-
-		DB::insertBatch('housekeeper', $ins_housekeeper);
 
 		self::addAuditLog(CAudit::ACTION_DELETE, CAudit::RESOURCE_LLD_RULE, $db_items);
 	}

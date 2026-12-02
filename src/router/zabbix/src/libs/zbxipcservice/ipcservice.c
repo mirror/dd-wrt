@@ -71,8 +71,6 @@ ZBX_PTR_VECTOR_IMPL(ipc_client_ptr, zbx_ipc_client_t *)
  * Private API
  */
 
-#define ZBX_IPC_HEADER_SIZE	(int)(sizeof(zbx_uint32_t) * 2)
-
 #define ZBX_IPC_MESSAGE_CODE	0
 #define ZBX_IPC_MESSAGE_SIZE	1
 
@@ -740,7 +738,6 @@ static void	ipc_service_push_client(zbx_ipc_service_t *service, zbx_ipc_client_t
  ******************************************************************************/
 static void	ipc_service_add_client(zbx_ipc_service_t *service, int fd)
 {
-	static zbx_uint64_t	next_clientid = 1;
 	zbx_ipc_client_t	*client;
 	int			flags;
 
@@ -752,19 +749,19 @@ static void	ipc_service_add_client(zbx_ipc_service_t *service, int fd)
 	if (-1 == (flags = fcntl(fd, F_GETFL, 0)))
 	{
 		zabbix_log(LOG_LEVEL_CRIT, "cannot get IPC client socket flags");
-		exit(EXIT_FAILURE);
+		zbx_exit(EXIT_FAILURE);
 	}
 
 	if (-1 == fcntl(fd, F_SETFL, flags | O_NONBLOCK))
 	{
 		zabbix_log(LOG_LEVEL_CRIT, "cannot set non-blocking mode for IPC client socket");
-		exit(EXIT_FAILURE);
+		zbx_exit(EXIT_FAILURE);
 	}
 
 	client->csocket.fd = fd;
 	client->csocket.rx_buffer_bytes = 0;
 	client->csocket.rx_buffer_offset = 0;
-	client->id = next_clientid++;
+	client->id = service->next_clientid++;
 	client->state = ZBX_IPC_CLIENT_STATE_NONE;
 	client->refcount = 1;
 
@@ -946,7 +943,7 @@ static void	ipc_service_accept(zbx_ipc_service_t *service)
 			/* If there is unaccepted connection libevent will call registered callback function over and */
 			/* over again. It is better to exit straight away and cause all other processes to stop. */
 			zabbix_log(LOG_LEVEL_CRIT, "cannot accept incoming IPC connection: %s", zbx_strerror(errno));
-			exit(EXIT_FAILURE);
+			zbx_exit(EXIT_FAILURE);
 		}
 	}
 
@@ -1065,6 +1062,24 @@ static void	ipc_service_timer_cb(evutil_socket_t fd, short what, void *arg)
 
 /******************************************************************************
  *                                                                            *
+ * Purpose: alert callback                                                    *
+ *                                                                            *
+ ******************************************************************************/
+static void	ipc_service_alert_cb(evutil_socket_t fd, short what, void *arg)
+{
+	char			buf[16];
+	zbx_ipc_service_t	*service = (zbx_ipc_service_t *)arg;
+
+	ZBX_UNUSED(what);
+
+	while (read(fd, buf, sizeof(buf)) > 0)
+		;
+
+	event_base_loopbreak(service->ev);
+}
+
+/******************************************************************************
+ *                                                                            *
  * Purpose: checks if an IPC service is already running                       *
  *                                                                            *
  * Parameters: service_name - [IN]                                            *
@@ -1133,6 +1148,7 @@ int	zbx_ipc_socket_open(zbx_ipc_socket_t *csocket, const char *service_name, int
 			*error = zbx_dsprintf(*error, "Cannot connect to service \"%s\": %s.", service_name,
 					zbx_strerror(errno));
 			close(csocket->fd);
+			csocket->fd = -1;
 			goto out;
 		}
 
@@ -1362,13 +1378,6 @@ void	zbx_ipc_message_copy(zbx_ipc_message_t *dst, const zbx_ipc_message_t *src)
 }
 #endif /* HAVE_OPENIPMI */
 
-static void	ipc_service_user_cb(evutil_socket_t fd, short what, void *arg)
-{
-	ZBX_UNUSED(fd);
-	ZBX_UNUSED(what);
-	ZBX_UNUSED(arg);
-}
-
 /*
  * Public service API
  */
@@ -1475,6 +1484,7 @@ int	zbx_ipc_service_start(zbx_ipc_service_t *service, const char *service_name, 
 
 	zabbix_log(LOG_LEVEL_DEBUG, "In %s() service:%s", __func__, service_name);
 
+	service->fd = -1;
 	mode = umask(077);
 
 	if (NULL == (socket_path = ipc_make_path(service_name, error)))
@@ -1519,6 +1529,12 @@ int	zbx_ipc_service_start(zbx_ipc_service_t *service, const char *service_name, 
 		goto out;
 	}
 
+	if (0 != pipe(service->alert_pipe))
+	{
+		*error = zbx_dsprintf(*error, "Cannot create alert pipe: %s.", zbx_strerror(errno));
+		goto out;
+	}
+
 	service->path = zbx_strdup(NULL, socket_path);
 	zbx_vector_ipc_client_ptr_create(&service->clients);
 	zbx_queue_ptr_create(&service->clients_recv);
@@ -1529,11 +1545,25 @@ int	zbx_ipc_service_start(zbx_ipc_service_t *service, const char *service_name, 
 	event_add(service->ev_listener, NULL);
 
 	service->ev_timer = event_new(service->ev, -1, 0, ipc_service_timer_cb, service);
-	service->ev_alert = event_new(service->ev, -1, 0, ipc_service_user_cb, NULL);
+
+	evutil_make_socket_nonblocking(service->alert_pipe[0]);
+	evutil_make_socket_nonblocking(service->alert_pipe[1]);
+
+	service->ev_alert = event_new(service->ev, service->alert_pipe[0], EV_READ | EV_PERSIST, ipc_service_alert_cb,
+			service);
+	event_add(service->ev_alert, NULL);
+
+	service->next_clientid = 1;
 
 	ret = SUCCEED;
 out:
 	umask(mode);
+
+	if (SUCCEED != ret && -1 != service->fd)
+	{
+		close(service->fd);
+		service->fd = -1;
+	}
 
 	zabbix_log(LOG_LEVEL_DEBUG, "End of %s():%s", __func__, zbx_result_string(ret));
 
@@ -1553,8 +1583,15 @@ void	zbx_ipc_service_close(zbx_ipc_service_t *service)
 
 	zabbix_log(LOG_LEVEL_DEBUG, "In %s() path:%s", __func__, service->path);
 
+	if (-1 == service->fd)
+		goto out;
+
+	event_free(service->ev_listener);
+
 	if (0 != close(service->fd))
 		zabbix_log(LOG_LEVEL_DEBUG, "Cannot close path \"%s\": %s", service->path, zbx_strerror(errno));
+
+	service->fd = -1;
 
 	if (-1 == unlink(service->path))
 		zabbix_log(LOG_LEVEL_WARNING, "cannot remove socket at %s: %s.", service->path, zbx_strerror(errno));
@@ -1576,9 +1613,11 @@ void	zbx_ipc_service_close(zbx_ipc_service_t *service)
 
 	event_free(service->ev_alert);
 	event_free(service->ev_timer);
-	event_free(service->ev_listener);
 	event_base_free(service->ev);
 
+	close(service->alert_pipe[0]);
+	close(service->alert_pipe[1]);
+out:
 	zabbix_log(LOG_LEVEL_DEBUG, "End of %s()", __func__);
 }
 
@@ -1669,7 +1708,21 @@ int	zbx_ipc_service_recv(zbx_ipc_service_t *service, const zbx_timespec_t *timeo
  ******************************************************************************/
 void	zbx_ipc_service_alert(zbx_ipc_service_t *service)
 {
-	event_active(service->ev_alert, 0, 0);
+	char	byte = 1;
+	ssize_t	n;
+
+	while (1 != (n = write(service->alert_pipe[1], &byte, 1)))
+	{
+		if (EWOULDBLOCK == errno || EAGAIN == errno)
+			return;
+
+		if (EINTR != errno)
+		{
+			zabbix_log(LOG_LEVEL_ERR, "cannot alert IPC service \"%s\": %s", service->path,
+					zbx_strerror(errno));
+			return;
+		}
+	}
 }
 
 /******************************************************************************
@@ -1709,8 +1762,14 @@ int	zbx_ipc_client_send(zbx_ipc_client_t *client, zbx_uint32_t code, const unsig
 	{
 		client->tx_header[ZBX_IPC_MESSAGE_CODE] = code;
 		client->tx_header[ZBX_IPC_MESSAGE_SIZE] = size;
-		client->tx_data = (unsigned char *)zbx_malloc(NULL, size);
-		memcpy(client->tx_data, data, size);
+		if (0 != size)
+		{
+			client->tx_data = (unsigned char *)zbx_malloc(NULL, size);
+			memcpy(client->tx_data, data, size);
+		}
+		else
+			client->tx_data = NULL;
+
 		client->tx_bytes = ZBX_IPC_HEADER_SIZE + size - tx_size;
 		event_add(client->tx_event, NULL);
 	}
@@ -1807,13 +1866,13 @@ int	zbx_ipc_async_socket_open(zbx_ipc_async_socket_t *asocket, const char *servi
 	if (-1 == (flags = fcntl(asocket->client->csocket.fd, F_GETFL, 0)))
 	{
 		zabbix_log(LOG_LEVEL_CRIT, "cannot get IPC client socket flags");
-		exit(EXIT_FAILURE);
+		zbx_exit(EXIT_FAILURE);
 	}
 
 	if (-1 == fcntl(asocket->client->csocket.fd, F_SETFL, flags | O_NONBLOCK))
 	{
 		zabbix_log(LOG_LEVEL_CRIT, "cannot set non-blocking mode for IPC client socket");
-		exit(EXIT_FAILURE);
+		zbx_exit(EXIT_FAILURE);
 	}
 
 	asocket->ev = event_base_new();
@@ -1828,8 +1887,8 @@ int	zbx_ipc_async_socket_open(zbx_ipc_async_socket_t *asocket, const char *servi
 
 	ret = SUCCEED;
 out:
-	zabbix_log(LOG_LEVEL_DEBUG, "End of %s() clientid:" ZBX_FS_UI64 " ret:%s", __func__, asocket->client->id,
-			zbx_result_string(ret));
+	zabbix_log(LOG_LEVEL_DEBUG, "End of %s() clientid:" ZBX_FS_UI64 " ret:%s", __func__,
+			(NULL != asocket->client ? asocket->client->id : 0), zbx_result_string(ret));
 
 	return ret;
 }

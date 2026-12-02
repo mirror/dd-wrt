@@ -63,10 +63,20 @@ class CSvgGraphHelper {
 	public static function get(array $options, int $width, int $height): array {
 		$metrics = [];
 		$errors = [];
+		$show_hostnames = $options['displaying']['show_hostnames'] != SVG_GRAPH_LABELS_IN_HOSTNAMES_HIDE;
 
 		// Find which metrics will be shown in graph and calculate time periods and display options.
-		self::getMetricsPattern($metrics, $options['data_sets'], $options['templateid'], $options['override_hostid']);
-		self::getMetricsItems($metrics, $options['data_sets'], $options['templateid'], $options['override_hostid']);
+		self::getMetricsPattern($metrics, $options['data_sets'], $options['templateid'], $options['override_hostid'],
+			$show_hostnames
+		);
+		self::getMetricsItems($metrics, $options['data_sets'], $options['templateid'], $options['override_hostid'],
+			$show_hostnames
+		);
+
+		if ($options['displaying']['show_hostnames'] == SVG_GRAPH_LABELS_IN_HOSTNAMES_AUTO) {
+			$show_hostnames = self::hasMetricsMultipleHosts($metrics);
+		}
+
 		CGraphHelper::calculateMetricsDelay($metrics);
 		self::sortByDataset($metrics);
 		// Apply overrides for previously selected $metrics.
@@ -79,11 +89,14 @@ class CSvgGraphHelper {
 		// Find what data source (history or trends) will be used for each metric.
 		self::getGraphDataSource($metrics, $errors, $options['data_source'], $width);
 		// Load Data for each metric.
-		self::getMetricsData($metrics, $width);
+		self::getMetricsData($metrics, $width, $show_hostnames);
 		// Additional data processing for items with the preprocessing step "Discard unchanged".
 		self::populateValuesBetweenHeartbeats($metrics, $width);
 		// Load aggregated Data for each dataset.
-		self::getMetricsAggregatedData($metrics, $width, $options['data_sets'], $options['legend']['show_aggregation']);
+		self::getMetricsAggregatedData($metrics, $width, $options['data_sets'], $options['legend']['show_aggregation'],
+			$show_hostnames
+		);
+		self::setMetricsItemidsForBroadcasting($metrics);
 
 		$legend = self::getLegend($metrics, $options['legend']);
 
@@ -109,9 +122,22 @@ class CSvgGraphHelper {
 		// Add mouse following helper line.
 		$graph->addHelper();
 
+		$first_metric_to_broadcast = null;
+
+		if ($metrics) {
+			$metric = reset($metrics);
+
+			$first_metric_to_broadcast = [
+				'itemid' => $metric['itemid'],
+				'itemids' => $metric['itemids'],
+				'ds' => $metric['data_set']
+			];
+		}
+
 		return [
 			'svg' => $graph,
 			'legend' => $legend ?? '',
+			'first_metric_to_broadcast' => $first_metric_to_broadcast,
 			'data' => [
 				'dims' => [
 					'x' => $graph->getCanvasX(),
@@ -129,7 +155,7 @@ class CSvgGraphHelper {
 	}
 
 	private static function getMetricsPattern(array &$metrics, array $data_sets, string $templateid,
-			string $override_hostid): void {
+			string $override_hostid, bool $show_hostnames): void {
 		$max_metrics = SVG_GRAPH_MAX_NUMBER_OF_METRICS;
 
 		foreach ($data_sets as $index => $data_set) {
@@ -159,8 +185,11 @@ class CSvgGraphHelper {
 					'value_type'
 				],
 				'selectPreprocessing' => ['type', 'params'],
-				'selectHosts' => ['name'],
+				'selectHosts' => $show_hostnames ? ['name'] : null,
 				'webitems' => true,
+				'evaltype' => $data_set['item_tags_evaltype'],
+				'tags' => $data_set['item_tags'] ?: null,
+				'inheritedTags' => true,
 				'filter' => [
 					'value_type' => [ITEM_VALUE_TYPE_UINT64, ITEM_VALUE_TYPE_FLOAT]
 				],
@@ -233,20 +262,36 @@ class CSvgGraphHelper {
 				? (int)timeUnitToSeconds($data_set['timeshift'])
 				: 0;
 
-			$colors = array_key_exists('color', $data_set)
-				? CColorPicker::getColorVariations($data_set['color'], count($items))
-				: CColorPicker::getPaletteColors($data_set['color_palette'], count($items));
+			if ($data_set['aggregate_grouping'] == GRAPH_AGGREGATE_BY_ITEM) {
+				$colors = array_key_exists('color', $data_set)
+					? CColorPicker::getColorVariations($data_set['color'], count($items))
+					: CColorPicker::getPaletteColors($data_set['color_palette'], count($items));
 
-			foreach ($items as $item) {
-				$data_set['color'] = array_shift($colors);
-				$metrics[] = $item + ['data_set' => $index, 'options' => $data_set];
-				$max_metrics--;
+				unset($data_set['color_palette']);
+
+				foreach ($items as $item) {
+					$data_set['color'] = array_shift($colors);
+					$metrics[] = $item + ['data_set' => $index, 'options' => $data_set];
+					$max_metrics--;
+				}
+			}
+			else {
+				$data_set['color'] = array_key_exists('color', $data_set)
+					? '#'.$data_set['color']
+					: CColorPicker::getPaletteColors($data_set['color_palette'], 1)[0];
+
+				unset($data_set['color_palette']);
+
+				foreach ($items as $item) {
+					$metrics[] = $item + ['data_set' => $index, 'options' => $data_set];
+					$max_metrics--;
+				}
 			}
 		}
 	}
 
 	private static function getMetricsItems(array &$metrics, array $data_sets, string $templateid,
-			string $override_hostid): void {
+			string $override_hostid, int $show_hostnames): void {
 		$max_metrics = SVG_GRAPH_MAX_NUMBER_OF_METRICS;
 
 		foreach ($data_sets as $index => $data_set) {
@@ -320,7 +365,7 @@ class CSvgGraphHelper {
 					$resolve_macros ? 'name_resolved' : 'name', 'history', 'trends', 'units', 'value_type'
 				],
 				'selectPreprocessing' => ['type', 'params'],
-				'selectHosts' => ['name'],
+				'selectHosts' => $show_hostnames ? ['name'] : null,
 				'webitems' => true,
 				'filter' => [
 					'value_type' => [ITEM_VALUE_TYPE_UINT64, ITEM_VALUE_TYPE_FLOAT]
@@ -364,6 +409,23 @@ class CSvgGraphHelper {
 			}
 		}
 	}
+
+	private static function hasMetricsMultipleHosts(array $metrics): bool {
+		$unique_hosts = [];
+
+		foreach ($metrics as $metric) {
+			if (!array_key_exists($metric['hostid'], $unique_hosts)) {
+				$unique_hosts[$metric['hostid']] = true;
+
+				if (count($unique_hosts) > 1) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
 
 	private static function sortByDataset(array &$metrics): void {
 		usort($metrics, static function(array $a, array $b): int {
@@ -559,77 +621,38 @@ class CSvgGraphHelper {
 		 * $metric.
 		 */
 		if ($data_source == SVG_GRAPH_DATA_SOURCE_AUTO) {
-			/**
-			 * First, if global configuration setting "Override item history period" is enabled, override globally
-			 * specified "Data storage period" value to each metric custom history storage duration, converting it
-			 * to seconds. If "Override item history period" is disabled, item level field 'history' will be used
-			 * later, but now we are just storing the field name 'history' in array $to_resolve.
-			 *
-			 * Do the same with trends.
-			 */
-			$to_resolve = [];
+			$metrics = CMacrosResolverHelper::resolveTimeUnitMacros($metrics, ['history', 'trends']);
 
-			if (CHousekeepingHelper::get(CHousekeepingHelper::HK_HISTORY_GLOBAL)) {
-				foreach ($metrics as &$metric) {
-					if ($metric['history'] != 0) {
-						$metric['history'] = timeUnitToSeconds(
-							CHousekeepingHelper::get(CHousekeepingHelper::HK_HISTORY)
-						);
-					}
+			foreach ($metrics as $num => &$metric) {
+				[
+					'keep_history' => $metric['history'],
+					'history_has_errors' => $history_has_errors,
+					'keep_trends' => $metric['trends'],
+					'trends_has_errors' => $trends_has_errors
+				] = CItemHelper::getStoragePeriods((int) $metric['value_type'], $metric['history'], $metric['trends']);
+
+				if ($history_has_errors) {
+					$errors[] = _s('Incorrect value for field "%1$s": %2$s.', 'history',
+						_('invalid history storage period')
+					);
+					unset($metrics[$num]);
 				}
-				unset($metric);
-			}
-			else {
-				$to_resolve[] = 'history';
-			}
 
-			if (CHousekeepingHelper::get(CHousekeepingHelper::HK_TRENDS_GLOBAL)) {
-				foreach ($metrics as &$metric) {
-					if ($metric['trends'] != 0) {
-						$metric['trends'] = timeUnitToSeconds(CHousekeepingHelper::get(CHousekeepingHelper::HK_TRENDS));
-					}
+				if ($trends_has_errors) {
+					$errors[] = _s('Incorrect value for field "%1$s": %2$s.', 'trends',
+						_('invalid trend storage period')
+					);
+					unset($metrics[$num]);
 				}
-				unset($metric);
-			}
-			else {
-				$to_resolve[] = 'trends';
-			}
 
-			// If no global history and trend override enabled, resolve 'history' and/or 'trends' values for given $metric.
-			if ($to_resolve) {
-				$metrics = CMacrosResolverHelper::resolveTimeUnitMacros($metrics, $to_resolve);
-				$simple_interval_parser = new CSimpleIntervalParser();
-
-				foreach ($metrics as $num => &$metric) {
-					// Convert its values to seconds.
-					if (!CHousekeepingHelper::get(CHousekeepingHelper::HK_HISTORY_GLOBAL)) {
-						if ($simple_interval_parser->parse($metric['history']) != CParser::PARSE_SUCCESS) {
-							$errors[] = _s('Incorrect value for field "%1$s": %2$s.', 'history',
-								_('invalid history storage period')
-							);
-							unset($metrics[$num]);
-						}
-						else {
-							$metric['history'] = timeUnitToSeconds($metric['history']);
-						}
-					}
-
-					if (!CHousekeepingHelper::get(CHousekeepingHelper::HK_TRENDS_GLOBAL)) {
-						if ($simple_interval_parser->parse($metric['trends']) != CParser::PARSE_SUCCESS) {
-							$errors[] = _s('Incorrect value for field "%1$s": %2$s.', 'trends',
-								_('invalid trend storage period')
-							);
-							unset($metrics[$num]);
-						}
-						else {
-							$metric['trends'] = timeUnitToSeconds($metric['trends']);
-						}
-					}
+				if ($metric['history'] === null) {
+					$metric['history'] = 25 * SEC_PER_YEAR;
 				}
-				unset($metric);
-			}
 
-			foreach ($metrics as &$metric) {
+				if ($metric['trends'] === null) {
+					$metric['trends'] = 25 * SEC_PER_YEAR;
+				}
+
 				/**
 				 * History as a data source is used in 2 cases:
 				 * 1) if trends are disabled (set to 0) either for particular $metric item or globally;
@@ -638,30 +661,29 @@ class CSvgGraphHelper {
 				 *
 				 * Use trends otherwise.
 				 */
-				$history = $metric['history'];
-				$trends = $metric['trends'];
 				$time_from = $metric['time_period']['time_from'];
 				$period = $metric['time_period']['time_to'] - $time_from;
 
-				$metric['source'] = ($trends == 0 || (time() - $history < $time_from
-						&& $period / $width <= ZBX_MAX_TREND_DIFF / ZBX_GRAPH_MAX_SKIP_CELL))
+				$metric['source'] = $metric['trends'] == 0 || (time() - $metric['history'] < $time_from
+						&& $period / $width <= ZBX_MAX_TREND_DIFF / ZBX_GRAPH_MAX_SKIP_CELL)
 					? SVG_GRAPH_DATA_SOURCE_HISTORY
 					: SVG_GRAPH_DATA_SOURCE_TRENDS;
 			}
+			unset($metric);
 		}
 		else {
 			foreach ($metrics as &$metric) {
 				$metric['source'] = $data_source;
 			}
+			unset($metric);
 		}
 
-		unset($metric);
 	}
 
 	/**
 	 * Select data to show in graph for each metric.
 	 */
-	private static function getMetricsData(array &$metrics, int $width): void {
+	private static function getMetricsData(array &$metrics, int $width, bool $show_hostname): void {
 		// To reduce number of requests, group metrics by time range.
 		$tr_groups = [];
 
@@ -670,16 +692,22 @@ class CSvgGraphHelper {
 				continue;
 			}
 
-			$metric['name'] = $metric['hosts'][0]['name'].NAME_DELIMITER.$metric['name'];
+			$metric['name'] = $show_hostname
+				? $metric['hosts'][0]['name'].NAME_DELIMITER.$metric['name']
+				: $metric['name'];
 			$metric['points'] = [];
 
 			$key = $metric['time_period']['time_from'].$metric['time_period']['time_to'];
 			if (!array_key_exists($key, $tr_groups)) {
+				$period = $metric['time_period']['time_to'] - $metric['time_period']['time_from'];
+				$extend = (int) ($period * sqrt(SEC_PER_HOUR / ($period + SEC_PER_HOUR)));
+
 				$tr_groups[$key] = [
 					'time' => [
-						'from' => $metric['time_period']['time_from'],
-						'to' => $metric['time_period']['time_to']
-					]
+						'from' => $metric['time_period']['time_from'] - $extend,
+						'to' => $metric['time_period']['time_to'] + $extend
+					],
+					'width' => (int) ceil($width * ($period + 2 * $extend) / $period)
 				];
 			}
 
@@ -694,29 +722,100 @@ class CSvgGraphHelper {
 		// Request data.
 		foreach ($tr_groups as $tr_group) {
 			$results = Manager::History()->getGraphAggregationByWidth($tr_group['items'], $tr_group['time']['from'],
-				$tr_group['time']['to'], $width
+				$tr_group['time']['to'], $tr_group['width']
 			);
 
 			if ($results) {
 				foreach ($tr_group['items'] as $index => $item) {
 					$metric = &$metrics[$index];
+					$multiplier = $metric['options']['invert_values'] == SVG_GRAPH_INVERT_VALUES_ON ? -1 : 1;
 
 					// Collect and sort data points.
 					if (array_key_exists($item['itemid'], $results)) {
+						$left = null;
+						$right = null;
+
 						foreach ($results[$item['itemid']]['data'] as $point) {
-							$metric['points'][$point['clock']] = [
-								'min' => $point['min'],
-								'avg' => $point['avg'],
-								'max' => $point['max']
+							$value = [
+								'min' => $multiplier * $point['min'],
+								'avg' => $multiplier * $point['avg'],
+								'max' => $multiplier * $point['max']
 							];
+
+							if ($point['clock'] < $metric['time_period']['time_from']) {
+								if ($left === null || $point['clock'] > $left['clock']) {
+									$left = ['clock' => $point['clock']] + $value;
+								}
+							}
+							elseif ($point['clock'] > $metric['time_period']['time_to']) {
+								if ($right === null || $point['clock'] < $right['clock']) {
+									$right = ['clock' => $point['clock']] + $value;
+								}
+							}
+							else {
+								$metric['points'][$point['clock']] = $value;
+							}
 						}
 
 						unset($metric['history'], $metric['trends']);
+
+						self::addSyntheticEdgePoints($metric,
+							$metric['time_period']['time_from'],
+							$metric['time_period']['time_to'],
+							$left, $right
+						);
 					}
 				}
 				unset($metric);
 			}
 		}
+	}
+
+	/**
+	 * Add a synthetic, non-hoverable point at a visible edge so the line reaches it.
+	 */
+	private static function addSyntheticEdgePoints(array &$metric, int $from, int $to, ?array $left,
+			?array $right): void {
+		if (!$metric['points']
+				|| !in_array($metric['options']['type'], [SVG_GRAPH_TYPE_LINE, SVG_GRAPH_TYPE_STAIRCASE])) {
+			return;
+		}
+
+		$is_staircase = $metric['options']['type'] == SVG_GRAPH_TYPE_STAIRCASE;
+		$first_clock = array_key_first($metric['points']);
+		$last_clock = array_key_last($metric['points']);
+
+		if ($left !== null && $first_clock > $from) {
+			$metric['points'][$from] = self::interpolateEdgePoint($left,
+				['clock' => $first_clock] + $metric['points'][$first_clock], $from, $is_staircase
+			);
+		}
+
+		if ($right !== null && $last_clock < $to) {
+			$metric['points'][$to] = self::interpolateEdgePoint(
+				['clock' => $last_clock] + $metric['points'][$last_clock], $right, $to, $is_staircase
+			);
+		}
+
+		ksort($metric['points']);
+	}
+
+	/**
+	 * Interpolate a point at clock $at between $before and $after.
+	 */
+	private static function interpolateEdgePoint(array $before, array $after, int $at, bool $is_staircase): array {
+		$point = ['synthetic' => true];
+		$ratio = ($after['clock'] - $before['clock']) != 0
+			? ($at - $before['clock']) / ($after['clock'] - $before['clock'])
+			: 0;
+
+		foreach (['min', 'avg', 'max'] as $approximation) {
+			$point[$approximation] = $is_staircase
+				? $before[$approximation]
+				: $before[$approximation] + ($after[$approximation] - $before[$approximation]) * $ratio;
+		}
+
+		return $point;
 	}
 
 	private static function populateValuesBetweenHeartbeats(array &$metrics, int $width) {
@@ -789,7 +888,7 @@ class CSvgGraphHelper {
 	 * Select aggregated data to show in graph for each metric.
 	 */
 	private static function getMetricsAggregatedData(array &$metrics, int $width, array $data_sets,
-			bool $legend_aggregation_show): void {
+			bool $legend_aggregation_show, bool $show_hostnames): void {
 		$dataset_metrics = [];
 
 		foreach ($metrics as $metric_num => &$metric) {
@@ -800,12 +899,13 @@ class CSvgGraphHelper {
 			$dataset_num = $metric['data_set'];
 
 			if ($metric['options']['aggregate_grouping'] == GRAPH_AGGREGATE_BY_ITEM) {
+				$name = $show_hostnames
+					? $metric['hosts'][0]['name'].NAME_DELIMITER.$metric['name']
+					: $metric['name'];
+
 				if ($legend_aggregation_show) {
 					$name = CItemHelper::getAggregateFunctionName($metric['options']['aggregate_function']).
-						'('.$metric['hosts'][0]['name'].NAME_DELIMITER.$metric['name'].')';
-				}
-				else {
-					$name = $metric['hosts'][0]['name'].NAME_DELIMITER.$metric['name'];
+						'('.$name.')';
 				}
 			}
 			else {
@@ -855,7 +955,8 @@ class CSvgGraphHelper {
 			}
 
 			$result = Manager::History()->getAggregationByInterval(
-				$metric['items'], $metric['time_period']['time_from'], $metric['time_period']['time_to'],
+				$metric['items'], $metric['time_period']['time_from'],
+				$metric['time_period']['time_to'] + 2 * $metric['options']['aggregate_interval'],
 				$metric['options']['aggregate_function'], $metric['options']['aggregate_interval']
 			);
 
@@ -888,13 +989,14 @@ class CSvgGraphHelper {
 				}
 			}
 
+			$multiplier = $metric['options']['invert_values'] == SVG_GRAPH_INVERT_VALUES_ON ? -1 : 1;
 			$approximation_functions = ['min', 'avg', 'max'];
 
 			switch ($metric['options']['aggregate_function']) {
 				case AGGREGATE_MIN:
 					foreach ($metric_points as $tick => $points) {
 						$metric['points'][$tick] = array_fill_keys($approximation_functions,
-							min(array_column($points, 'value'))
+							$multiplier * min(array_column($points, 'value'))
 						);
 					}
 					break;
@@ -902,7 +1004,7 @@ class CSvgGraphHelper {
 				case AGGREGATE_MAX:
 					foreach ($metric_points as $tick => $points) {
 						$metric['points'][$tick] = array_fill_keys($approximation_functions,
-							max(array_column($points, 'value'))
+							$multiplier * max(array_column($points, 'value'))
 						);
 					}
 					break;
@@ -918,13 +1020,15 @@ class CSvgGraphHelper {
 								$num_sum += $point['num'];
 							}
 
-							$metric['points'][$tick] = array_fill_keys($approximation_functions, $value_sum / $num_sum);
+							$metric['points'][$tick] = array_fill_keys($approximation_functions,
+								$multiplier * $value_sum / $num_sum
+							);
 						}
 					}
 					else {
 						foreach ($metric_points as $tick => $points) {
 							$metric['points'][$tick] = array_fill_keys($approximation_functions,
-								CMathHelper::safeAvg(array_column($points, 'value'))
+								$multiplier * CMathHelper::safeAvg(array_column($points, 'value'))
 							);
 						}
 					}
@@ -934,7 +1038,7 @@ class CSvgGraphHelper {
 				case AGGREGATE_SUM:
 					foreach ($metric_points as $tick => $points) {
 						$metric['points'][$tick] = array_fill_keys($approximation_functions,
-							array_sum(array_column($points, 'value'))
+							$multiplier * array_sum(array_column($points, 'value'))
 						);
 					}
 					break;
@@ -950,12 +1054,34 @@ class CSvgGraphHelper {
 							? $points[0]
 							: $points[count($points) - 1];
 
-						$metric['points'][$tick] = array_fill_keys($approximation_functions, $point['value']);
+						$metric['points'][$tick] = array_fill_keys($approximation_functions,
+							$multiplier * $point['value']
+						);
 					}
 					break;
 			}
 
 			ksort($metric['points'], SORT_NUMERIC);
+
+			$right = null;
+
+			foreach ($metric['points'] as $tick => $value) {
+				if ($tick > $metric['time_period']['time_to']) {
+					if ($right === null) {
+						$right = ['clock' => $tick] + $value;
+					}
+
+					unset($metric['points'][$tick]);
+				}
+			}
+
+			if ($right !== null && $right['avg'] == 0
+					&& $metric['options']['aggregate_function'] == AGGREGATE_COUNT) {
+				$right = null;
+			}
+
+			self::addSyntheticEdgePoints($metric, $metric['time_period']['time_from'],
+				$metric['time_period']['time_to'], null, $right);
 		}
 	}
 
@@ -975,21 +1101,41 @@ class CSvgGraphHelper {
 			if ($metric['points']) {
 				switch ($metric['options']['approximation']) {
 					case APPROXIMATION_MIN:
-						$values = array_column($metric['points'], 'min');
+						$min_values = array_column($metric['points'], 'min');
+						$avg_values = $min_values;
+						$max_values = $min_values;
 						break;
 					case APPROXIMATION_MAX:
-						$values = array_column($metric['points'], 'max');
+						$max_values = array_column($metric['points'], 'max');
+						$min_values = $max_values;
+						$avg_values = $max_values;
+						break;
+					case APPROXIMATION_ALL:
+						$min_values = array_column($metric['points'], 'min');
+						$avg_values = array_column($metric['points'], 'avg');
+						$max_values = array_column($metric['points'], 'max');
 						break;
 					default:
-						$values = array_column($metric['points'], 'avg');
+						$avg_values = array_column($metric['points'], 'avg');
+						$min_values = $avg_values;
+						$max_values = $avg_values;
 				}
 
-				$item += [
-					'units' => $metric['units'],
-					'min' => min($values),
-					'avg' => array_sum($values) / count($values),
-					'max' => max($values)
-				];
+				$avg = array_sum($avg_values) / count($avg_values);
+
+				$item += $metric['options']['invert_values'] == SVG_GRAPH_INVERT_VALUES_ON
+					? [
+						'units' => $metric['units'],
+						'min' => -max($min_values),
+						'avg' => -$avg,
+						'max' => -min($max_values)
+					]
+					: [
+						'units' => $metric['units'],
+						'min' => min($min_values),
+						'avg' => $avg,
+						'max' => max($max_values)
+					];
 			}
 
 			$items[] = $item;
@@ -1014,15 +1160,16 @@ class CSvgGraphHelper {
 		$simple_triggers = [];
 		$limit = 3;
 
-		foreach ($metrics as &$metric) {
+		foreach ($metrics as $metric) {
 			if ($metric['options']['stacked'] == SVG_GRAPH_STACKED_ON) {
 				continue;
 			}
 
 			$db_triggers = DBselect(
-				'SELECT DISTINCT h.host,tr.description,tr.triggerid,tr.expression,tr.priority,tr.value'.
-				' FROM triggers tr,functions f,items i,hosts h'.
+				'SELECT DISTINCT h.host,tr.description,tr.triggerid,tr.expression,tr.priority,trd.value'.
+				' FROM triggers tr,trigger_rtdata trd,functions f,items i,hosts h'.
 				' WHERE tr.triggerid=f.triggerid'.
+				' AND trd.triggerid=f.triggerid'.
 				" AND f.name IN ('last','min','avg','max')".
 				' AND tr.status='.TRIGGER_STATUS_ENABLED.
 				' AND i.itemid=f.itemid'.
@@ -1047,7 +1194,7 @@ class CSvgGraphHelper {
 				)[0]['expression'];
 
 				if (!preg_match('/^\{\d+\}\s*(?<operator>[><]=?|=)\s*(?<constant>.*)$/', $trigger['expression'],
-					$matches)) {
+						$matches)) {
 					continue;
 				}
 
@@ -1055,12 +1202,21 @@ class CSvgGraphHelper {
 					continue;
 				}
 
+				$value = $number_parser->calcValue();
+				$label_suffix = '';
+
+				if ($metric['options']['invert_values'] == SVG_GRAPH_INVERT_VALUES_ON) {
+					$value *= -1;
+					$label_suffix = ' ('._('inverted').')';
+				}
+
 				$simple_triggers[] = [
 					'axisy' => $metric['options']['axisy'],
-					'value' => $number_parser->calcValue(),
+					'value' => $value,
 					'color' => CSeverityHelper::getColor((int) $trigger['priority']),
 					'description' => _('Trigger').NAME_DELIMITER.CMacrosResolverHelper::resolveTriggerName($trigger),
-					'constant' => $matches['operator'].' '.$matches['constant']
+					'constant' => $matches['operator'].' '.$matches['constant'],
+					'label_suffix' => $label_suffix
 				];
 
 				$limit--;
@@ -1196,15 +1352,11 @@ class CSvgGraphHelper {
 		return in_array('*', $patterns, true) ? null : $patterns;
 	}
 
-	/**
-	 * Sort data points by clock field.
-	 * Do not use this function directly. It serves as value_compare_func function for usort.
-	 */
-	private static function sortByClock(array $a, array $b): int {
-		if ($a['clock'] == $b['clock']) {
-			return 0;
+	private static function setMetricsItemidsForBroadcasting(array &$metrics): void {
+		foreach ($metrics as &$metric) {
+			$metric['itemids'] = $metric['options']['aggregate_grouping'] == GRAPH_AGGREGATE_BY_DATASET
+				? array_column($metric['items'], 'itemid')
+				: [$metric['itemid']];
 		}
-
-		return ($a['clock'] < $b['clock']) ? -1 : 1;
 	}
 }

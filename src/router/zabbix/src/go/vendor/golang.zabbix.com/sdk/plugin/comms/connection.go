@@ -62,7 +62,7 @@ func Read(conn net.Conn) (Common, []byte, error) {
 		return Common{}, nil, errs.Wrap(err, "failed to read data header")
 	}
 
-	data := make([]byte, int32(binary.LittleEndian.Uint32(reqByteLen))) //nolint:makezero
+	data := make([]byte, int32(binary.LittleEndian.Uint32(reqByteLen))) //nolint:gosec,makezero
 
 	err = readData(conn, data)
 	if err != nil {
@@ -94,7 +94,7 @@ func Write(conn net.Conn, in any) error {
 		return errs.Wrap(err, "failed to write type header")
 	}
 
-	err = binary.Write(buf, binary.LittleEndian, uint32(len(reqBytes)))
+	err = binary.Write(buf, binary.LittleEndian, uint32(len(reqBytes))) //nolint:gosec
 	if err != nil {
 		return errs.Wrap(err, "failed to write data header")
 	}

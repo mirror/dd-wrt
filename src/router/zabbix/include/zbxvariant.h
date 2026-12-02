@@ -76,24 +76,13 @@ const char	*zbx_variant_value_desc(const zbx_variant_t *value);
 const char	*zbx_variant_type_desc(const zbx_variant_t *value);
 zbx_uint64_t	zbx_variant_size(const zbx_variant_t *value);
 
-int		zbx_variant_compare(const zbx_variant_t *value1, const zbx_variant_t *value2);
+int	zbx_variant_compare(const zbx_variant_t *value1, const zbx_variant_t *value2);
+int	zbx_variant_same(const zbx_variant_t *value1, const zbx_variant_t *value2);
 
 void		*zbx_variant_data_bin_create(const void *data, zbx_uint32_t size);
 zbx_uint32_t	zbx_variant_data_bin_get(const void *bin, const void ** const data);
 
-int		zbx_variant_to_value_type(zbx_variant_t *value, unsigned char value_type, char **errmsg);
-
 void		zbx_variant_set_vector(zbx_variant_t *value, zbx_vector_var_t *vector);
 int		zbx_vector_var_get_type(zbx_vector_var_t *v);
-
-typedef union
-{
-	double		dbl;
-	zbx_uint64_t	ui64;
-	char		*str;
-	char		*err;
-	zbx_log_value_t	*log;
-}
-zbx_history_value_t;
 
 #endif

@@ -43,8 +43,8 @@ DECLARE
 
 	current_db_extension			VARCHAR;
 BEGIN
-	SELECT 10 INTO minimum_postgres_version_major;
-	SELECT 9 INTO minimum_postgres_version_minor;
+	SELECT 13 INTO minimum_postgres_version_major;
+	SELECT 0 INTO minimum_postgres_version_minor;
 	SELECT 2 INTO minimum_timescaledb_version_major;
 	SELECT 0 INTO minimum_timescaledb_version_minor;
 
@@ -96,6 +96,7 @@ BEGIN
 	PERFORM create_hypertable('history_text', 'clock', chunk_time_interval => 86400, migrate_data => true, if_not_exists => true);
 	PERFORM create_hypertable('history_str', 'clock', chunk_time_interval => 86400, migrate_data => true, if_not_exists => true);
 	PERFORM create_hypertable('history_bin', 'clock', chunk_time_interval => 86400, migrate_data => true, if_not_exists => true);
+	PERFORM create_hypertable('history_json', 'clock', chunk_time_interval => 86400, migrate_data => true, if_not_exists => true);
 	PERFORM create_hypertable('auditlog', 'auditid', chunk_time_interval => 604800,
 			time_partitioning_func => 'cuid_timestamp', migrate_data => true, if_not_exists => true);
 	PERFORM create_hypertable('trends', 'clock', chunk_time_interval => 2592000, migrate_data => true, if_not_exists => true);

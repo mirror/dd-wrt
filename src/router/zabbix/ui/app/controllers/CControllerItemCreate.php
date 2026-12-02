@@ -22,7 +22,7 @@ class CControllerItemCreate extends CControllerItem {
 	}
 
 	protected function checkInput(): bool {
-		$ret = $this->validateInput(self::getValidationRules()) && $this->validateInputExtended();
+		$ret = $this->validateInput(self::getValidationRules());
 
 		if (!$ret) {
 			$form_errors = $this->getValidationError();
@@ -94,7 +94,7 @@ class CControllerItemCreate extends CControllerItem {
 				ITEM_TYPE_SIMPLE, ITEM_TYPE_SNMP, ITEM_TYPE_SNMPTRAP, ITEM_TYPE_INTERNAL, ITEM_TYPE_TRAPPER,
 				ITEM_TYPE_EXTERNAL, ITEM_TYPE_DB_MONITOR, ITEM_TYPE_HTTPAGENT, ITEM_TYPE_IPMI, ITEM_TYPE_SSH,
 				ITEM_TYPE_TELNET, ITEM_TYPE_JMX, ITEM_TYPE_CALCULATED, ITEM_TYPE_DEPENDENT,
-				ITEM_TYPE_SCRIPT, ITEM_TYPE_BROWSER
+				ITEM_TYPE_SCRIPT, ITEM_TYPE_BROWSER, ITEM_TYPE_TELEMETRY_QUERY
 			]],
 			'key' => [
 				['db items.key_', 'required', 'not_empty', 'use' => [CItemKeyValidator::class, []]],
@@ -113,7 +113,7 @@ class CControllerItemCreate extends CControllerItem {
 			],
 			'value_type' => ['db items.value_type', 'required',
 				'in' => [ITEM_VALUE_TYPE_UINT64, ITEM_VALUE_TYPE_FLOAT, ITEM_VALUE_TYPE_STR, ITEM_VALUE_TYPE_LOG,
-					ITEM_VALUE_TYPE_TEXT, ITEM_VALUE_TYPE_BINARY
+					ITEM_VALUE_TYPE_TEXT, ITEM_VALUE_TYPE_BINARY, ITEM_VALUE_TYPE_JSON
 				]
 			],
 			'url' => ['db items.url', 'required', 'not_empty', 'when' => ['type', 'in' => [ITEM_TYPE_HTTPAGENT]]],
@@ -154,19 +154,11 @@ class CControllerItemCreate extends CControllerItem {
 			'posts' => [
 				['db items.posts'],
 				['db items.posts', 'required', 'not_empty',
-					'when' => ['post_type', 'in' => [ZBX_POSTTYPE_XML]],
-					'use' => [CXmlValidator::class, []]
-				],
-				['db items.posts', 'required', 'not_empty',
-					'when' => ['post_type', 'in' => [ZBX_POSTTYPE_JSON]],
-					'use' => [CJsonValidator::class,
-						['macros_n' => CItemTypeHttpAgent::POSTS_JSON_MACROS_N, 'usermacros' => true]
+					'when' => [
+						['post_type', 'in' => [ZBX_POSTTYPE_JSON, ZBX_POSTTYPE_XML]],
+						['type', 'in' => [ITEM_TYPE_HTTPAGENT]]
 					]
-				],
-				['db items.posts', 'required', 'not_empty', 'when' => [
-					['post_type', 'in' => [ZBX_POSTTYPE_JSON, ZBX_POSTTYPE_XML]],
-					['type', 'in' => [ITEM_TYPE_HTTPAGENT]]
-				]]
+				]
 			],
 			'headers' => ['objects',
 				'fields' => [
@@ -277,33 +269,39 @@ class CControllerItemCreate extends CControllerItem {
 			'units' => ['db items.units',
 				'when' => ['value_type', 'in' => [ITEM_VALUE_TYPE_FLOAT, ITEM_VALUE_TYPE_UINT64]]
 			],
-			'delay_flex' => ['objects', 'fields' => [
-				'type' => ['integer', 'in' => [ITEM_DELAY_FLEXIBLE, ITEM_DELAY_SCHEDULING]],
-				'schedule' => ['string', 'required',
-					'use' => [CSchedulingIntervalParser::class, ['usermacros' => true]],
-					'messages' => ['use' => _('Invalid interval.')],
-					'when' => ['type', 'in' => [ITEM_DELAY_SCHEDULING]]
-				],
-				'delay' => ['string', 'required',
-					'use' => [CSimpleIntervalParser::class, ['usermacros' => true]],
-					'messages' => ['use' => _('Invalid interval.')],
-					'when' => ['type', 'in' => [ITEM_DELAY_FLEXIBLE]]
-				],
-				'period' => [
-					[
-						'string', 'required',
-						'use' => [CTimePeriodParser::class, ['usermacros' => true]],
-						'messages' => ['use' => _('Invalid period.')],
+			'delay_flex' => ['objects',
+				'fields' => [
+					'type' => ['integer', 'in' => [ITEM_DELAY_FLEXIBLE, ITEM_DELAY_SCHEDULING]],
+					'schedule' => ['string', 'required',
+						'use' => [CSchedulingIntervalParser::class, ['usermacros' => true]],
+						'messages' => ['use' => _('Invalid interval.')],
+						'when' => ['type', 'in' => [ITEM_DELAY_SCHEDULING]]
+					],
+					'delay' => ['string', 'required',
+						'use' => [CSimpleIntervalParser::class, ['usermacros' => true]],
+						'messages' => ['use' => _('Invalid interval.')],
 						'when' => ['type', 'in' => [ITEM_DELAY_FLEXIBLE]]
 					],
-					['string', 'required', 'not_empty', 'when' => ['delay', 'not_empty']]
-				]
-			]],
+					'period' => [
+						[
+							'string', 'required',
+							'use' => [CTimePeriodParser::class, ['usermacros' => true]],
+							'messages' => ['use' => _('Invalid period.')],
+							'when' => ['type', 'in' => [ITEM_DELAY_FLEXIBLE]]
+						],
+						['string', 'required', 'not_empty', 'when' => ['delay', 'not_empty']]
+					]
+				],
+				'when' => ['type', 'not_in' => [ITEM_TYPE_SNMPTRAP, ITEM_TYPE_TRAPPER, ITEM_TYPE_DEPENDENT]]
+			],
 			'delay' => [
 				['string',
 					'not_in' => ['0', ...array_map(fn (string $suffix) => "0$suffix", str_split(ZBX_TIME_SUFFIXES))],
 					'messages' => ['not_in' => _('This field cannot be set to "0" without defining custom intervals.')],
-					'when' => ['delay_flex', 'empty']
+					'when' => [
+						['delay_flex', 'empty'],
+						['type', 'not_in' => [ITEM_TYPE_SNMPTRAP, ITEM_TYPE_TRAPPER, ITEM_TYPE_DEPENDENT]]
+					]
 				],
 				['db items.delay', 'required', 'not_empty',
 					'use' => [CTimeUnitValidator::class,
@@ -312,7 +310,8 @@ class CControllerItemCreate extends CControllerItem {
 					'when' => ['type',
 						'in' => [ITEM_TYPE_CALCULATED, ITEM_TYPE_DB_MONITOR, ITEM_TYPE_EXTERNAL, ITEM_TYPE_HTTPAGENT,
 							ITEM_TYPE_INTERNAL, ITEM_TYPE_IPMI, ITEM_TYPE_JMX, ITEM_TYPE_SCRIPT, ITEM_TYPE_SIMPLE,
-							ITEM_TYPE_SNMP, ITEM_TYPE_SSH, ITEM_TYPE_TELNET, ITEM_TYPE_ZABBIX, ITEM_TYPE_BROWSER
+							ITEM_TYPE_SNMP, ITEM_TYPE_SSH, ITEM_TYPE_TELNET, ITEM_TYPE_ZABBIX, ITEM_TYPE_BROWSER,
+							ITEM_TYPE_TELEMETRY_QUERY
 						]
 					]
 				],
@@ -357,7 +356,7 @@ class CControllerItemCreate extends CControllerItem {
 					'when' => [
 						['type', 'in' => [ITEM_TYPE_ZABBIX, ITEM_TYPE_ZABBIX_ACTIVE, ITEM_TYPE_EXTERNAL,
 							ITEM_TYPE_DB_MONITOR, ITEM_TYPE_SSH, ITEM_TYPE_TELNET, ITEM_TYPE_HTTPAGENT,
-							ITEM_TYPE_SCRIPT, ITEM_TYPE_BROWSER
+							ITEM_TYPE_SCRIPT, ITEM_TYPE_BROWSER, ITEM_TYPE_TELEMETRY_QUERY
 						]],
 						['custom_timeout', 'in' => [ZBX_ITEM_CUSTOM_TIMEOUT_ENABLED]]
 					]
@@ -388,20 +387,105 @@ class CControllerItemCreate extends CControllerItem {
 			'trapper_hosts' => [
 				['db items.trapper_hosts',
 					'use' => [CIPRangeParser::class, ['v6' => ZBX_HAVE_IPV6, 'dns' => true, 'usermacros' => true,
-						'macros' => ['{HOST.HOST}', '{HOSTNAME}', '{HOST.NAME}', '{HOST.CONN}', '{HOST.IP}',
-							'{IPADDRESS}', '{HOST.DNS}'
-						]
+						'macros' => ['{HOST.HOST}', '{HOST.NAME}', '{HOST.CONN}', '{HOST.IP}', '{HOST.DNS}']
 					]],
 					'when' => ['allow_traps', 'in' => [HTTPCHECK_ALLOW_TRAPS_ON]]
 				],
 				['db items.trapper_hosts',
 					'use' => [CIPRangeParser::class, ['v6' => ZBX_HAVE_IPV6, 'dns' => true, 'usermacros' => true,
-						'macros' => ['{HOST.HOST}', '{HOSTNAME}', '{HOST.NAME}', '{HOST.CONN}', '{HOST.IP}',
-							'{IPADDRESS}', '{HOST.DNS}'
-						]
+						'macros' => ['{HOST.HOST}', '{HOST.NAME}', '{HOST.CONN}', '{HOST.IP}', '{HOST.DNS}']
 					]],
 					'when' => ['type', 'in' => [ITEM_TYPE_TRAPPER]]
 				]
+			],
+			'time_shift' => ['db items.time_shift', 'required', 'not_empty',
+				'use' => [CTimeUnitValidator::class, ['min' => 0, 'max' => SEC_PER_DAY, 'usermacros' => true]],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
+			],
+			'lookback_limit' => ['db items.lookback_limit', 'required', 'not_empty',
+				'use' => [CTimeUnitValidator::class, ['min' => 1, 'max' => 3 * SEC_PER_DAY, 'usermacros' => true]],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
+			],
+			'granularity' => ['db items.granularity', 'required', 'not_empty',
+				'use' => [CTimeUnitValidator::class, ['min' => 1, 'max' => SEC_PER_DAY, 'usermacros' => true]],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
+			],
+			'signal_type' => ['integer', 'required',
+				'in' => [
+					CItemTypeTelemetryQuery::SIGNAL_TYPE_TRACES,
+					CItemTypeTelemetryQuery::SIGNAL_TYPE_METRICS,
+					CItemTypeTelemetryQuery::SIGNAL_TYPE_LOGS
+				],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
+			],
+			'metric_point_type' => ['integer', 'required',
+				'in' => [
+					CItemTypeTelemetryQuery::METRICS_POINT_SUM,
+					CItemTypeTelemetryQuery::METRICS_POINT_GAUGE,
+					CItemTypeTelemetryQuery::METRICS_POINT_HISTOGRAM,
+					CItemTypeTelemetryQuery::METRICS_POINT_EXPONENTIAL_HISTOGRAM
+				],
+				'when' => [
+					['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]],
+					['signal_type', 'in' => [CItemTypeTelemetryQuery::SIGNAL_TYPE_METRICS]]
+				]
+			],
+			'columns' => ['objects', 'required', 'uniq' => ['column', 'attribute_key'],
+				'messages' => ['uniq' => _('Column and key name combination is not unique.')],
+				'fields' => [
+					'column' => CTelemetryHelper::getColumnValidationRules(CTelemetryHelper::SECTION_COLUMNS),
+					'attribute_key' => ['string', 'required', 'length' => 255, 'not_empty',
+						'when' => ['column', 'in' => CItemTypeTelemetryQuery::COMPLEX_COLUMN_NAME]
+					]
+				],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
+			],
+			'aggregated_columns' => ['objects', 'required', 'not_empty', 'uniq' => ['alias'],
+				'messages' => [
+					'required' => _('At least one aggregated column must be specified.'),
+					'not_empty' => _('At least one aggregated column must be specified.'),
+					'uniq' => _('Alias is not unique.')
+				],
+				'fields' => [
+					'function' => ['integer', 'required',
+						'in' => [AGGREGATE_MIN, AGGREGATE_MAX, AGGREGATE_AVG, AGGREGATE_COUNT, AGGREGATE_SUM,
+							AGGREGATE_PERCENTILE
+						]
+					],
+					'column' => CTelemetryHelper::getColumnValidationRules(
+						CTelemetryHelper::SECTION_AGGREGATED_COLUMNS
+					),
+					'percentile' => ['float', 'required', 'not_empty', 'min' => 0, 'max' => 100, 'decimal_limit' => 4,
+						'when' => ['function', 'in' => [AGGREGATE_PERCENTILE]]
+					],
+					'alias' => ['string', 'required', 'length' => 255, 'not_empty', 'not_in' => ['clock']]
+				],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
+			],
+			'evaltype' => ['integer', 'required',
+				'in' => [CONDITION_EVAL_TYPE_AND_OR, CONDITION_EVAL_TYPE_AND, CONDITION_EVAL_TYPE_OR,
+					CONDITION_EVAL_TYPE_EXPRESSION
+				],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
+			],
+			'formula' => ['string', 'required', 'length' => 255, 'not_empty',
+				'use' => [CConditionFormulaParser::class],
+				'when' => [
+					['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]],
+					['evaltype', 'in' => [CONDITION_EVAL_TYPE_EXPRESSION]]
+				]
+			],
+			'conditions' => ['objects', 'required', 'uniq' => ['formulaid'],
+				'fields' => [
+					'formulaid' => ['string', 'required', 'not_empty'],
+					'column' => CTelemetryHelper::getColumnValidationRules(CTelemetryHelper::SECTION_CONDITIONS),
+					'attribute_key' => ['string', 'required', 'length' => 255, 'not_empty',
+						'when' => ['column', 'in' => CItemTypeTelemetryQuery::COMPLEX_COLUMN_NAME]
+					],
+					'operator' => CTelemetryHelper::getConditionOperatorValidationRules(),
+					'value' => CTelemetryHelper::getConditionValueValidationRules(allow_lld_macro: false)
+				],
+				'when' => ['type', 'in' => [ITEM_TYPE_TELEMETRY_QUERY]]
 			],
 			'inventory_link' => ['db items.inventory_link', 'in' => array_keys([0 => null] + getHostInventories())],
 			'description' => ['db items.description'],

@@ -20,22 +20,26 @@ package plugin
 
 import "golang.zabbix.com/sdk/log"
 
+// Accessor provides a common interface for interacting with a plugin's core properties and capabilities.
+//
+//nolint:interfacebloat
 type Accessor interface {
 	Init(name string)
 	Name() string
 	MaxCapacity() int
 	SetMaxCapacity(capacity int)
-	HandleTimeout() bool
-	SetHandleTimeout(enable bool)
+	ForceEffectiveTimeoutExtension() bool
+	SetForceEffectiveTimeoutExtension(enable bool)
 	IsExternal() bool
 }
 
+// Base is a helper struct that provides a default implementation for the Accessor interface.
 type Base struct {
 	log.Logger
-	name          string
-	maxCapacity   int
-	external      bool
-	handleTimeout bool
+	name                           string
+	maxCapacity                    int
+	external                       bool
+	forceEffectiveTimeoutExtension bool
 }
 
 // SystemOptions contains System Options of plugin.
@@ -79,12 +83,26 @@ func (b *Base) SetExternal(isExternal bool) {
 	b.external = isExternal
 }
 
-// HandleTimeout returns handle timeout.
-func (b *Base) HandleTimeout() bool {
-	return b.handleTimeout
+// ForceEffectiveTimeoutExtension returns true if effective timeout extension is enabled.
+// See SetForceEffectiveTimeoutExtension() for more details.
+func (b *Base) ForceEffectiveTimeoutExtension() bool {
+	return b.forceEffectiveTimeoutExtension
 }
 
-// SetHandleTimeout sets handle timeout.
-func (b *Base) SetHandleTimeout(handleTimeout bool) {
-	b.handleTimeout = handleTimeout
+// SetForceEffectiveTimeoutExtension sets effective timeout extension mode.
+// Normally when an item check is performed, the agent will wait for a couple
+// of seconds to give time for a plugin handling a given item check to complete
+// the check. The number of seconds that the agent will wait is determined by
+// the item's timeout. After this time passes, the agent will stop waiting for
+// the plugin and will respond to the item check with a timeout error.
+//
+// This behavior is totally fine and works very well in the general case, but
+// some plugins are a little too slow due to developer oversight, so they we
+// allow them to ask the agent to wait a little bit longer before responding
+// with a timeout error.
+//
+// This feature is only kept for compatibility with old plugins. All new
+// plugins should avoid using it.
+func (b *Base) SetForceEffectiveTimeoutExtension(enabled bool) {
+	b.forceEffectiveTimeoutExtension = enabled
 }

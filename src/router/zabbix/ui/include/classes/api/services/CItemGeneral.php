@@ -30,6 +30,8 @@ abstract class CItemGeneral extends CApiService {
 		'disable_source'
 	];
 
+	protected const INHERITED_TAG_OUTPUT_FIELDS = ['tag', 'value', 'object', 'objectid'];
+
 	public const INTERFACE_TYPES_BY_PRIORITY = [
 		INTERFACE_TYPE_AGENT,
 		INTERFACE_TYPE_SNMP,
@@ -120,6 +122,64 @@ abstract class CItemGeneral extends CApiService {
 	 */
 	abstract public function get($options = []);
 
+	protected static function addRelatedTags(array $options, array &$items): void {
+		if ($options['selectTags'] === null) {
+			return;
+		}
+
+		foreach ($items as &$item) {
+			$item['tags'] = [];
+		}
+		unset($item);
+
+		$sql_options = [
+			'output' => array_merge(['itemtagid', 'itemid'], $options['selectTags']),
+			'filter' => ['itemid' => array_keys($items)]
+		];
+		$resource = DBselect(DB::makeSql('item_tag', $sql_options));
+
+		while ($row = DBfetch($resource)) {
+			$items[$row['itemid']]['tags'][] = array_diff_key($row, array_flip(['itemtagid', 'itemid']));
+		}
+	}
+
+	protected static function addRelatedInheritedTags(array $options, array &$items): void {
+		if ($options['selectInheritedTags'] === null) {
+			return;
+		}
+
+		foreach ($items as &$item) {
+			$item['inheritedTags'] = [];
+		}
+		unset($item);
+
+		$output = ['itc.itemid'];
+
+		foreach ($options['selectInheritedTags'] as $field) {
+			$output[] = match ($field) {
+				'tag', 'value' => 'ht.'.$field,
+				'object' =>
+					'CASE WHEN h.status='.HOST_STATUS_TEMPLATE.
+					' THEN '.ZBX_TAG_OBJECT_TEMPLATE.
+					' ELSE '.ZBX_TAG_OBJECT_HOST.
+					' END AS object',
+				'objectid' => 'itc.link_hostid AS objectid'
+			};
+		}
+
+		$resource = DBselect(
+			'SELECT '.implode(',', $output).
+			' FROM item_template_cache itc'.
+			' JOIN host_tag ht ON itc.link_hostid=ht.hostid'.
+			(in_array('object', $options['selectInheritedTags']) ? ' JOIN hosts h ON itc.link_hostid=h.hostid' : '').
+			' WHERE '.dbConditionId('itc.itemid', array_keys($items))
+		);
+
+		while ($row = DBfetch($resource)) {
+			$items[$row['itemid']]['inheritedTags'][] = array_diff_key($row, array_flip(['itemid']));
+		}
+	}
+
 	/**
 	 * @param array      $field_names
 	 * @param array      $items
@@ -149,6 +209,10 @@ abstract class CItemGeneral extends CApiService {
 				if ($item['type'] === ITEM_TYPE_SSH && $item['authtype'] == ITEM_AUTHTYPE_PUBLICKEY
 						&& $db_item['authtype'] != ITEM_AUTHTYPE_PUBLICKEY) {
 					$item += array_intersect_key($db_item, array_flip(['publickey', 'privatekey']));
+				}
+
+				if ($item['type'] == ITEM_TYPE_TELEMETRY_QUERY) {
+					$item += array_intersect_key($db_item, array_flip(['granularity', 'lookback_limit']));
 				}
 
 				$api_input_rules['fields'] += $item_type::getUpdateValidationRulesInherited($db_item);
@@ -209,7 +273,7 @@ abstract class CItemGeneral extends CApiService {
 				$delay_types = [ITEM_TYPE_ZABBIX, ITEM_TYPE_SIMPLE, ITEM_TYPE_INTERNAL, ITEM_TYPE_ZABBIX_ACTIVE,
 					ITEM_TYPE_EXTERNAL, ITEM_TYPE_DB_MONITOR, ITEM_TYPE_IPMI, ITEM_TYPE_SSH, ITEM_TYPE_TELNET,
 					ITEM_TYPE_CALCULATED, ITEM_TYPE_JMX, ITEM_TYPE_HTTPAGENT, ITEM_TYPE_SNMP, ITEM_TYPE_SCRIPT,
-					ITEM_TYPE_BROWSER
+					ITEM_TYPE_BROWSER, ITEM_TYPE_TELEMETRY_QUERY
 				];
 
 				if (in_array($item['type'], $delay_types)) {
@@ -250,9 +314,13 @@ abstract class CItemGeneral extends CApiService {
 					$item += array_intersect_key($db_item, array_flip(['snmp_oid']));
 				}
 
-				if ($item['type'] === ITEM_TYPE_SSH && $item['authtype'] == ITEM_AUTHTYPE_PUBLICKEY
+				if ($item['type'] == ITEM_TYPE_SSH && $item['authtype'] == ITEM_AUTHTYPE_PUBLICKEY
 						&& $db_item['authtype'] != ITEM_AUTHTYPE_PUBLICKEY) {
 					$item += array_intersect_key($db_item, array_flip(['publickey', 'privatekey']));
+				}
+
+				if ($item['type'] == ITEM_TYPE_TELEMETRY_QUERY) {
+					$item += array_intersect_key($db_item, array_flip(['granularity', 'lookback_limit']));
 				}
 
 				$api_input_rules['fields'] += $item_type::getUpdateValidationRules($db_item);
@@ -281,6 +349,14 @@ abstract class CItemGeneral extends CApiService {
 							_('both username and password should be either present or empty')
 						));
 					}
+				}
+			}
+
+			if ($item['type'] == ITEM_TYPE_TRAPPER || $item['type'] == ITEM_TYPE_HTTPAGENT && $item['allow_traps'] == HTTPCHECK_ALLOW_TRAPS_ON) {
+				if ($db_item !== null && $db_item['type'] != ITEM_TYPE_TRAPPER && ($db_item['type'] != ITEM_TYPE_HTTPAGENT || $db_item['allow_traps'] != HTTPCHECK_ALLOW_TRAPS_ON)) {
+					$item['trapper_hosts'] = !array_key_exists('trapper_hosts', $item)
+						? ZBX_DEFAULT_TRAPPER_HOSTS
+						: $item['trapper_hosts'];
 				}
 			}
 
@@ -317,6 +393,36 @@ abstract class CItemGeneral extends CApiService {
 				}
 
 				$item['headers'] = $fields;
+			}
+
+			if ($item['type'] == ITEM_TYPE_TELEMETRY_QUERY) {
+				/** @var CItemTypeTelemetryQuery $item_type */
+				$path = '/'.($i + 1);
+
+				if (array_key_exists('granularity', $item)
+						&& !$item_type::validateGranularity($item, $path, $error)) {
+					self::exception(ZBX_API_ERROR_PARAMETERS, $error);
+				}
+
+				if (array_key_exists('query', $item)) {
+					$db_item_flags = $db_item === null ? [] : ['flags' => $db_item['flags']];
+
+					if (!$item_type::validateColumns($item, $path, $error)
+							|| !$item_type::validateAggregatedColumns($item, $path, $error)
+							|| !$item_type::validateFilter($item + $db_item_flags, $path, $error)
+							|| !$item_type::validateColumnsAggregatedColumnsUnique($item, $path, $error)) {
+						self::exception(ZBX_API_ERROR_PARAMETERS, $error);
+					}
+
+					$item['query'] = $item_type::convertFilterFormulaToExpression($item['query']);
+
+					if (strlen($item_type::prepareQueryFieldForDb($item['query']))
+							> DB::getFieldLength('items', 'query')) {
+						self::exception(ZBX_API_ERROR_PARAMETERS, _s('Invalid parameter "%1$s": %2$s.',
+							$path.'/query', _('value is too long')
+						));
+					}
+				}
 			}
 		}
 		unset($item);
@@ -790,6 +896,61 @@ abstract class CItemGeneral extends CApiService {
 		}
 
 		return $chunks;
+	}
+
+	/**
+	 * Validate the effective granularity and lookback limit values of inherited telemetry query items, item prototypes,
+	 * LLD rules, and LLD rule prototypes.
+	 *
+	 * An inherited entity can override these fields. As a result, a template update that is valid on its own may become
+	 * invalid when combined with a value already stored on a child item.
+	 *
+	 * @param array $items
+	 * @param array $db_items
+	 *
+	 * @throws APIException
+	 */
+	protected static function validateInheritedTelemetryQueryItems(array $items, array $db_items): void {
+		foreach ($items as $item) {
+			if ($item['type'] != ITEM_TYPE_TELEMETRY_QUERY
+					|| (!array_key_exists('granularity', $item) && !array_key_exists('lookback_limit', $item))) {
+				continue;
+			}
+
+			$item += $db_items[$item['itemid']];
+
+			if (CItemTypeTelemetryQuery::validateGranularity($item, '')) {
+				continue;
+			}
+
+			if (self::isItemPrototype()) {
+				$error = $item['host_status'] == HOST_STATUS_TEMPLATE
+					? _('Cannot update inherited item prototype with key "%1$s" on template "%2$s" because granularity cannot be greater than lookback limit.')
+					: _('Cannot update inherited item prototype with key "%1$s" on host "%2$s" because granularity cannot be greater than lookback limit.');
+			}
+			elseif (self::isDiscoveryRulePrototype()) {
+				$error = $item['host_status'] == HOST_STATUS_TEMPLATE
+					? _('Cannot update inherited discovery rule prototype with key "%1$s" on template "%2$s" because granularity cannot be greater than lookback limit.')
+					: _('Cannot update inherited discovery rule prototype with key "%1$s" on host "%2$s" because granularity cannot be greater than lookback limit.');
+			}
+			elseif (self::isItem()) {
+				$error = $item['host_status'] == HOST_STATUS_TEMPLATE
+					? _('Cannot update inherited item with key "%1$s" on template "%2$s" because granularity cannot be greater than lookback limit.')
+					: _('Cannot update inherited item with key "%1$s" on host "%2$s" because granularity cannot be greater than lookback limit.');
+			}
+			elseif (self::isDiscoveryRule()) {
+				$error = $item['host_status'] == HOST_STATUS_TEMPLATE
+					? _('Cannot update inherited discovery rule with key "%1$s" on template "%2$s" because granularity cannot be greater than lookback limit.')
+					: _('Cannot update inherited discovery rule with key "%1$s" on host "%2$s" because granularity cannot be greater than lookback limit.');
+			}
+
+			$hosts = DB::select('hosts', [
+				'output' => ['host'],
+				'hostids' => $item['hostid']
+			]);
+
+			self::exception(ZBX_API_ERROR_PARAMETERS, sprintf($error, $item['key_'], $hosts[0]['host']));
+		}
 	}
 
 	protected static function showObjectMismatchError(array $item, array $upd_db_item): void {
@@ -1452,7 +1613,13 @@ abstract class CItemGeneral extends CApiService {
 
 			// SSH item type specific fields.
 			'publickey' => DB::getDefault('items', 'publickey'),
-			'privatekey' => DB::getDefault('items', 'privatekey')
+			'privatekey' => DB::getDefault('items', 'privatekey'),
+
+			// Telemetry query
+			'time_shift' => DB::getDefault('items', 'time_shift'),
+			'lookback_limit' => DB::getDefault('items', 'lookback_limit'),
+			'granularity' => DB::getDefault('items', 'granularity'),
+			'query' => []
 		];
 
 		$value_type_field_defaults = [
@@ -2769,6 +2936,10 @@ abstract class CItemGeneral extends CApiService {
 		if (array_key_exists('headers', $item)) {
 			$item['headers'] = self::prepareHeadersForApi($item['headers'], $sortorder);
 		}
+
+		if (array_key_exists('query', $item)) {
+			$item['query'] = CItemTypeTelemetryQuery::prepareQueryFieldForApi($item['query']);
+		}
 	}
 
 	private static function prepareQueryFieldsForApi(string $query_fields, bool $sortorder): array {
@@ -2845,6 +3016,12 @@ abstract class CItemGeneral extends CApiService {
 		if (array_key_exists('headers', $item)) {
 			$item['headers'] = self::prepareHeadersForDb($item['headers']);
 		}
+
+		if (array_key_exists('query', $item)) {
+			$item['query'] = $item['query']
+				? CItemTypeTelemetryQuery::prepareQueryFieldForDb($item['query'])
+				: DB::getDefault('items', 'query');
+		}
 	}
 
 	private static function prepareQueryFieldsForDb(array $query_fields): string {
@@ -2863,5 +3040,126 @@ abstract class CItemGeneral extends CApiService {
 		unset($header);
 
 		return $headers ? implode("\r\n", $headers) : '';
+	}
+
+	public static function addInsTemplateCaches(array &$items): void {
+		$item_templates = [];
+		$item_template_links = [];
+		$item_indexes = [];
+
+		foreach ($items as $i => &$item) {
+			$item['ins_template_cache'] = [$item['hostid']];
+
+			$item_indexes[$item['itemid']] = $i;
+
+			if ($item['templateid'] != 0) {
+				$item_templates[$item['templateid']][$item['itemid']] = null;
+				$item_template_links[$item['templateid']][$item['itemid']] = [];
+			}
+		}
+		unset($item);
+
+		if ($item_templates) {
+			self::loadAncestorLinks($item_templates, $vertices);
+			self::addItemTemplateLinks($item_template_links, $item_templates, $vertices);
+
+			foreach ($item_template_links as $template_links) {
+				foreach ($template_links as $itemid => $links) {
+					$i = $item_indexes[$itemid];
+
+					$items[$i]['ins_template_cache'] =
+						array_merge($items[$i]['ins_template_cache'], array_keys($links));
+				}
+			}
+		}
+	}
+
+	public static function addDelTemplateCaches(array &$items, array $db_items): void {
+		$item_templates = [];
+		$item_template_links = [];
+		$item_indexes = [];
+
+		foreach ($items as $i => &$item) {
+			$item['del_template_cache'] = [];
+
+			$item_indexes[$item['itemid']] = $i;
+
+			$item_templates[$db_items[$item['itemid']]['templateid']][$item['itemid']] = null;
+			$item_template_links[$db_items[$item['itemid']]['templateid']][$item['itemid']] = [];
+		}
+		unset($item);
+
+		self::loadAncestorLinks($item_templates, $vertices);
+		self::addItemTemplateLinks($item_template_links, $item_templates, $vertices);
+
+		foreach ($item_template_links as $template_links) {
+			foreach ($template_links as $itemid => $links) {
+				$i = $item_indexes[$itemid];
+
+				$items[$i]['del_template_cache'] =
+					array_merge($items[$i]['del_template_cache'], array_keys($links));
+			}
+		}
+	}
+
+	protected static function loadAncestorLinks(array &$item_templates, ?array &$vertices = null): void {
+		$parent_itemids = $item_templates;
+
+		if ($vertices === null) {
+			$vertices = [];
+		}
+
+		do {
+			$options = [
+				'output' => ['itemid', 'hostid', 'templateid'],
+				'filter' => ['itemid' => array_keys($parent_itemids)]
+			];
+			$resource = DBselect(DB::makeSql('items', $options));
+
+			$parent_itemids = [];
+
+			while ($row = DBfetch($resource)) {
+				foreach ($item_templates[$row['itemid']] as &$templateid) {
+					$templateid = $row['hostid'];
+				}
+
+				if ($row['templateid'] != 0) {
+					$item_templates[$row['templateid']][$row['itemid']] = null;
+
+					$parent_itemids[$row['templateid']] = true;
+				}
+				else {
+					$vertices[$row['itemid']] = [];
+				}
+			}
+		} while ($parent_itemids);
+	}
+
+	protected static function addItemTemplateLinks(array &$item_template_links, array $item_templates,
+			array $vertices): void {
+		do {
+			$_vertices = [];
+
+			foreach ($vertices as $parent_itemid => $vertex_links) {
+				if (!array_key_exists($parent_itemid, $item_templates)) {
+					continue;
+				}
+
+				foreach ($item_templates[$parent_itemid] as $itemid => $templateid) {
+					if (!array_key_exists($itemid, $_vertices)) {
+						$_vertices[$itemid] = [];
+					}
+
+					$_vertices[$itemid] += [$templateid => true] + $vertex_links;
+
+					if (array_key_exists($parent_itemid, $item_template_links)
+							&& array_key_exists($itemid, $item_template_links[$parent_itemid])) {
+						$item_template_links[$parent_itemid][$itemid] = $_vertices[$itemid];
+					}
+				}
+			}
+
+			$vertices = $_vertices;
+		} while ($vertices);
 	}
 }

@@ -17,9 +17,9 @@ package com.zabbix.gateway;
 class GeneralInformation
 {
 	static final String APPLICATION_NAME = "Zabbix Java Gateway";
-	static final String REVISION_DATE = "29 July 2026";
-	static final String REVISION = "3c950006297";
-	static final String VERSION = "7.4.13";
+	static final String REVISION_DATE = "4 November 2026";
+	static final String REVISION = "c81e276e505";
+	static final String VERSION = "8.0.0";
 
 	static void printVersion()
 	{

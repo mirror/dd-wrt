@@ -58,6 +58,7 @@ static zbx_db_table_t	tables[] = {
 			{"roleid", "NULL", "role", "roleid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"userdirectoryid", "NULL", "userdirectory", "userdirectoryid", 0, ZBX_TYPE_ID, 0, 0},
 			{"ts_provisioned", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"default_maintenance_period", "1h", NULL, NULL, 32, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{0}
 		},
 		"username"
@@ -336,6 +337,11 @@ static zbx_db_table_t	tables[] = {
 			{"lifetime_type", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"enabled_lifetime_type", "2", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"enabled_lifetime", "0", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"query", "{}", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL | ZBX_PROXY, 0},
+			{"time_shift", "15s", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
+			{"lookback_limit", "10m", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
+			{"granularity", "15s", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
+			{"storage_mode", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{0}
 		},
 		NULL
@@ -443,7 +449,9 @@ static zbx_db_table_t	tables[] = {
 			{"debug_mode", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"userdirectoryid", "NULL", "userdirectory", "userdirectoryid", 0, ZBX_TYPE_ID, 0, 0},
 			{"mfa_status", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"mfaid", NULL, "mfa", "mfaid", 0, ZBX_TYPE_ID, 0 , 0},
+			{"mfaid", NULL, "mfa", "mfaid", 0, ZBX_TYPE_ID, 0, 0},
+			{"proxy_mode", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"proxy_group_mode", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		"name"
@@ -658,21 +666,17 @@ static zbx_db_table_t	tables[] = {
 			{"description", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"url", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"status", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"value", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"priority", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"lastchange", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"comments", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
-			{"error", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"templateid", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, 0, 0},
 			{"type", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"state", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"flags", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"recovery_mode", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"recovery_expression", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"correlation_mode", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"correlation_tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"manual_close", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"opdata", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"opdata", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"discover", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"event_name", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"uuid", "", NULL, NULL, 32, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
@@ -684,8 +688,8 @@ static zbx_db_table_t	tables[] = {
 	{"trigger_depends", "triggerdepid", 0,
 		{
 			{"triggerdepid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
-			{"triggerid_down", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
-			{"triggerid_up", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"triggerid_down", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"triggerid_up", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{0}
 		},
 		"triggerid_down,triggerid_up"
@@ -1079,6 +1083,15 @@ static zbx_db_table_t	tables[] = {
 		},
 		"maintenanceid,groupid"
 	},
+	{"maintenance_trigger", "maintenance_triggerid", 0,
+		{
+			{"maintenance_triggerid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"maintenanceid", NULL, "maintenances", "maintenanceid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"triggerid", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{0}
+		},
+		"maintenanceid,triggerid"
+	},
 	{"timeperiods", "timeperiodid", 0,
 		{
 			{"timeperiodid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
@@ -1108,6 +1121,7 @@ static zbx_db_table_t	tables[] = {
 			{"regexpid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"name", "", NULL, NULL, 128, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{"test_string", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
+			{"description", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		"name"
@@ -1116,7 +1130,7 @@ static zbx_db_table_t	tables[] = {
 		{
 			{"expressionid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"regexpid", NULL, "regexps", "regexpid", 0, ZBX_TYPE_ID, ZBX_NOTNULL | ZBX_PROXY, ZBX_FK_CASCADE_DELETE},
-			{"expression", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
+			{"expression", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{"expression_type", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{"exp_delimiter", "", NULL, NULL, 1, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{"case_sensitive", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL | ZBX_PROXY, 0},
@@ -1220,6 +1234,16 @@ static zbx_db_table_t	tables[] = {
 		},
 		NULL
 	},
+	{"history_json", "itemid,clock,ns", 0,
+		{
+			{"itemid", NULL, "items", "itemid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"clock", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"ns", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"value", NULL, NULL, NULL, 0, ZBX_TYPE_JSON, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
 	{"proxy_history", "id", 0,
 		{
 			{"id", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
@@ -1268,6 +1292,7 @@ static zbx_db_table_t	tables[] = {
 			{"ns", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"name", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"severity", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"flags", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		NULL
@@ -1307,7 +1332,7 @@ static zbx_db_table_t	tables[] = {
 	{"acknowledges", "acknowledgeid", 0,
 		{
 			{"acknowledgeid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
-			{"userid", NULL, "users", "userid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"userid", NULL, "users", "userid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
 			{"clock", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"message", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
@@ -1316,6 +1341,9 @@ static zbx_db_table_t	tables[] = {
 			{"new_severity", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"suppress_until", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"taskid", NULL, "task", "taskid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
+			{"maintenanceid", NULL, "maintenances", "maintenanceid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
+			{"details", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{0}
 		},
 		NULL
@@ -1381,7 +1409,7 @@ static zbx_db_table_t	tables[] = {
 	{"dhosts", "dhostid", 0,
 		{
 			{"dhostid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
-			{"druleid", NULL, "drules", "druleid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"druleid", NULL, "drules", "druleid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"status", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"lastup", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"lastdown", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
@@ -1392,13 +1420,13 @@ static zbx_db_table_t	tables[] = {
 	{"dservices", "dserviceid", 0,
 		{
 			{"dserviceid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
-			{"dhostid", NULL, "dhosts", "dhostid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"dhostid", NULL, "dhosts", "dhostid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"port", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"status", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"lastup", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"lastdown", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"dcheckid", NULL, "dchecks", "dcheckid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"dcheckid", NULL, "dchecks", "dcheckid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"ip", "", NULL, NULL, 39, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"dns", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{0}
@@ -1522,10 +1550,9 @@ static zbx_db_table_t	tables[] = {
 	},
 	{"housekeeper", "housekeeperid", 0,
 		{
-			{"housekeeperid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
-			{"tablename", "", NULL, NULL, 64, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
-			{"field", "", NULL, NULL, 64, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
-			{"value", NULL, "items", "value", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"housekeeperid", NULL, NULL, NULL, 0, ZBX_TYPE_UINT, ZBX_NOTNULL, 0},
+			{"object", NULL, NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"objectid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{0}
 		},
 		NULL
@@ -1663,6 +1690,7 @@ static zbx_db_table_t	tables[] = {
 			{"triggerid", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"automatic", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		NULL
@@ -1685,7 +1713,7 @@ static zbx_db_table_t	tables[] = {
 			{"objectid", "0", NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"clock", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"ns", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"r_eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
+			{"r_eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, 0, 0},
 			{"r_clock", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"r_ns", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"correlationid", NULL, "correlation", "correlationid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
@@ -1694,6 +1722,8 @@ static zbx_db_table_t	tables[] = {
 			{"acknowledged", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"severity", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"cause_eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, 0, 0},
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
+			{"flags", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		NULL
@@ -1722,10 +1752,11 @@ static zbx_db_table_t	tables[] = {
 	{"event_recovery", "eventid", 0,
 		{
 			{"eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
-			{"r_eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"r_eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"c_eventid", NULL, "events", "eventid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"correlationid", NULL, "correlation", "correlationid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"userid", NULL, "users", "userid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{0}
 		},
 		NULL
@@ -1949,7 +1980,7 @@ static zbx_db_table_t	tables[] = {
 			{"private", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"templateid", NULL, "hosts", "hostid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"display_period", "30", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"auto_start", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"auto_start", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"uuid", "", NULL, NULL, 32, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{0}
 		},
@@ -2008,7 +2039,7 @@ static zbx_db_table_t	tables[] = {
 			{"type", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"name", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"value_int", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"value_str", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"value_str", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
 			{"value_groupid", NULL, "hstgrp", "groupid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"value_hostid", NULL, "hosts", "hostid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"value_itemid", NULL, "items", "itemid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
@@ -2038,6 +2069,7 @@ static zbx_db_table_t	tables[] = {
 			{"maintenanceid", NULL, "maintenances", "maintenanceid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"suppress_until", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"userid", NULL, "users", "userid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{0}
 		},
 		"eventid,maintenanceid"
@@ -2049,6 +2081,16 @@ static zbx_db_table_t	tables[] = {
 			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"operator", "2", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"maintenance_eventname", "maintenance_eventnameid", 0,
+		{
+			{"maintenance_eventnameid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"maintenanceid", NULL, "maintenances", "maintenanceid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"operator", "2", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"value", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{0}
 		},
 		NULL
@@ -2070,6 +2112,14 @@ static zbx_db_table_t	tables[] = {
 			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"automatic", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"host_template_cache", "hostid,link_hostid", 0,
+		{
+			{"hostid", NULL, "hosts", "hostid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"link_hostid", NULL, "hosts", "hostid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
 			{0}
 		},
 		NULL
@@ -2107,7 +2157,8 @@ static zbx_db_table_t	tables[] = {
 			{"authprotocol", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{"privprotocol", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{"contextname", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
-			{"max_repetitions", "10", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL | ZBX_PROXY, 0},
+			{"max_repetitions", "10", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
+			{"retries", "5", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{0}
 		},
 		NULL
@@ -2250,7 +2301,7 @@ static zbx_db_table_t	tables[] = {
 			{"type", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"name", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"value_int", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"value_str", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"value_str", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"value_moduleid", NULL, "module", "moduleid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{"value_serviceid", NULL, "services", "serviceid", 0, ZBX_TYPE_ID, 0, ZBX_FK_CASCADE_DELETE},
 			{0}
@@ -2269,6 +2320,7 @@ static zbx_db_table_t	tables[] = {
 			{"expires_at", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"created_at", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"creator_userid", NULL, "users", "userid", 0, ZBX_TYPE_ID, 0, 0},
+			{"auth_scheme", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		"token"
@@ -2279,6 +2331,14 @@ static zbx_db_table_t	tables[] = {
 			{"itemid", NULL, "items", "itemid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
 			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"item_template_cache", "itemid,link_hostid", 0,
+		{
+			{"itemid", NULL, "items", "itemid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"link_hostid", NULL, "hosts", "hostid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
 			{0}
 		},
 		NULL
@@ -2509,17 +2569,20 @@ static zbx_db_table_t	tables[] = {
 			{"username_attribute", "", NULL, NULL, 128, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"sp_entityid", "", NULL, NULL, 1024, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"nameid_format", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
-			{"sign_messages", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"sign_assertions", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"sign_authn_requests", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"sign_logout_requests", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
-			{"sign_logout_responses", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"sign_messages", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"sign_assertions", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"sign_authn_requests", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"sign_logout_requests", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"sign_logout_responses", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"encrypt_nameid", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"encrypt_assertions", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
 			{"group_name", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"user_username", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"user_lastname", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
 			{"scim_status", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"idp_certificate", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
+			{"sp_certificate", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
+			{"sp_private_key", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		NULL
@@ -2655,6 +2718,8 @@ static zbx_db_table_t	tables[] = {
 			{"local_port", "10051", NULL, NULL, 64, ZBX_TYPE_CHAR, ZBX_NOTNULL | ZBX_PROXY, 0},
 			{"proxy_groupid", NULL, "proxy_group", "proxy_groupid", 0, ZBX_TYPE_ID, 0, 0},
 			{"timeout_browser", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"timeout_telemetry_query", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"apm", "{}", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
 			{0}
 		},
 		"name"
@@ -2704,6 +2769,35 @@ static zbx_db_table_t	tables[] = {
 			{0}
 		},
 		"hostid"
+	},
+	{"usrgrp_proxy", "usrgrp_proxyid", 0,
+		{
+			{"usrgrp_proxyid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"usrgrpid", NULL, "usrgrp", "usrgrpid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"proxyid", NULL, "proxy", "proxyid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{0}
+		},
+		"usrgrpid,proxyid"
+	},
+	{"usrgrp_proxy_group", "usrgrp_proxy_groupid", 0,
+		{
+			{"usrgrp_proxy_groupid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"usrgrpid", NULL, "usrgrp", "usrgrpid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"proxy_groupid", NULL, "proxy_group", "proxy_groupid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{0}
+		},
+		"usrgrpid,proxy_groupid"
+	},
+	{"usrgrp_apm_filter", "usrgrp_apm_filterid", 0,
+		{
+			{"usrgrp_apm_filterid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"usrgrpid", NULL, "usrgrp", "usrgrpid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"attribute_key", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"signal_type", "-1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
 	},
 	{"mfa", "mfaid", 0,
 		{
@@ -2755,6 +2849,192 @@ static zbx_db_table_t	tables[] = {
 		},
 		NULL
 	},
+	{"dpop_jti_cache", "jti", 0,
+		{
+			{"jti", "", NULL, NULL, 36, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"expires_at", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"device", "deviceid", 0,
+		{
+			{"deviceid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"userid", NULL, "users", "userid", 0, ZBX_TYPE_ID, 0, 0},
+			{"uuid", "", NULL, NULL, 36, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"name", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"status", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"push_token", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"activated_at", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		"uuid"
+	},
+	{"token_device", "tokenid", 0,
+		{
+			{"tokenid", NULL, "token", "tokenid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"deviceid", NULL, "device", "deviceid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"device_key", "device_keyid", 0,
+		{
+			{"device_keyid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"deviceid", NULL, "device", "deviceid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"scope", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"kid", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"key_", "", NULL, NULL, 512, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"active", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"created_at", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"device_enrollment_token", "deviceid", 0,
+		{
+			{"deviceid", NULL, "device", "deviceid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"token", "", NULL, NULL, 128, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"expires_at", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		"token"
+	},
+	{"trigger_rtdata", "triggerid", 0,
+		{
+			{"triggerid", NULL, "triggers", "triggerid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"value", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"state", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"lastchange", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"error", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_rule", "cep_ruleid", 0,
+		{
+			{"cep_ruleid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"name", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"description", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
+			{"evaltype", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"formula", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"status", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"stop", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"sortorder", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_rule_rtdata", "cep_ruleid", 0,
+		{
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, ZBX_FK_CASCADE_DELETE},
+			{"error", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_condition", "cep_conditionid", 0,
+		{
+			{"cep_conditionid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"type", "25", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"operator", "12", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"event_name", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"tag_value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"host_name", "", NULL, NULL, 128, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"host_group_name", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"time_period", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"severity", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_rule_window", "cep_ruleid", 0,
+		{
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"type", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"duration", "10m", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"capacity", "0", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"script", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
+			{"group_by_host_group", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"group_by_host", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"group_by_tags", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"tags", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"event_count_tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_window", "cep_windowid", 0,
+		{
+			{"cep_windowid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"cep_ruleid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"group_by", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"groupid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, 0, 0},
+			{"hostid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, 0, 0},
+			{"tags", "", NULL, NULL, ZBX_TYPE_TEXT_LEN, ZBX_TYPE_TEXT, ZBX_NOTNULL, 0},
+			{"tags_value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"created_at", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_window_event", "cep_windowid,eventid", 0,
+		{
+			{"cep_windowid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"eventid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"event_index", "0", NULL, NULL, 0, ZBX_TYPE_UINT, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_operation", "cep_operationid", 0,
+		{
+			{"cep_operationid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"cep_ruleid", NULL, "cep_rule", "cep_ruleid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"execute_when", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"type", "1", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"evaltype", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"formula", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"event_name", "", NULL, NULL, 2048, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"new_tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"tag_value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"severity", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"suppress_duration", "0", NULL, NULL, 32, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"sortorder", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"scope", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"scope_evaltype", "0", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"scope_formula", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_operation_condition", "cep_operation_conditionid", 0,
+		{
+			{"cep_operation_conditionid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"cep_operationid", NULL, "cep_operation", "cep_operationid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"type", "29", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"operator", "10", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"tag_value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
+	{"cep_operation_scope_condition", "cep_operation_scope_conditionid", 0,
+		{
+			{"cep_operation_scope_conditionid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"cep_operationid", NULL, "cep_operation", "cep_operationid", 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
+			{"type", "29", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"operator", "10", NULL, NULL, 0, ZBX_TYPE_INT, ZBX_NOTNULL, 0},
+			{"tag", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{"tag_value", "", NULL, NULL, 255, ZBX_TYPE_CHAR, ZBX_NOTNULL, 0},
+			{0}
+		},
+		NULL
+	},
 	{"dbversion", "dbversionid", 0,
 		{
 			{"dbversionid", NULL, NULL, NULL, 0, ZBX_TYPE_ID, ZBX_NOTNULL, 0},
@@ -2771,27 +3051,44 @@ static zbx_db_table_t	tables[] = {
 
 static const zbx_db_table_changelog_t	changelog_tables[] =
 {
-	{"item_tag", 4},
-	{"trigger_tag", 6},
-	{"triggers", 5},
-	{"httpstep", 14},
-	{"connector", 17},
-	{"functions", 7},
-	{"httptestitem", 13},
-	{"item_preproc", 8},
+	{"proxy", 19},
 	{"httpstep_field", 15},
-	{"httptest", 11},
+	{"cep_condition", 24},
+	{"item_tag", 4},
+	{"host_proxy", 21},
+	{"triggers", 5},
+	{"cep_operation_condition", 27},
+	{"host_tag", 2},
+	{"cep_operation_scope_condition", 28},
+	{"proxy_group", 20},
+	{"cep_operation", 26},
+	{"trigger_depends", 22},
+	{"httptestitem", 13},
+	{"trigger_tag", 6},
 	{"drules", 9},
 	{"hosts", 1},
-	{"proxy", 19},
-	{"proxy_group", 20},
-	{"httpstepitem", 16},
+	{"connector", 17},
 	{"connector_tag", 18},
-	{"host_proxy", 21},
+	{"httptest", 11},
 	{"items", 3},
+	{"cep_rule_window", 25},
+	{"httpstep", 14},
+	{"cep_rule", 23},
+	{"httpstepitem", 16},
 	{"httptest_field", 12},
+	{"functions", 7},
+	{"item_preproc", 8},
 	{"dchecks", 10},
-	{"host_tag", 2},
+	{0}
+};
+
+static const zbx_db_table_housekeeper_t	housekeeper_tables[] =
+{
+	{"triggers", 1},
+	{"dhosts", 3},
+	{"services", 2},
+	{"items", 0},
+	{"dservices", 4},
 	{0}
 };
 #if defined(HAVE_SQLITE3)
@@ -2830,6 +3127,7 @@ timezone varchar(50) DEFAULT 'default' NOT NULL,\n\
 roleid bigint DEFAULT NULL NULL REFERENCES role (roleid) ON DELETE CASCADE,\n\
 userdirectoryid bigint DEFAULT NULL NULL REFERENCES userdirectory (userdirectoryid),\n\
 ts_provisioned integer DEFAULT '0' NOT NULL,\n\
+default_maintenance_period varchar(32) DEFAULT '1h' NOT NULL,\n\
 PRIMARY KEY (userid)\n\
 );\n\
 CREATE UNIQUE INDEX users_1 ON users (username);\n\
@@ -3100,6 +3398,11 @@ uuid varchar(32) DEFAULT '' NOT NULL,\n\
 lifetime_type integer DEFAULT '0' NOT NULL,\n\
 enabled_lifetime_type integer DEFAULT '2' NOT NULL,\n\
 enabled_lifetime varchar(255) DEFAULT '0' NOT NULL,\n\
+query text DEFAULT '{}' NOT NULL,\n\
+time_shift varchar(255) DEFAULT '15s' NOT NULL,\n\
+lookback_limit varchar(255) DEFAULT '10m' NOT NULL,\n\
+granularity varchar(255) DEFAULT '15s' NOT NULL,\n\
+storage_mode integer DEFAULT '0' NOT NULL,\n\
 PRIMARY KEY (itemid)\n\
 );\n\
 CREATE INDEX items_1 ON items (hostid,key_);\n\
@@ -3202,6 +3505,8 @@ debug_mode integer DEFAULT '0' NOT NULL,\n\
 userdirectoryid bigint DEFAULT NULL NULL REFERENCES userdirectory (userdirectoryid),\n\
 mfa_status integer DEFAULT '0' NOT NULL,\n\
 mfaid bigint  NULL REFERENCES mfa (mfaid),\n\
+proxy_mode integer DEFAULT '1' NOT NULL,\n\
+proxy_group_mode integer DEFAULT '1' NOT NULL,\n\
 PRIMARY KEY (usrgrpid)\n\
 );\n\
 CREATE UNIQUE INDEX usrgrp_1 ON usrgrp (name);\n\
@@ -3390,21 +3695,17 @@ expression varchar(2048) DEFAULT '' NOT NULL,\n\
 description varchar(255) DEFAULT '' NOT NULL,\n\
 url varchar(2048) DEFAULT '' NOT NULL,\n\
 status integer DEFAULT '0' NOT NULL,\n\
-value integer DEFAULT '0' NOT NULL,\n\
 priority integer DEFAULT '0' NOT NULL,\n\
-lastchange integer DEFAULT '0' NOT NULL,\n\
 comments text DEFAULT '' NOT NULL,\n\
-error varchar(2048) DEFAULT '' NOT NULL,\n\
 templateid bigint  NULL REFERENCES triggers (triggerid),\n\
 type integer DEFAULT '0' NOT NULL,\n\
-state integer DEFAULT '0' NOT NULL,\n\
 flags integer DEFAULT '0' NOT NULL,\n\
 recovery_mode integer DEFAULT '0' NOT NULL,\n\
 recovery_expression varchar(2048) DEFAULT '' NOT NULL,\n\
 correlation_mode integer DEFAULT '0' NOT NULL,\n\
 correlation_tag varchar(255) DEFAULT '' NOT NULL,\n\
 manual_close integer DEFAULT '0' NOT NULL,\n\
-opdata varchar(255) DEFAULT '' NOT NULL,\n\
+opdata varchar(2048) DEFAULT '' NOT NULL,\n\
 discover integer DEFAULT '0' NOT NULL,\n\
 event_name varchar(2048) DEFAULT '' NOT NULL,\n\
 uuid varchar(32) DEFAULT '' NOT NULL,\n\
@@ -3412,13 +3713,12 @@ url_name varchar(64) DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (triggerid)\n\
 );\n\
 CREATE INDEX triggers_1 ON triggers (status);\n\
-CREATE INDEX triggers_2 ON triggers (value,lastchange);\n\
 CREATE INDEX triggers_3 ON triggers (templateid);\n\
 CREATE INDEX triggers_4 ON triggers (uuid);\n\
 CREATE TABLE trigger_depends (\n\
 triggerdepid bigint  NOT NULL,\n\
-triggerid_down bigint  NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,\n\
-triggerid_up bigint  NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,\n\
+triggerid_down bigint  NOT NULL REFERENCES triggers (triggerid),\n\
+triggerid_up bigint  NOT NULL REFERENCES triggers (triggerid),\n\
 PRIMARY KEY (triggerdepid)\n\
 );\n\
 CREATE UNIQUE INDEX trigger_depends_1 ON trigger_depends (triggerid_down,triggerid_up);\n\
@@ -3784,6 +4084,14 @@ PRIMARY KEY (maintenance_groupid)\n\
 );\n\
 CREATE UNIQUE INDEX maintenances_groups_1 ON maintenances_groups (maintenanceid,groupid);\n\
 CREATE INDEX maintenances_groups_2 ON maintenances_groups (groupid);\n\
+CREATE TABLE maintenance_trigger (\n\
+maintenance_triggerid bigint  NOT NULL,\n\
+maintenanceid bigint  NOT NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,\n\
+triggerid bigint  NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,\n\
+PRIMARY KEY (maintenance_triggerid)\n\
+);\n\
+CREATE UNIQUE INDEX maintenance_trigger_1 ON maintenance_trigger (maintenanceid,triggerid);\n\
+CREATE INDEX maintenance_trigger_2 ON maintenance_trigger (triggerid);\n\
 CREATE TABLE timeperiods (\n\
 timeperiodid bigint  NOT NULL,\n\
 timeperiod_type integer DEFAULT '0' NOT NULL,\n\
@@ -3808,13 +4116,14 @@ CREATE TABLE regexps (\n\
 regexpid bigint  NOT NULL,\n\
 name varchar(128) DEFAULT '' NOT NULL,\n\
 test_string text DEFAULT '' NOT NULL,\n\
+description text DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (regexpid)\n\
 );\n\
 CREATE UNIQUE INDEX regexps_1 ON regexps (name);\n\
 CREATE TABLE expressions (\n\
 expressionid bigint  NOT NULL,\n\
 regexpid bigint  NOT NULL REFERENCES regexps (regexpid) ON DELETE CASCADE,\n\
-expression varchar(255) DEFAULT '' NOT NULL,\n\
+expression varchar(2048) DEFAULT '' NOT NULL,\n\
 expression_type integer DEFAULT '0' NOT NULL,\n\
 exp_delimiter varchar(1) DEFAULT '' NOT NULL,\n\
 case_sensitive integer DEFAULT '0' NOT NULL,\n\
@@ -3901,6 +4210,13 @@ ns integer DEFAULT '0' NOT NULL,\n\
 value longblob DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (itemid,clock,ns)\n\
 );\n\
+CREATE TABLE history_json (\n\
+itemid bigint  NOT NULL,\n\
+clock integer DEFAULT '0' NOT NULL,\n\
+ns integer DEFAULT '0' NOT NULL,\n\
+value jsonb  NOT NULL,\n\
+PRIMARY KEY (itemid,clock,ns)\n\
+);\n\
 CREATE TABLE proxy_history (\n\
 id bigint  NOT NULL,\n\
 itemid bigint  NOT NULL,\n\
@@ -3945,6 +4261,7 @@ acknowledged integer DEFAULT '0' NOT NULL,\n\
 ns integer DEFAULT '0' NOT NULL,\n\
 name varchar(2048) DEFAULT '' NOT NULL,\n\
 severity integer DEFAULT '0' NOT NULL,\n\
+flags integer DEFAULT '0' NOT NULL,\n\
 PRIMARY KEY (eventid)\n\
 );\n\
 CREATE INDEX events_1 ON events (source,object,objectid,clock);\n\
@@ -3975,7 +4292,7 @@ PRIMARY KEY (itemid,clock)\n\
 );\n\
 CREATE TABLE acknowledges (\n\
 acknowledgeid bigint  NOT NULL,\n\
-userid bigint  NOT NULL REFERENCES users (userid) ON DELETE CASCADE,\n\
+userid bigint  NULL,\n\
 eventid bigint  NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,\n\
 clock integer DEFAULT '0' NOT NULL,\n\
 message varchar(2048) DEFAULT '' NOT NULL,\n\
@@ -3984,6 +4301,9 @@ old_severity integer DEFAULT '0' NOT NULL,\n\
 new_severity integer DEFAULT '0' NOT NULL,\n\
 suppress_until integer DEFAULT '0' NOT NULL,\n\
 taskid bigint  NULL,\n\
+maintenanceid bigint  NULL,\n\
+details varchar(2048) DEFAULT '' NOT NULL,\n\
+cep_ruleid bigint  NULL,\n\
 PRIMARY KEY (acknowledgeid)\n\
 );\n\
 CREATE INDEX acknowledges_1 ON acknowledges (userid);\n\
@@ -4047,7 +4367,7 @@ PRIMARY KEY (id)\n\
 CREATE INDEX proxy_autoreg_host_1 ON proxy_autoreg_host (clock);\n\
 CREATE TABLE dhosts (\n\
 dhostid bigint  NOT NULL,\n\
-druleid bigint  NOT NULL REFERENCES drules (druleid) ON DELETE CASCADE,\n\
+druleid bigint  NOT NULL REFERENCES drules (druleid),\n\
 status integer DEFAULT '0' NOT NULL,\n\
 lastup integer DEFAULT '0' NOT NULL,\n\
 lastdown integer DEFAULT '0' NOT NULL,\n\
@@ -4056,13 +4376,13 @@ PRIMARY KEY (dhostid)\n\
 CREATE INDEX dhosts_1 ON dhosts (druleid);\n\
 CREATE TABLE dservices (\n\
 dserviceid bigint  NOT NULL,\n\
-dhostid bigint  NOT NULL REFERENCES dhosts (dhostid) ON DELETE CASCADE,\n\
+dhostid bigint  NOT NULL REFERENCES dhosts (dhostid),\n\
 value varchar(255) DEFAULT '' NOT NULL,\n\
 port integer DEFAULT '0' NOT NULL,\n\
 status integer DEFAULT '0' NOT NULL,\n\
 lastup integer DEFAULT '0' NOT NULL,\n\
 lastdown integer DEFAULT '0' NOT NULL,\n\
-dcheckid bigint  NOT NULL REFERENCES dchecks (dcheckid) ON DELETE CASCADE,\n\
+dcheckid bigint  NOT NULL REFERENCES dchecks (dcheckid),\n\
 ip varchar(39) DEFAULT '' NOT NULL,\n\
 dns varchar(255) DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (dserviceid)\n\
@@ -4177,11 +4497,9 @@ poc_2_notes text DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (hostid)\n\
 );\n\
 CREATE TABLE housekeeper (\n\
-housekeeperid bigint  NOT NULL,\n\
-tablename varchar(64) DEFAULT '' NOT NULL,\n\
-field varchar(64) DEFAULT '' NOT NULL,\n\
-value bigint  NOT NULL,\n\
-PRIMARY KEY (housekeeperid)\n\
+housekeeperid integer  NOT NULL PRIMARY KEY AUTOINCREMENT,\n\
+object integer  NOT NULL,\n\
+objectid bigint  NOT NULL\n\
 );\n\
 CREATE TABLE images (\n\
 imageid bigint  NOT NULL,\n\
@@ -4294,6 +4612,7 @@ triggertagid bigint  NOT NULL,\n\
 triggerid bigint  NOT NULL REFERENCES triggers (triggerid),\n\
 tag varchar(255) DEFAULT '' NOT NULL,\n\
 value varchar(255) DEFAULT '' NOT NULL,\n\
+automatic integer DEFAULT '0' NOT NULL,\n\
 PRIMARY KEY (triggertagid)\n\
 );\n\
 CREATE INDEX trigger_tag_1 ON trigger_tag (triggerid);\n\
@@ -4312,7 +4631,7 @@ object integer DEFAULT '0' NOT NULL,\n\
 objectid bigint DEFAULT '0' NOT NULL,\n\
 clock integer DEFAULT '0' NOT NULL,\n\
 ns integer DEFAULT '0' NOT NULL,\n\
-r_eventid bigint  NULL REFERENCES events (eventid) ON DELETE CASCADE,\n\
+r_eventid bigint  NULL REFERENCES events (eventid),\n\
 r_clock integer DEFAULT '0' NOT NULL,\n\
 r_ns integer DEFAULT '0' NOT NULL,\n\
 correlationid bigint  NULL,\n\
@@ -4321,6 +4640,8 @@ name varchar(2048) DEFAULT '' NOT NULL,\n\
 acknowledged integer DEFAULT '0' NOT NULL,\n\
 severity integer DEFAULT '0' NOT NULL,\n\
 cause_eventid bigint  NULL REFERENCES events (eventid),\n\
+cep_ruleid bigint  NULL,\n\
+flags integer DEFAULT '0' NOT NULL,\n\
 PRIMARY KEY (eventid)\n\
 );\n\
 CREATE INDEX problem_1 ON problem (source,object,objectid);\n\
@@ -4347,10 +4668,11 @@ CREATE INDEX tag_filter_1 ON tag_filter (usrgrpid);\n\
 CREATE INDEX tag_filter_2 ON tag_filter (groupid);\n\
 CREATE TABLE event_recovery (\n\
 eventid bigint  NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,\n\
-r_eventid bigint  NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,\n\
+r_eventid bigint  NOT NULL REFERENCES events (eventid),\n\
 c_eventid bigint  NULL REFERENCES events (eventid) ON DELETE CASCADE,\n\
 correlationid bigint  NULL,\n\
 userid bigint  NULL,\n\
+cep_ruleid bigint  NULL,\n\
 PRIMARY KEY (eventid)\n\
 );\n\
 CREATE INDEX event_recovery_1 ON event_recovery (r_eventid);\n\
@@ -4530,7 +4852,7 @@ userid bigint  NULL REFERENCES users (userid),\n\
 private integer DEFAULT '1' NOT NULL,\n\
 templateid bigint  NULL REFERENCES hosts (hostid) ON DELETE CASCADE,\n\
 display_period integer DEFAULT '30' NOT NULL,\n\
-auto_start integer DEFAULT '1' NOT NULL,\n\
+auto_start integer DEFAULT '0' NOT NULL,\n\
 uuid varchar(32) DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (dashboardid)\n\
 );\n\
@@ -4583,7 +4905,7 @@ widgetid bigint  NOT NULL REFERENCES widget (widgetid) ON DELETE CASCADE,\n\
 type integer DEFAULT '0' NOT NULL,\n\
 name varchar(255) DEFAULT '' NOT NULL,\n\
 value_int integer DEFAULT '0' NOT NULL,\n\
-value_str varchar(2048) DEFAULT '' NOT NULL,\n\
+value_str text DEFAULT '' NOT NULL,\n\
 value_groupid bigint  NULL REFERENCES hstgrp (groupid) ON DELETE CASCADE,\n\
 value_hostid bigint  NULL REFERENCES hosts (hostid) ON DELETE CASCADE,\n\
 value_itemid bigint  NULL REFERENCES items (itemid) ON DELETE CASCADE,\n\
@@ -4615,15 +4937,17 @@ PRIMARY KEY (taskid)\n\
 CREATE TABLE event_suppress (\n\
 event_suppressid bigint  NOT NULL,\n\
 eventid bigint  NOT NULL REFERENCES events (eventid) ON DELETE CASCADE,\n\
-maintenanceid bigint  NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,\n\
+maintenanceid bigint  NULL,\n\
 suppress_until integer DEFAULT '0' NOT NULL,\n\
 userid bigint  NULL REFERENCES users (userid) ON DELETE CASCADE,\n\
+cep_ruleid bigint  NULL,\n\
 PRIMARY KEY (event_suppressid)\n\
 );\n\
 CREATE UNIQUE INDEX event_suppress_1 ON event_suppress (eventid,maintenanceid);\n\
 CREATE INDEX event_suppress_2 ON event_suppress (suppress_until);\n\
 CREATE INDEX event_suppress_3 ON event_suppress (maintenanceid);\n\
 CREATE INDEX event_suppress_4 ON event_suppress (userid);\n\
+CREATE INDEX event_suppress_5 ON event_suppress (cep_ruleid);\n\
 CREATE TABLE maintenance_tag (\n\
 maintenancetagid bigint  NOT NULL,\n\
 maintenanceid bigint  NOT NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,\n\
@@ -4633,6 +4957,14 @@ value varchar(255) DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (maintenancetagid)\n\
 );\n\
 CREATE INDEX maintenance_tag_1 ON maintenance_tag (maintenanceid);\n\
+CREATE TABLE maintenance_eventname (\n\
+maintenance_eventnameid bigint  NOT NULL,\n\
+maintenanceid bigint  NOT NULL REFERENCES maintenances (maintenanceid) ON DELETE CASCADE,\n\
+operator integer DEFAULT '2' NOT NULL,\n\
+value varchar(2048) DEFAULT '' NOT NULL,\n\
+PRIMARY KEY (maintenance_eventnameid)\n\
+);\n\
+CREATE INDEX maintenance_eventname_1 ON maintenance_eventname (maintenanceid);\n\
 CREATE TABLE lld_macro_path (\n\
 lld_macro_pathid bigint  NOT NULL,\n\
 itemid bigint  NOT NULL REFERENCES items (itemid) ON DELETE CASCADE,\n\
@@ -4650,6 +4982,12 @@ automatic integer DEFAULT '0' NOT NULL,\n\
 PRIMARY KEY (hosttagid)\n\
 );\n\
 CREATE INDEX host_tag_1 ON host_tag (hostid);\n\
+CREATE TABLE host_template_cache (\n\
+hostid bigint  NOT NULL REFERENCES hosts (hostid) ON DELETE CASCADE,\n\
+link_hostid bigint  NOT NULL REFERENCES hosts (hostid) ON DELETE CASCADE,\n\
+PRIMARY KEY (hostid,link_hostid)\n\
+);\n\
+CREATE INDEX host_template_cache_1 ON host_template_cache (link_hostid);\n\
 CREATE TABLE config_autoreg_tls (\n\
 autoreg_tlsid bigint  NOT NULL,\n\
 tls_psk_identity varchar(128) DEFAULT '' NOT NULL,\n\
@@ -4677,7 +5015,8 @@ privpassphrase varchar(64) DEFAULT '' NOT NULL,\n\
 authprotocol integer DEFAULT '0' NOT NULL,\n\
 privprotocol integer DEFAULT '0' NOT NULL,\n\
 contextname varchar(255) DEFAULT '' NOT NULL,\n\
-max_repetitions integer DEFAULT '10' NOT NULL,\n\
+max_repetitions varchar(255) DEFAULT '10' NOT NULL,\n\
+retries varchar(255) DEFAULT '5' NOT NULL,\n\
 PRIMARY KEY (interfaceid)\n\
 );\n\
 CREATE TABLE lld_override (\n\
@@ -4782,7 +5121,7 @@ roleid bigint  NOT NULL REFERENCES role (roleid) ON DELETE CASCADE,\n\
 type integer DEFAULT '0' NOT NULL,\n\
 name varchar(255) DEFAULT '' NOT NULL,\n\
 value_int integer DEFAULT '0' NOT NULL,\n\
-value_str varchar(255) DEFAULT '' NOT NULL,\n\
+value_str varchar(2048) DEFAULT '' NOT NULL,\n\
 value_moduleid bigint  NULL REFERENCES module (moduleid) ON DELETE CASCADE,\n\
 value_serviceid bigint  NULL REFERENCES services (serviceid) ON DELETE CASCADE,\n\
 PRIMARY KEY (role_ruleid)\n\
@@ -4801,10 +5140,11 @@ status integer DEFAULT '0' NOT NULL,\n\
 expires_at integer DEFAULT '0' NOT NULL,\n\
 created_at integer DEFAULT '0' NOT NULL,\n\
 creator_userid bigint  NULL REFERENCES users (userid),\n\
+auth_scheme integer DEFAULT '0' NOT NULL,\n\
 PRIMARY KEY (tokenid)\n\
 );\n\
 CREATE INDEX token_1 ON token (name);\n\
-CREATE UNIQUE INDEX token_2 ON token (userid,name);\n\
+CREATE UNIQUE INDEX token_2 ON token (userid,auth_scheme,name);\n\
 CREATE UNIQUE INDEX token_3 ON token (token);\n\
 CREATE INDEX token_4 ON token (creator_userid);\n\
 CREATE TABLE item_tag (\n\
@@ -4815,6 +5155,12 @@ value varchar(255) DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (itemtagid)\n\
 );\n\
 CREATE INDEX item_tag_1 ON item_tag (itemid);\n\
+CREATE TABLE item_template_cache (\n\
+itemid bigint  NOT NULL REFERENCES items (itemid) ON DELETE CASCADE,\n\
+link_hostid bigint  NOT NULL REFERENCES hosts (hostid) ON DELETE CASCADE,\n\
+PRIMARY KEY (itemid,link_hostid)\n\
+);\n\
+CREATE INDEX item_template_cache_1 ON item_template_cache (link_hostid);\n\
 CREATE TABLE httptest_tag (\n\
 httptesttagid bigint  NOT NULL,\n\
 httptestid bigint  NOT NULL REFERENCES httptest (httptestid) ON DELETE CASCADE,\n\
@@ -5010,17 +5356,20 @@ slo_url varchar(2048) DEFAULT '' NOT NULL,\n\
 username_attribute varchar(128) DEFAULT '' NOT NULL,\n\
 sp_entityid varchar(1024) DEFAULT '' NOT NULL,\n\
 nameid_format varchar(2048) DEFAULT '' NOT NULL,\n\
-sign_messages integer DEFAULT '0' NOT NULL,\n\
-sign_assertions integer DEFAULT '0' NOT NULL,\n\
-sign_authn_requests integer DEFAULT '0' NOT NULL,\n\
-sign_logout_requests integer DEFAULT '0' NOT NULL,\n\
-sign_logout_responses integer DEFAULT '0' NOT NULL,\n\
+sign_messages integer DEFAULT '1' NOT NULL,\n\
+sign_assertions integer DEFAULT '1' NOT NULL,\n\
+sign_authn_requests integer DEFAULT '1' NOT NULL,\n\
+sign_logout_requests integer DEFAULT '1' NOT NULL,\n\
+sign_logout_responses integer DEFAULT '1' NOT NULL,\n\
 encrypt_nameid integer DEFAULT '0' NOT NULL,\n\
 encrypt_assertions integer DEFAULT '0' NOT NULL,\n\
 group_name varchar(255) DEFAULT '' NOT NULL,\n\
 user_username varchar(255) DEFAULT '' NOT NULL,\n\
 user_lastname varchar(255) DEFAULT '' NOT NULL,\n\
 scim_status integer DEFAULT '0' NOT NULL,\n\
+idp_certificate text DEFAULT '' NOT NULL,\n\
+sp_certificate text DEFAULT '' NOT NULL,\n\
+sp_private_key text DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (userdirectoryid)\n\
 );\n\
 CREATE TABLE userdirectory_media (\n\
@@ -5140,6 +5489,8 @@ local_address varchar(255) DEFAULT '' NOT NULL,\n\
 local_port varchar(64) DEFAULT '10051' NOT NULL,\n\
 proxy_groupid bigint  NULL REFERENCES proxy_group (proxy_groupid),\n\
 timeout_browser varchar(255) DEFAULT '' NOT NULL,\n\
+timeout_telemetry_query varchar(255) DEFAULT '' NOT NULL,\n\
+apm text DEFAULT '{}' NOT NULL,\n\
 PRIMARY KEY (proxyid)\n\
 );\n\
 CREATE UNIQUE INDEX proxy_1 ON proxy (name);\n\
@@ -5181,6 +5532,31 @@ PRIMARY KEY (hostproxyid)\n\
 CREATE UNIQUE INDEX host_proxy_1 ON host_proxy (hostid);\n\
 CREATE INDEX host_proxy_2 ON host_proxy (proxyid);\n\
 CREATE INDEX host_proxy_3 ON host_proxy (revision);\n\
+CREATE TABLE usrgrp_proxy (\n\
+usrgrp_proxyid bigint  NOT NULL,\n\
+usrgrpid bigint  NOT NULL REFERENCES usrgrp (usrgrpid) ON DELETE CASCADE,\n\
+proxyid bigint  NOT NULL REFERENCES proxy (proxyid) ON DELETE CASCADE,\n\
+PRIMARY KEY (usrgrp_proxyid)\n\
+);\n\
+CREATE UNIQUE INDEX usrgrp_proxy_1 ON usrgrp_proxy (usrgrpid,proxyid);\n\
+CREATE INDEX usrgrp_proxy_2 ON usrgrp_proxy (proxyid);\n\
+CREATE TABLE usrgrp_proxy_group (\n\
+usrgrp_proxy_groupid bigint  NOT NULL,\n\
+usrgrpid bigint  NOT NULL REFERENCES usrgrp (usrgrpid) ON DELETE CASCADE,\n\
+proxy_groupid bigint  NOT NULL REFERENCES proxy_group (proxy_groupid) ON DELETE CASCADE,\n\
+PRIMARY KEY (usrgrp_proxy_groupid)\n\
+);\n\
+CREATE UNIQUE INDEX usrgrp_proxy_group_1 ON usrgrp_proxy_group (usrgrpid,proxy_groupid);\n\
+CREATE INDEX usrgrp_proxy_group_2 ON usrgrp_proxy_group (proxy_groupid);\n\
+CREATE TABLE usrgrp_apm_filter (\n\
+usrgrp_apm_filterid bigint  NOT NULL,\n\
+usrgrpid bigint  NOT NULL REFERENCES usrgrp (usrgrpid) ON DELETE CASCADE,\n\
+attribute_key varchar(255) DEFAULT '' NOT NULL,\n\
+value varchar(255) DEFAULT '' NOT NULL,\n\
+signal_type integer DEFAULT '-1' NOT NULL,\n\
+PRIMARY KEY (usrgrp_apm_filterid)\n\
+);\n\
+CREATE INDEX usrgrp_apm_filter_1 ON usrgrp_apm_filter (usrgrpid);\n\
 CREATE TABLE mfa (\n\
 mfaid bigint  NOT NULL,\n\
 type integer DEFAULT '0' NOT NULL,\n\
@@ -5227,13 +5603,168 @@ value text DEFAULT '' NOT NULL,\n\
 PRIMARY KEY (lld_macro_exportid)\n\
 );\n\
 CREATE INDEX lld_macro_export_1 ON lld_macro_export (itemid);\n\
+CREATE TABLE dpop_jti_cache (\n\
+jti varchar(36) DEFAULT '' NOT NULL,\n\
+expires_at integer DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (jti)\n\
+);\n\
+CREATE TABLE device (\n\
+deviceid bigint  NOT NULL,\n\
+userid bigint  NULL REFERENCES users (userid),\n\
+uuid varchar(36) DEFAULT '' NOT NULL,\n\
+name varchar(255) DEFAULT '' NOT NULL,\n\
+status integer DEFAULT '0' NOT NULL,\n\
+push_token varchar(255) DEFAULT '' NOT NULL,\n\
+activated_at integer DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (deviceid)\n\
+);\n\
+CREATE INDEX device_1 ON device (userid);\n\
+CREATE UNIQUE INDEX device_2 ON device (uuid);\n\
+CREATE TABLE token_device (\n\
+tokenid bigint  NOT NULL REFERENCES token (tokenid),\n\
+deviceid bigint  NOT NULL REFERENCES device (deviceid),\n\
+PRIMARY KEY (tokenid)\n\
+);\n\
+CREATE INDEX token_device_1 ON token_device (deviceid);\n\
+CREATE TABLE device_key (\n\
+device_keyid bigint  NOT NULL,\n\
+deviceid bigint  NOT NULL REFERENCES device (deviceid) ON DELETE CASCADE,\n\
+scope integer DEFAULT '0' NOT NULL,\n\
+kid varchar(255) DEFAULT '' NOT NULL,\n\
+key_ varchar(512) DEFAULT '' NOT NULL,\n\
+active integer DEFAULT '0' NOT NULL,\n\
+created_at integer DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (device_keyid)\n\
+);\n\
+CREATE INDEX device_key_1 ON device_key (deviceid);\n\
+CREATE INDEX device_key_2 ON device_key (kid);\n\
+CREATE TABLE device_enrollment_token (\n\
+deviceid bigint  NOT NULL REFERENCES device (deviceid) ON DELETE CASCADE,\n\
+token varchar(128) DEFAULT '' NOT NULL,\n\
+expires_at integer DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (deviceid)\n\
+);\n\
+CREATE UNIQUE INDEX device_enrollment_token_1 ON device_enrollment_token (token);\n\
+CREATE TABLE trigger_rtdata (\n\
+triggerid bigint  NOT NULL REFERENCES triggers (triggerid) ON DELETE CASCADE,\n\
+value integer DEFAULT '0' NOT NULL,\n\
+state integer DEFAULT '0' NOT NULL,\n\
+lastchange integer DEFAULT '0' NOT NULL,\n\
+error varchar(2048) DEFAULT '' NOT NULL,\n\
+PRIMARY KEY (triggerid)\n\
+);\n\
+CREATE INDEX trigger_rtdata_1 ON trigger_rtdata (value,lastchange);\n\
+CREATE TABLE cep_rule (\n\
+cep_ruleid bigint  NOT NULL,\n\
+name varchar(255) DEFAULT '' NOT NULL,\n\
+description text DEFAULT '' NOT NULL,\n\
+evaltype integer DEFAULT '0' NOT NULL,\n\
+formula varchar(255) DEFAULT '' NOT NULL,\n\
+status integer DEFAULT '0' NOT NULL,\n\
+stop integer DEFAULT '0' NOT NULL,\n\
+sortorder integer DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (cep_ruleid)\n\
+);\n\
+CREATE TABLE cep_rule_rtdata (\n\
+cep_ruleid bigint  NOT NULL REFERENCES cep_rule (cep_ruleid) ON DELETE CASCADE,\n\
+error varchar(2048) DEFAULT '' NOT NULL,\n\
+PRIMARY KEY (cep_ruleid)\n\
+);\n\
+CREATE TABLE cep_condition (\n\
+cep_conditionid bigint  NOT NULL,\n\
+cep_ruleid bigint  NOT NULL REFERENCES cep_rule (cep_ruleid),\n\
+type integer DEFAULT '25' NOT NULL,\n\
+operator integer DEFAULT '12' NOT NULL,\n\
+event_name varchar(2048) DEFAULT '' NOT NULL,\n\
+tag varchar(255) DEFAULT '' NOT NULL,\n\
+tag_value varchar(255) DEFAULT '' NOT NULL,\n\
+host_name varchar(128) DEFAULT '' NOT NULL,\n\
+host_group_name varchar(255) DEFAULT '' NOT NULL,\n\
+time_period varchar(255) DEFAULT '' NOT NULL,\n\
+severity integer DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (cep_conditionid)\n\
+);\n\
+CREATE INDEX cep_condition_1 ON cep_condition (cep_ruleid);\n\
+CREATE TABLE cep_rule_window (\n\
+cep_ruleid bigint  NOT NULL REFERENCES cep_rule (cep_ruleid),\n\
+type integer DEFAULT '1' NOT NULL,\n\
+duration varchar(255) DEFAULT '10m' NOT NULL,\n\
+capacity varchar(255) DEFAULT '0' NOT NULL,\n\
+script text DEFAULT '' NOT NULL,\n\
+group_by_host_group integer DEFAULT '0' NOT NULL,\n\
+group_by_host integer DEFAULT '0' NOT NULL,\n\
+group_by_tags integer DEFAULT '0' NOT NULL,\n\
+tags varchar(255) DEFAULT '' NOT NULL,\n\
+event_count_tag varchar(255) DEFAULT '' NOT NULL,\n\
+PRIMARY KEY (cep_ruleid)\n\
+);\n\
+CREATE INDEX cep_rule_window_1 ON cep_rule_window (cep_ruleid);\n\
+CREATE TABLE cep_window (\n\
+cep_windowid bigint  NOT NULL,\n\
+cep_ruleid bigint  NOT NULL,\n\
+group_by integer DEFAULT '0' NOT NULL,\n\
+groupid bigint  NULL,\n\
+hostid bigint  NULL,\n\
+tags text DEFAULT '' NOT NULL,\n\
+tags_value varchar(255) DEFAULT '' NOT NULL,\n\
+created_at integer DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (cep_windowid)\n\
+);\n\
+CREATE INDEX cep_window_1 ON cep_window (cep_ruleid);\n\
+CREATE TABLE cep_window_event (\n\
+cep_windowid bigint  NOT NULL,\n\
+eventid bigint  NOT NULL,\n\
+event_index bigint DEFAULT '0' NOT NULL,\n\
+PRIMARY KEY (cep_windowid,eventid)\n\
+);\n\
+CREATE INDEX cep_window_event_1 ON cep_window_event (eventid);\n\
+CREATE TABLE cep_operation (\n\
+cep_operationid bigint  NOT NULL,\n\
+cep_ruleid bigint  NOT NULL REFERENCES cep_rule (cep_ruleid),\n\
+execute_when integer DEFAULT '0' NOT NULL,\n\
+type integer DEFAULT '1' NOT NULL,\n\
+evaltype integer DEFAULT '0' NOT NULL,\n\
+formula varchar(255) DEFAULT '' NOT NULL,\n\
+event_name varchar(2048) DEFAULT '' NOT NULL,\n\
+tag varchar(255) DEFAULT '' NOT NULL,\n\
+new_tag varchar(255) DEFAULT '' NOT NULL,\n\
+tag_value varchar(255) DEFAULT '' NOT NULL,\n\
+severity integer DEFAULT '0' NOT NULL,\n\
+suppress_duration varchar(32) DEFAULT '0' NOT NULL,\n\
+sortorder integer DEFAULT '0' NOT NULL,\n\
+scope integer DEFAULT '0' NOT NULL,\n\
+scope_evaltype integer DEFAULT '0' NOT NULL,\n\
+scope_formula varchar(255) DEFAULT '' NOT NULL,\n\
+PRIMARY KEY (cep_operationid)\n\
+);\n\
+CREATE INDEX cep_operation_1 ON cep_operation (cep_ruleid);\n\
+CREATE TABLE cep_operation_condition (\n\
+cep_operation_conditionid bigint  NOT NULL,\n\
+cep_operationid bigint  NOT NULL REFERENCES cep_operation (cep_operationid),\n\
+type integer DEFAULT '29' NOT NULL,\n\
+operator integer DEFAULT '10' NOT NULL,\n\
+tag varchar(255) DEFAULT '' NOT NULL,\n\
+tag_value varchar(255) DEFAULT '' NOT NULL,\n\
+PRIMARY KEY (cep_operation_conditionid)\n\
+);\n\
+CREATE INDEX cep_operation_condition_1 ON cep_operation_condition (cep_operationid);\n\
+CREATE TABLE cep_operation_scope_condition (\n\
+cep_operation_scope_conditionid bigint  NOT NULL,\n\
+cep_operationid bigint  NOT NULL REFERENCES cep_operation (cep_operationid),\n\
+type integer DEFAULT '29' NOT NULL,\n\
+operator integer DEFAULT '10' NOT NULL,\n\
+tag varchar(255) DEFAULT '' NOT NULL,\n\
+tag_value varchar(255) DEFAULT '' NOT NULL,\n\
+PRIMARY KEY (cep_operation_scope_conditionid)\n\
+);\n\
+CREATE INDEX cep_operation_scope_condition_1 ON cep_operation_scope_condition (cep_operationid);\n\
 CREATE TABLE dbversion (\n\
 dbversionid bigint  NOT NULL,\n\
 mandatory integer DEFAULT '0' NOT NULL,\n\
 optional integer DEFAULT '0' NOT NULL,\n\
 PRIMARY KEY (dbversionid)\n\
 );\n\
-INSERT INTO dbversion VALUES ('1','7040000','7040011');\n\
+INSERT INTO dbversion VALUES ('1','8000000','8000000');\n\
 create trigger hosts_insert after insert on hosts\n\
 for each row\n\
 begin\n\
@@ -5342,6 +5873,12 @@ begin\n\
 insert into changelog (object,objectid,operation,clock)\n\
 values (3,old.itemid,3,cast(strftime('%s', 'now') as integer));\n\
 end;\n\
+create trigger items_housekeeping before delete on items\n\
+for each row\n\
+begin\n\
+insert into housekeeper (object,objectid)\n\
+values (0,old.itemid);\n\
+end;\n\
 create trigger httpstepitem_insert after insert on httpstepitem\n\
 for each row\n\
 begin\n\
@@ -5396,6 +5933,30 @@ begin\n\
 insert into changelog (object,objectid,operation,clock)\n\
 values (5,old.triggerid,3,cast(strftime('%s', 'now') as integer));\n\
 end;\n\
+create trigger triggers_housekeeping before delete on triggers\n\
+for each row\n\
+begin\n\
+insert into housekeeper (object,objectid)\n\
+values (1,old.triggerid);\n\
+end;\n\
+create trigger trigger_depends_insert after insert on trigger_depends\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (22,new.triggerdepid,1,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger trigger_depends_update after update on trigger_depends\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (22,old.triggerdepid,2,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger trigger_depends_delete before delete on trigger_depends\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (22,old.triggerdepid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
 create trigger functions_insert after insert on functions\n\
 for each row\n\
 begin\n\
@@ -5413,6 +5974,24 @@ for each row\n\
 begin\n\
 insert into changelog (object,objectid,operation,clock)\n\
 values (7,old.functionid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger services_housekeeping before delete on services\n\
+for each row\n\
+begin\n\
+insert into housekeeper (object,objectid)\n\
+values (2,old.serviceid);\n\
+end;\n\
+create trigger dhosts_housekeeping before delete on dhosts\n\
+for each row\n\
+begin\n\
+insert into housekeeper (object,objectid)\n\
+values (3,old.dhostid);\n\
+end;\n\
+create trigger dservices_housekeeping before delete on dservices\n\
+for each row\n\
+begin\n\
+insert into housekeeper (object,objectid)\n\
+values (4,old.dserviceid);\n\
 end;\n\
 create trigger trigger_tag_insert after insert on trigger_tag\n\
 for each row\n\
@@ -5612,6 +6191,114 @@ begin\n\
 insert into changelog (object,objectid,operation,clock)\n\
 values (21,old.hostproxyid,3,cast(strftime('%s', 'now') as integer));\n\
 end;\n\
+create trigger cep_rule_insert after insert on cep_rule\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (23,new.cep_ruleid,1,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_rule_update after update on cep_rule\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (23,old.cep_ruleid,2,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_rule_delete before delete on cep_rule\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (23,old.cep_ruleid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_condition_insert after insert on cep_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (24,new.cep_conditionid,1,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_condition_update after update on cep_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (24,old.cep_conditionid,2,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_condition_delete before delete on cep_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (24,old.cep_conditionid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_rule_window_insert after insert on cep_rule_window\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (25,new.cep_ruleid,1,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_rule_window_update after update on cep_rule_window\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (25,old.cep_ruleid,2,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_rule_window_delete before delete on cep_rule_window\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (25,old.cep_ruleid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_insert after insert on cep_operation\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (26,new.cep_operationid,1,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_update after update on cep_operation\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (26,old.cep_operationid,2,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_delete before delete on cep_operation\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (26,old.cep_operationid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_condition_insert after insert on cep_operation_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (27,new.cep_operation_conditionid,1,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_condition_update after update on cep_operation_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (27,old.cep_operation_conditionid,2,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_condition_delete before delete on cep_operation_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (27,old.cep_operation_conditionid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_scope_condition_insert after insert on cep_operation_scope_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (28,new.cep_operation_scope_conditionid,1,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_scope_condition_update after update on cep_operation_scope_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (28,old.cep_operation_scope_conditionid,2,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
+create trigger cep_operation_scope_condition_delete before delete on cep_operation_scope_condition\n\
+for each row\n\
+begin\n\
+insert into changelog (object,objectid,operation,clock)\n\
+values (28,old.cep_operation_scope_conditionid,3,cast(strftime('%s', 'now') as integer));\n\
+end;\n\
 ";
 #else	/* HAVE_SQLITE3 */
 static const char	*db_schema = NULL;
@@ -5625,6 +6312,11 @@ zbx_db_table_t	*zbx_dbschema_get_tables(void)
 const zbx_db_table_changelog_t	*zbx_dbschema_get_changelog_tables(void)
 {
 	return changelog_tables;
+}
+
+const zbx_db_table_housekeeper_t	*zbx_dbschema_get_housekeeper_tables(void)
+{
+	return housekeeper_tables;
 }
 
 const char	*zbx_dbschema_get_schema(void)

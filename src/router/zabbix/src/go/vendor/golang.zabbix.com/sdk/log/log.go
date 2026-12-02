@@ -59,7 +59,7 @@ var (
 	DefaultLogger *log.Logger
 	logLevel      int
 	logStat       logStatus
-	logAccess     sync.Mutex
+	logAccess     sync.RWMutex
 )
 
 type logStatus struct {
@@ -72,11 +72,17 @@ type logStatus struct {
 
 // CheckLogLevel checks if the log level is enabled.
 func CheckLogLevel(level int) bool {
+	logAccess.RLock()
+	defer logAccess.RUnlock()
+
 	return level <= logLevel
 }
 
 // Level returns the current log level string representation.
 func Level() string {
+	logAccess.RLock()
+	defer logAccess.RUnlock()
+
 	switch logLevel {
 	case None:
 		return "none"
@@ -99,6 +105,9 @@ func Level() string {
 
 // IncreaseLogLevel increases the log level.
 func IncreaseLogLevel() bool {
+	logAccess.Lock()
+	defer logAccess.Unlock()
+
 	if logLevel != Trace {
 		logLevel++
 
@@ -110,6 +119,9 @@ func IncreaseLogLevel() bool {
 
 // DecreaseLogLevel decreases the log level.
 func DecreaseLogLevel() bool {
+	logAccess.Lock()
+	defer logAccess.Unlock()
+
 	if logLevel != Info {
 		logLevel--
 
@@ -121,6 +133,9 @@ func DecreaseLogLevel() bool {
 
 // Open sets a new logger based on the log type and a new log output level.
 func Open(logType, level int, filename string, filesize int) error {
+	logAccess.Lock()
+	defer logAccess.Unlock()
+
 	logStat.logType = logType
 	logStat.filename = filename
 	logStat.filesize = int64(filesize) * MB
@@ -182,7 +197,10 @@ func Tracef(format string, args ...any) {
 }
 
 func procLog(format string, args []any, level int) {
-	if !CheckLogLevel(level) {
+	logAccess.Lock()
+	defer logAccess.Unlock()
+
+	if level > logLevel {
 		return
 	}
 
@@ -192,17 +210,13 @@ func procLog(format string, args []any, level int) {
 		return
 	}
 
-	logAccess.Lock()
-	defer logAccess.Unlock()
-
 	rotateLog()
 
 	DefaultLogger.Printf(format, args...)
 }
 
-// RefreshLogFile exposes rotateLog under lock
-// Used by Agent to avoid holding old fds when the logfile
-// was rotated by external tool.
+// RefreshLogFile rotates the log under lock so the agent does not retain a file descriptor
+// for a log file rotated by an external tool.
 func RefreshLogFile() {
 	logAccess.Lock()
 	defer logAccess.Unlock()
@@ -284,7 +298,13 @@ func PanicHook() {
 		return
 	}
 
-	if logStat.logType == Undefined {
+	logAccess.RLock()
+
+	logType := logStat.logType
+
+	logAccess.RUnlock()
+
+	if logType == Undefined {
 		return
 	}
 
