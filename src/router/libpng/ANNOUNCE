@@ -1,43 +1,45 @@
-Libpng 1.6.27 - December 29, 2016
+libpng 1.6.59 - September 28, 2026
+==================================
 
-This is a public release of libpng, intended for use in production codes.
+This is a public release of libpng, intended for use in production code.
 
-Files available for download:
 
-Source files with LF line endings (for Unix/Linux) and with a
-"configure" script
+Files available for download
+----------------------------
 
-   libpng-1.6.27.tar.xz (LZMA-compressed, recommended)
-   libpng-1.6.27.tar.gz
+Source files:
 
-Source files with CRLF line endings (for Windows), without the
-"configure" script
-
-   lpng1627.7z  (LZMA-compressed, recommended)
-   lpng1627.zip
+ * libpng-1.6.59.tar.xz (LZMA-compressed, recommended)
+ * libpng-1.6.59.tar.gz (deflate-compressed)
+ * lpng1659.7z (LZMA-compressed)
+ * lpng1659.zip (deflate-compressed)
 
 Other information:
 
-   libpng-1.6.27-README.txt
-   libpng-1.6.27-LICENSE.txt
-   libpng-1.6.27-*.asc (armored detached GPG signatures)
+ * README.md
+ * LICENSE.md
+ * AUTHORS.md
+ * TRADEMARK.md
 
-Changes since the last public release (1.6.26):
-  Control ADLER32 checking with new PNG_IGNORE_ADLER32 option.
-  Removed the use of a macro containing the pre-processor 'defined'
-    operator.  It is unclear whether this is valid; a macro that
-    "generates" 'defined' is not permitted, but the use of the word
-    "generates" within the C90 standard seems to imply more than simple
-    substitution of an expression itself containing a well-formed defined
-    operation.
-  Added ARM support to CMakeLists.txt (Andreas Franek).
-  Fixed a potential null pointer dereference in png_set_text_2() (bug report
-    and patch by Patrick Keshishian).
 
-Send comments/corrections/commendations to png-mng-implement at lists.sf.net
-(subscription required; visit
-https://lists.sourceforge.net/lists/listinfo/png-mng-implement
-to subscribe)
-or to glennrp at users.sourceforge.net
+Changes from version 1.6.58 to version 1.6.59
+---------------------------------------------
 
-Glenn R-P
+ * Fixed CVE-2026-46675 (medium severity):
+   Use-after-free of zlib input in `png_read_end` after incomplete zTXt, iTXt
+   or iCCP decompression.
+   (Reported independently by Ze Sheng and
+   <JasonHonKL@users.noreply.github.com>.)
+ * Fixed a regression introduced in version 1.6.47 that caused libpng to reject
+   hIST chunks in their correct position, after PLTE.
+   (Contributed by Yuki Sekiguchi.)
+ * Prevented a double free of `png_struct` members after an allocation failure.
+   (Contributed by Anthony Hurtado.)
+ * Applied fixes and updates to the CMake build.
+ * Adopted the REUSE Specification for licensing the CI files.
+
+
+Send comments/corrections/commendations to png-mng-implement at lists.sf.net.
+Subscription is required; visit
+<https://lists.sourceforge.net/lists/listinfo/png-mng-implement>
+to subscribe.
