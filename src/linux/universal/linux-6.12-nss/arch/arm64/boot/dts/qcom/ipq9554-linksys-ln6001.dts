@@ -1511,7 +1511,7 @@
 /*			qcom,board_id = <0x2>;*/
 			qcom,board_id = <0x1006>;
 			hremote_node = <&qcn9224_pci2>;
-			qcom,num-radios = <1>;
+			qcom,num-radios = <2>;
 		};
 	};
 
