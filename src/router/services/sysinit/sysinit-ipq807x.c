@@ -162,8 +162,13 @@ void *get_deviceinfo(char *partname, char *var)
 	bzero(res, sizeof(res));
 	sprintf(mtd, "/dev/mtd%d", getMTD(partname));
 	FILE *fp = fopen(mtd, "rb");
-	if (!fp)
-		return NULL;
+	if (!fp) {
+		sprintf(mtd, "%s", getgptpartitionbyname("/dev/mmcblk0", partname));
+		fp = fopen(mtd, "rb");
+		if (!fp) {
+			return NULL;
+		}
+	}
 	char newname[64];
 	snprintf(newname, 64, "%s=", var);
 	char *mem = safe_malloc(0x2000);
@@ -972,8 +977,9 @@ void start_sysinit(void)
 	int fwlen = 0x10000;
 	int profile = 512;
 	switch (brand) {
-	case ROUTER_XIAOMI_BE7000:
 	case ROUTER_LINKSYS_LN6001:
+		maddr = get_deviceinfo_linksys("hw_mac_addr");
+	case ROUTER_XIAOMI_BE7000:
 		fwlen = 0x20000;
 		load_nss_ipq95xx(1024);
 		break;
@@ -1185,13 +1191,6 @@ void start_sysinit(void)
 			break;
 		}
 		case ROUTER_LINKSYS_LN6001: {
-			fseek(fp, 0x8a800+6, SEEK_SET);
-			unsigned char newmac2[6];
-			fread(newmac2, 6, 1, fp);
-			static char tempaddr[32];
-			maddr = tempaddr;
-			sprintf(maddr, "%02X:%02X:%02X:%02X:%02X:%02X", newmac2[0] & 0xff, newmac2[1] & 0xff, newmac2[2] & 0xff,
-				newmac2[3] & 0xff, newmac2[4] & 0xff, newmac2[5] & 0xff);
 			fseek(fp, 0x8a800, SEEK_SET);
 			out = fopen("/tmp/cal-pci-0002:01:00.0.bin", "wb");
 			for (i = 0; i < 184320; i++)
