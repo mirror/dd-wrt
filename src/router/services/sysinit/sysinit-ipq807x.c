@@ -1343,7 +1343,12 @@ void start_sysinit(void)
 	}
 	switch (brand) {
 	case ROUTER_LINKSYS_LN6001:
-
+		MAC_ADD(ethaddr);
+		nvram_set("wlan0_hwaddr", ethaddr);
+		MAC_ADD(ethaddr);
+		nvram_set("wlan1_hwaddr", ethaddr);
+		MAC_ADD(ethaddr);
+		nvram_set("wlan2_hwaddr", ethaddr);
 		break;
 	case ROUTER_XIAOMI_BE7000:
 		MAC_ADD(ethaddr);
