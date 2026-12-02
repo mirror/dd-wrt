@@ -31,6 +31,7 @@ typedef enum write_buf_id {
 	W_BUF_DEBUG,
 	W_BUF_RISK,
 	W_BUF_CFG,
+	W_BUF_HASH,
 	W_BUF_LAST
 } write_buf_id_t;
 
@@ -70,6 +71,8 @@ struct ndpi_net {
 				*pe_risk,
 				*pe_cfg,
 				*pe_hostdef,
+				*pe_hash_ja,
+				*pe_hash_sha1,
 				*pe_ipdef;
 
 	hosts_str_t	*hosts;
@@ -95,6 +98,9 @@ struct ndpi_net {
 	struct write_proc_cmd *w_buff[W_BUF_LAST];
 	struct nf_ct_ext_ndpi 	*flow_h;	// Head of info list
 	struct nf_ct_ext_ndpi	*flow_l;	// save point for next read info
+
+	ndpi_str_hash		*ndpi_hash;     // current hash for read/write
+	int			ndpi_hash_src;  // source of ndpi_hash: 1=ja4,2=sha1
 	
 	char			*risk_names;
 	size_t			risk_names_len;
@@ -226,7 +232,7 @@ struct nf_ct_ext_ndpi {
 	uint8_t			confidence;	// 1
 #endif
 	uint64_t		risk;		// 8 risk bitmap
-	uint16_t		ja4c,tlsv,tlsfp;
+	uint16_t		ja4c,ja5c,tlsv,tlsfp;
 						// offset+1 in flow_opt
 
 } __attribute__((__aligned__(__SIZEOF_LONG__ * 2)));

@@ -89,13 +89,13 @@ struct pcre2_struct {
 };
 #endif
 
-typedef struct {
+/*typedef struct {
   char *key;
   u_int64_t value64;
   ndpi_list value_list;
   UT_hash_handle hh;
 } ndpi_str_hash_priv;
-
+*/
 typedef struct {
   uint32_t seconds;
   uint32_t fraction;
