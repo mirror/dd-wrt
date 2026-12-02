@@ -773,7 +773,7 @@ ifeq ($(CONFIG_IPQ95XX),y)
 
 
 	./tools/qcom/mmcimage "Linksys MBE70 (LN6001)" 0:HLOS $(ARCH)-uclibc/Image.itb rootfs $(TOP)/$(ARCH)-uclibc/root.fs $(TOP)/$(ARCH)-uclibc/ln6001-webupgrade.img
-	-./tools/trx_n -m 184000000 -o $(ARCH)-uclibc/kiwi-webflash.bin $(TOP)/$(ARCH)-uclibc/kiwi-webupgrade.img
+	-./tools/trx_n -m 184000000 -o $(ARCH)-uclibc/ln6001-webupgrade.bin $(TOP)/$(ARCH)-uclibc/ln6001-webupgrade.img
 
 
 
