@@ -44,9 +44,7 @@
 #include "pcap-types.h"
 #include "extract.h"
 #include "diag-control.h"
-
-#define EXTRACT_SHORT	EXTRACT_BE_U_2
-#define EXTRACT_LONG	EXTRACT_BE_U_4
+#include "gencode.h"
 
 #ifndef _WIN32
 #include <sys/param.h>
@@ -108,12 +106,13 @@ pcapint_filter_with_aux_data(const struct bpf_insn *pc, const u_int proglen,
     const struct pcap_bpf_aux_data *aux_data _U_)
 #endif
 {
-	register uint32_t A, X;
-	register bpf_u_int32 k;
+	uint32_t A, X;
+	bpf_u_int32 k;
 
-	if (pc == 0)
+	if (pc == NULL)
 		/*
 		 * No filter means accept all.
+		 * (Which is the opposite of the pcap_offline_filter() convention.)
 		 * In this case the value of 'proglen' is irrelevant.
 		 */
 		return (u_int)-1;
@@ -151,17 +150,17 @@ pcapint_filter_with_aux_data(const struct bpf_insn *pc, const u_int proglen,
 		default:
 			return 0;
 		case BPF_RET|BPF_K:
-			return (u_int)pc->k;
+			return pc->k;
 
 		case BPF_RET|BPF_A:
-			return (u_int)A;
+			return A;
 
 		case BPF_LD|BPF_W|BPF_ABS:
 			k = pc->k;
 			if (k > buflen || sizeof(int32_t) > buflen - k) {
 				return 0;
 			}
-			A = EXTRACT_LONG(&p[k]);
+			A = EXTRACT_BE_U_4(&p[k]);
 			continue;
 
 		case BPF_LD|BPF_H|BPF_ABS:
@@ -169,7 +168,7 @@ pcapint_filter_with_aux_data(const struct bpf_insn *pc, const u_int proglen,
 			if (k > buflen || sizeof(int16_t) > buflen - k) {
 				return 0;
 			}
-			A = EXTRACT_SHORT(&p[k]);
+			A = EXTRACT_BE_U_2(&p[k]);
 			continue;
 
 		case BPF_LD|BPF_B|BPF_ABS:
@@ -220,7 +219,7 @@ DIAG_ON_DEFAULT_ONLY_SWITCH
 			    sizeof(int32_t) > buflen - k) {
 				return 0;
 			}
-			A = EXTRACT_LONG(&p[k]);
+			A = EXTRACT_BE_U_4(&p[k]);
 			continue;
 
 		case BPF_LD|BPF_H|BPF_IND:
@@ -229,7 +228,7 @@ DIAG_ON_DEFAULT_ONLY_SWITCH
 			    sizeof(int16_t) > buflen - k) {
 				return 0;
 			}
-			A = EXTRACT_SHORT(&p[k]);
+			A = EXTRACT_BE_U_2(&p[k]);
 			continue;
 
 		case BPF_LD|BPF_B|BPF_IND:
@@ -248,21 +247,21 @@ DIAG_ON_DEFAULT_ONLY_SWITCH
 			X = (p[pc->k] & 0xf) << 2;
 			continue;
 
-		case BPF_LD|BPF_IMM:
+		case BPF_LD|BPF_W|BPF_IMM:
 			A = pc->k;
 			continue;
 
-		case BPF_LDX|BPF_IMM:
+		case BPF_LDX|BPF_W|BPF_IMM:
 			X = pc->k;
 			continue;
 
-		case BPF_LD|BPF_MEM:
+		case BPF_LD|BPF_W|BPF_MEM:
 			if (pc->k >= BPF_MEMWORDS)
 				return 0;
 			A = mem[pc->k];
 			continue;
 
-		case BPF_LDX|BPF_MEM:
+		case BPF_LDX|BPF_W|BPF_MEM:
 			if (pc->k >= BPF_MEMWORDS)
 				return 0;
 			X = mem[pc->k];
@@ -402,17 +401,13 @@ DIAG_ON_DEFAULT_ONLY_SWITCH
 			continue;
 
 		case BPF_ALU|BPF_LSH|BPF_X:
-			if (X < 32)
-				A <<= X;
-			else
-				A = 0;
+			// See the comment in gencode.h.
+			A = UINT32_LSH(A, X);
 			continue;
 
 		case BPF_ALU|BPF_RSH|BPF_X:
-			if (X < 32)
-				A >>= X;
-			else
-				A = 0;
+			// See the comment in gencode.h.
+			A = UINT32_RSH(A, X);
 			continue;
 
 		case BPF_ALU|BPF_ADD|BPF_K:
@@ -452,23 +447,18 @@ DIAG_ON_DEFAULT_ONLY_SWITCH
 			continue;
 
 		case BPF_ALU|BPF_LSH|BPF_K:
-			A = (pc->k < 32) ? A << pc->k : 0;
+			// See the comment in gencode.h.
+			A = UINT32_LSH(A, pc->k);
 			continue;
 
 		case BPF_ALU|BPF_RSH|BPF_K:
-			A = (pc->k < 32) ? A >> pc->k : 0;
+			// See the comment in gencode.h.
+			A = UINT32_RSH(A, pc->k);
 			continue;
 
 		case BPF_ALU|BPF_NEG:
-			/*
-			 * Most BPF arithmetic is unsigned, but negation
-			 * can't be unsigned; respecify it as subtracting
-			 * the accumulator from 0U, so that 1) we don't
-			 * get compiler warnings about negating an unsigned
-			 * value and 2) don't get UBSan warnings about
-			 * the result of negating 0x80000000 being undefined.
-			 */
-			A = (0U - A);
+			// See the comment in gencode.h.
+			A = UINT_NEG(A);
 			continue;
 
 		case BPF_MISC|BPF_TAX:
@@ -513,11 +503,11 @@ pcapint_valid_insn(const struct bpf_insn *insn)
 	case BPF_LD|BPF_H|BPF_IND:
 	case BPF_LD|BPF_B|BPF_IND:
 	case BPF_LDX|BPF_MSH|BPF_B:
-	case BPF_LD|BPF_IMM:
-	case BPF_LDX|BPF_IMM:
+	case BPF_LD|BPF_W|BPF_IMM:
+	case BPF_LDX|BPF_W|BPF_IMM:
 		return 1;
-	case BPF_LD|BPF_MEM:
-	case BPF_LDX|BPF_MEM:
+	case BPF_LD|BPF_W|BPF_MEM:
+	case BPF_LDX|BPF_W|BPF_MEM:
 	case BPF_ST:
 	case BPF_STX:
 		// Reject a non-existent scratch memory register.
@@ -575,15 +565,18 @@ pcapint_valid_insn(const struct bpf_insn *insn)
  * Otherwise, a bogus program could easily crash the system.
  */
 int
-pcapint_validate_filter(const struct bpf_insn *f, int len)
+pcapint_validate_filter(const struct bpf_insn *f, const unsigned len)
 {
 	u_int i, from;
 	const struct bpf_insn *p;
 
-	if (len < 1 || (u_int)len > BPF_MAXINSNS || f + len < f)
+	// This also rejects any negative argument converted to unsigned.
+DIAG_OFF_TAUTOLOGICAL_COMPARE
+	if (len < 1 || len > BPF_MAXINSNS || f + len < f)
 		return 0;
+DIAG_ON_TAUTOLOGICAL_COMPARE
 
-	for (i = 0; i < (u_int)len; ++i) {
+	for (i = 0; i < len; ++i) {
 		p = &f[i];
 		if (! pcapint_valid_insn(p))
 			return 0;
@@ -630,7 +623,7 @@ pcapint_validate_filter(const struct bpf_insn *f, int len)
 				 * and enforced, and that the pointer does not
 				 * overflow.
 				 */
-				if (from + p->k >= (u_int)len)
+				if (from + p->k >= len)
 					return 0;
 				/*
 				 * The only type of infinite loop that can be
@@ -648,7 +641,7 @@ pcapint_validate_filter(const struct bpf_insn *f, int len)
 			case BPF_JGT:
 			case BPF_JGE:
 			case BPF_JSET:
-				if (from + p->jt >= (u_int)len || from + p->jf >= (u_int)len)
+				if (from + p->jt >= len || from + p->jf >= len)
 					return 0;
 				break;
 			}
@@ -672,5 +665,6 @@ bpf_filter(const struct bpf_insn *pc, const u_char *p, u_int wirelen,
 int
 bpf_validate(const struct bpf_insn *f, int len)
 {
+	// The implicit conversion of 'len' from signed to unsigned is fine.
 	return pcapint_validate_filter(f, len);
 }

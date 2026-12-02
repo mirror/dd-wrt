@@ -121,6 +121,7 @@
  * didn't.  So it goes.
  */
 #if defined(__NetBSD__) || defined(__FreeBSD__)
+// Via __FreeBSD__ this matches MidnightBSD too.
 #ifndef DLT_SLIP_BSDOS
 #define DLT_SLIP_BSDOS	13	/* BSD/OS Serial Line IP */
 #define DLT_PPP_BSDOS	14	/* BSD/OS Point-to-point Protocol */
@@ -206,9 +207,9 @@
  */
 
 /*
- * 18 is used for DLT_PFSYNC in OpenBSD, NetBSD, DragonFly BSD and
- * macOS; don't use it for anything else.  (FreeBSD uses 121, which
- * collides with DLT_HHDLC, even though it doesn't use 18 for
+ * 18 is used for DLT_PFSYNC in OpenBSD, NetBSD, DragonFly BSD, macOS, and
+ * QNX; don't use it for anything else.  (FreeBSD and MidnightBSD use 121,
+ * which collides with DLT_HHDLC, even though it doesn't use 18 for
  * anything and doesn't appear to have ever used it for anything.)
  *
  * We define it as 18 on those platforms; it is, unfortunately, used
@@ -217,7 +218,11 @@
  * value that we assigned to LINKTYPE_PFSYNC on all remaining
  * platforms.
  */
-#if defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__) || defined(__APPLE__)
+#if defined(__OpenBSD__) || \
+    defined(__NetBSD__) || \
+    defined(__DragonFly__) || \
+    defined(__APPLE__) || \
+    defined(__QNX__)
 #define DLT_PFSYNC	18
 #endif
 
@@ -398,12 +403,14 @@
  * versions might not have done mapping, in which case they would
  * have written them out with a link-layer header type of 121.)
  *
+ * MidnightBSD has copied the above assignment too.
+ *
  * OpenBSD, from which pf came, however, uses 18 for DLT_PFSYNC;
  * its libpcap does no DLT_ <-> LINKTYPE_ mapping, so it would
  * write out DLT_PFSYNC dump files with use 18 as the link-layer
  * header type.
  *
- * NetBSD, DragonFly BSD, and Darwin also use 18 for DLT_PFSYNC; in
+ * NetBSD, DragonFly BSD, Darwin, and QNX also use 18 for DLT_PFSYNC; in
  * current versions, their libpcaps do DLT_ <-> LINKTYPE_ mapping,
  * mapping DLT_PFSYNC to a LINKTYPE_PFSYNC value of 246, so they
  * should write out DLT_PFSYNC dump files with 246 as the link-layer
@@ -413,9 +420,9 @@
  *
  * We'll define DLT_PFSYNC as:
  *
- *    18 on NetBSD, OpenBSD, DragonFly BSD, and Darwin;
+ *    18 on NetBSD, OpenBSD, DragonFly BSD, Darwin, and QNX;
  *
- *    121 on FreeBSD;
+ *    121 on FreeBSD and MidnightBSD;
  *
  *    246 everywhere else.
  *
@@ -445,6 +452,7 @@
  * didn't map to 246 as DLT_PFSYNC files.
  */
 #ifdef __FreeBSD__
+// Via __FreeBSD__ this matches MidnightBSD too.
 #define DLT_PFSYNC		121
 #else
 #define DLT_HHDLC		121
@@ -595,7 +603,7 @@
  * Do *NOT* use these in capture files that you expect anybody not using
  * your private versions of capture-file-reading tools to read; in
  * particular, do *NOT* use them in products, otherwise you may find that
- * people won't be able to use tcpdump, or snort, or Ethereal, or... to
+ * people won't be able to use tcpdump, or snort, or Wireshark, or... to
  * read capture files from your firewall/intrusion detection/traffic
  * monitoring/etc. appliance, or whatever product uses that DLT_ value,
  * and you may also find that the developers of those applications will
@@ -948,8 +956,16 @@
  */
 
 /*
- * IPMB with a Linux-specific pseudo-header; as requested by Alexey Neyman
+ * I2C with a Linux-specific pseudo-header; as requested by Alexey Neyman
  * <avn@pigeonpoint.com>.
+ */
+#define DLT_I2C_LINUX		209
+
+/*
+ * This was renamed as it's also used for other protocols, such as
+ * Display Data Channel as used by HDMI.
+ *
+ * We still define DLT_IPMB_LINUX for backwards source compatibility.
  */
 #define DLT_IPMB_LINUX		209
 
@@ -1268,8 +1284,20 @@
  * DLT_PFSYNC has different values on different platforms, and all of
  * them collide with something used elsewhere.  On platforms that
  * don't already define it, define it as 246.
+ *
+ * Historically this test condition has been a Boolean NOT of a Boolean OR of
+ * the test conditions for code points 18 and 121.  This will generate a
+ * compiler warning on an "everywhere else" OS if DLT_PFSYNC has already been
+ * defined before including this header.  If this problem does not exist or has
+ * a better solution, it would make more sense to test for !defined(DLT_PFSYNC)
+ * instead.
  */
-#if !defined(__FreeBSD__) && !defined(__OpenBSD__) && !defined(__NetBSD__) && !defined(__DragonFly__) && !defined(__APPLE__)
+#if !defined(__FreeBSD__) && \
+    !defined(__OpenBSD__) && \
+    !defined(__NetBSD__) && \
+    !defined(__DragonFly__) && \
+    !defined(__APPLE__) && \
+    !defined(__QNX__)
 #define DLT_PFSYNC		246
 #endif
 
@@ -1551,7 +1579,7 @@
 #define DLT_IEEE802_15_4_TAP    283
 
 /*
- * Marvell (Ethertype) Distributed Switch Architecture proprietary tagging format.
+ * Marvell (EtherType) Distributed Switch Architecture proprietary tagging format.
  */
 #define DLT_DSA_TAG_DSA		284
 #define DLT_DSA_TAG_EDSA	285
@@ -1598,7 +1626,11 @@
 
 /*
  * Serial NCP (Network Co-Processor) protocol for Zigbee stack ZBOSS
- * by DSR, https://dsr-iot.com/downloads
+ * by DSR.
+ * ZBOSS NCP protocol description: https://cloud.dsr-corporation.com/index.php/s/3isHzaNTTgtJebn
+ * Header in pcap file: https://cloud.dsr-corporation.com/index.php/s/fiqSDorAAAZrsYB
+ *
+ * Requested by Eugene Exarevsky <eugene.exarevsky@dsr-corporation.com>
  */
 #define DLT_ZBOSS_NCP		292
 
@@ -1681,6 +1713,23 @@
 #define DLT_DSA_TAG_MTK		305
 
 /*
+ * DECT-2020 New Radio (NR) TAP with custom metadata header prepended to
+ * standard DLT_DECT_NR MAC-layer frame.
+ * Specification at https://github.com/DSRCorporation/dect-nr-tap
+ *
+ * Requested by Edem Khadiev <edem.khadiev@dsr-corporation.com>
+ */
+#define DLT_DECT_NR_TAP		304
+
+/*
+ * Event Tracing for Windows messages v2
+ * Specification at https://www.tcpdump.org/linktypes/LINKTYPE_ETW2.html
+ *
+ * Requested by Gabriel Potter.
+ */
+#define DLT_ETW2		305
+
+/*
  * In case the code that includes this file (directly or indirectly)
  * has also included OS files that happen to define DLT_HIGH_MATCHING_MAX,
  * with a different value (perhaps because that OS hasn't picked up
@@ -1690,6 +1739,6 @@
 #ifdef DLT_HIGH_MATCHING_MAX
 #undef DLT_HIGH_MATCHING_MAX
 #endif
-#define DLT_HIGH_MATCHING_MAX	305	/* highest value in the "matching" range */
+#define DLT_HIGH_MATCHING_MAX	307	/* highest value in the "matching" range */
 
 #endif /* !defined(lib_pcap_dlt_h) */

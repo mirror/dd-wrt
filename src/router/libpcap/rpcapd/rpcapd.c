@@ -85,6 +85,7 @@ static int passivemode = 1;			//!< '1' if we want to run in passive mode as well
 static struct addrinfo mainhints;		//!< temporary struct to keep settings needed to open the new socket
 static char address[MAX_LINE + 1];		//!< keeps the network address (either numeric or literal) to bind to
 static char port[MAX_LINE + 1];			//!< keeps the network port to bind to
+static char data_port[MAX_LINE + 1];		//!< keeps the network port to use to transfer data
 #ifdef _WIN32
 static HANDLE state_change_event;		//!< event to signal that a state change should take place
 static volatile long shutdown_server;		//!< '1' if the server is to shut down
@@ -124,16 +125,22 @@ static void printusage(FILE * f)
 {
 	const char *usagetext =
 	"USAGE:"
-	" "  PROGRAM_NAME " [-b <address>] [-p <port>] [-4] [-l <host_list>] [-a <host,port>]\n"
-	"              [-n] [-v] [-d] "
+	" "  PROGRAM_NAME " [-b <address>] [-p <port>] [-t <data_port>] [-4] [-l <host_list>]\n"
+	"              [-a <host,port>] [-n] [-v] [-d] "
 #ifndef _WIN32
 	"[-i] "
 #endif
-        "[-D] [-s <config_file>] [-f <config_file>]\n\n"
+        "[-D] [-s <config_file>]\n"
+#ifdef HAVE_OPENSSL
+	"              [-S] [-C] [-K <ssl_keyfile>] [-X <ssl_certfile>]\n"
+#endif
+        "              [-f <config_file>]\n\n"
 	"  -b <address>    the address to bind to (either numeric or literal).\n"
 	"                  Default: binds to all local IPv4 and IPv6 addresses\n\n"
 	"  -p <port>       the port to bind to.\n"
 	"                  Default: binds to port " RPCAP_DEFAULT_NETPORT "\n\n"
+	"  -t <data_port>: the port to use to transfer data.\n"
+	"                  Default: an unused port is chosen by the operating system\n\n"
 	"  -4              use only IPv4.\n"
 	"                  Default: use both IPv4 and IPv6 waiting sockets\n\n"
 	"  -l <host_list>  a file that contains a list of hosts that are allowed\n"
@@ -156,8 +163,8 @@ static void printusage(FILE * f)
 #ifdef HAVE_OPENSSL
 	"  -S              encrypt all communication with SSL (implements rpcaps://)\n"
 	"  -C              enable compression\n"
-	"  -K <pem_file>   uses the SSL private key in this file (default: key.pem)\n"
-	"  -X <pem_file>   uses the certificate from this file (default: cert.pem)\n"
+	"  -K <ssl_keyfile> use the SSL private key in this file (default: key.pem)\n"
+	"  -X <ssl_certfile> use the certificate from this file (default: cert.pem)\n"
 #endif
 	"  -s <config_file> save the current configuration to file\n\n"
 	"  -f <config_file> load the current configuration from file; all switches\n"
@@ -217,7 +224,7 @@ int main(int argc, char *argv[])
 #		define SSL_CLOPTS ""
 #	endif
 
-#	define CLOPTS "b:dDhip:4l:na:s:f:v" SSL_CLOPTS
+#	define CLOPTS "b:dDhip:4l:na:s:f:t:v" SSL_CLOPTS
 
 	while ((retval = getopt(argc, argv, CLOPTS)) != -1)
 	{
@@ -233,6 +240,9 @@ int main(int argc, char *argv[])
 			case 'p':
 				pcapint_strlcpy(port, optarg, sizeof (port));
 				break;
+			case 't':
+				pcapint_strlcpy(data_port, optarg, sizeof (data_port));
+				break;
 			case '4':
 				mainhints.ai_family = PF_INET;		// IPv4 server only
 				break;
@@ -244,7 +254,7 @@ int main(int argc, char *argv[])
 			case 'i':
 #ifdef _WIN32
 				printusage(stderr);
-				exit(1);
+				exit(EX_USAGE);
 #else
 				isrunbyinetd = 1;
 				log_to_systemlog = 1;
@@ -276,16 +286,17 @@ int main(int argc, char *argv[])
 
 					pcapint_strlcpy(activelist[i].address, tmpaddress, sizeof (activelist[i].address));
 
-					if ((tmpport == NULL) || (strcmp(tmpport, "DEFAULT") == 0)) // the user choose a custom port
+					if ((tmpport == NULL) || (strcmp(tmpport, "DEFAULT") == 0))
+						// The default port.
 						pcapint_strlcpy(activelist[i].port, RPCAP_DEFAULT_NETPORT_ACTIVE, sizeof (activelist[i].port));
 					else
+						// A custom port.
 						pcapint_strlcpy(activelist[i].port, tmpport, sizeof (activelist[i].port));
 
 					tmpaddress = pcapint_strtok_r(NULL, RPCAP_HOSTLIST_SEP, &lasts);
 
 					i++;
 				}
-
 				if (i > MAX_ACTIVE_LIST)
 					rpcapd_log(LOGPRIO_ERROR, "Only MAX_ACTIVE_LIST active connections are currently supported.");
 
@@ -315,10 +326,10 @@ int main(int argc, char *argv[])
 #endif
 			case 'h':
 				printusage(stdout);
-				exit(0);
+				exit(EX_OK);
 				/*NOTREACHED*/
 			default:
-				exit(1);
+				exit(EX_USAGE);
 				/*NOTREACHED*/
 		}
 	}
@@ -327,7 +338,7 @@ int main(int argc, char *argv[])
 	if (isdaemon && isrunbyinetd)
 	{
 		rpcapd_log(LOGPRIO_ERROR, "rpcapd: -d and -i can't be used together");
-		exit(1);
+		exit(EX_USAGE);
 	}
 #endif
 
@@ -337,14 +348,14 @@ int main(int argc, char *argv[])
 	if (pcap_init(PCAP_CHAR_ENC_UTF_8, errbuf) == -1)
 	{
 		rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-		exit(-1);
+		exit(EX_OSERR);
 	}
 	pcapint_fmt_set_encoding(PCAP_CHAR_ENC_UTF_8);
 
 	if (sock_init(errbuf, PCAP_ERRBUF_SIZE) == -1)
 	{
 		rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-		exit(-1);
+		exit(EX_OSERR);
 	}
 
 	if (savefile[0] && fileconf_save(savefile))
@@ -365,7 +376,7 @@ int main(int argc, char *argv[])
 		sock_geterrmsg(errbuf, PCAP_ERRBUF_SIZE,
 		    "Can't create state change event");
 		rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-		exit(2);
+		exit(EX_OSERR);
 	}
 
 	//
@@ -376,7 +387,7 @@ int main(int argc, char *argv[])
 		sock_geterrmsg(errbuf, PCAP_ERRBUF_SIZE,
 		    "Can't set control handler");
 		rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-		exit(2);
+		exit(EX_OSERR);
 	}
 #else
 	memset(&action, 0, sizeof (action));
@@ -406,7 +417,7 @@ int main(int argc, char *argv[])
 		{
 			rpcapd_log(LOGPRIO_ERROR, "Can't initialize SSL: %s",
 			    errbuf);
-			exit(2);
+			exit(EX_OSERR);
 		}
 	}
 # endif
@@ -437,7 +448,7 @@ int main(int argc, char *argv[])
 			sock_geterrmsg(errbuf, PCAP_ERRBUF_SIZE,
 			    "Can't dup standard input");
 			rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-			exit(2);
+			exit(EX_OSERR);
 		}
 
 		//
@@ -465,15 +476,15 @@ int main(int argc, char *argv[])
 		if (hostlist_copy == NULL)
 		{
 			rpcapd_log(LOGPRIO_ERROR, "Out of memory copying the host/port list");
-			exit(0);
+			exit(EX_OSERR);
 		}
 		(void)daemon_serviceloop(sockctrl, 0, hostlist_copy,
-		    nullAuthAllowed, uses_ssl);
+		    nullAuthAllowed, data_port, uses_ssl);
 
 		//
 		// Nothing more to do.
 		//
-		exit(0);
+		exit(EX_OK);
 	}
 #endif
 
@@ -493,7 +504,7 @@ int main(int argc, char *argv[])
 		// Unix Network Programming, pg 336
 		//
 		if ((pid = fork()) != 0)
-			exit(0);		// Parent terminates
+			exit(EX_OK);		// Parent terminates
 
 		// First child continues
 		// Set daemon mode
@@ -507,7 +518,7 @@ int main(int argc, char *argv[])
 		sigaction(SIGHUP, &action, NULL);
 
 		if ((pid = fork()) != 0)
-			exit(0);		// First child terminates
+			exit(EX_OK);		// First child terminates
 
 		// LINUX WARNING: the current linux implementation of pthreads requires a management thread
 		// to handle some hidden stuff. So, as soon as you create the first thread, two threads are
@@ -527,7 +538,7 @@ int main(int argc, char *argv[])
 			rpcapd_log(LOGPRIO_DEBUG, "Unable to start the service");
 
 		// When the previous call returns, the entire application has to be stopped.
-		exit(0);
+		exit(EX_OK);
 #endif
 	}
 	else	// Console mode
@@ -557,7 +568,7 @@ int main(int argc, char *argv[])
 
 	// The code should never arrive here (since the main_startup is blocking)
 	//  however this avoids a compiler warning
-	exit(0);
+	exit(EX_OK);
 }
 
 void main_startup(void)
@@ -593,7 +604,7 @@ void main_startup(void)
 		if ((pid = fork()) == 0)	// I am the child
 		{
 			main_active((void *) &activelist[i]);
-			exit(0);
+			exit(EX_OK);
 		}
 #endif
 		i++;
@@ -677,7 +688,7 @@ void main_startup(void)
 			if (sock_info == NULL)
 			{
 				rpcapd_log(LOGPRIO_ERROR, "Can't allocate structure for listen socket");
-				exit(2);
+				exit(EX_OSERR);
 			}
 			sock_info->sock = sock;
 			sock_info->next = listen_socks;
@@ -689,7 +700,7 @@ void main_startup(void)
 		if (listen_socks == NULL)
 		{
 			rpcapd_log(LOGPRIO_ERROR, "Can't listen on any address");
-			exit(2);
+			exit(EX_OSERR);
 		}
 
 		//
@@ -734,7 +745,7 @@ void main_startup(void)
 	// ExitProcess." - the latter appears to be the case, even for
 	// threads waiting on the event for a pcap_t).
 	//
-	exit(0);
+	exit(EX_OK);
 }
 
 #ifdef _WIN32
@@ -882,7 +893,7 @@ accept_connections(void)
 			// on which to wait.
 			//
 			rpcapd_log(LOGPRIO_ERROR, "Too many sockets on which to listen");
-			exit(2);
+			exit(EX_OSERR);
 		}
 		num_events++;
 	}
@@ -894,7 +905,7 @@ accept_connections(void)
 	if (events == NULL)
 	{
 		rpcapd_log(LOGPRIO_ERROR, "Can't allocate array of events which to listen");
-		exit(2);
+		exit(EX_OSERR);
 	}
 
 	//
@@ -916,14 +927,14 @@ accept_connections(void)
 			sock_geterrmsg(errbuf, PCAP_ERRBUF_SIZE,
 			    "Can't create socket event");
 			rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-			exit(2);
+			exit(EX_OSERR);
 		}
 		if (WSAEventSelect(sock_info->sock, event, FD_ACCEPT) == SOCKET_ERROR)
 		{
 			sock_geterrmsg(errbuf, PCAP_ERRBUF_SIZE,
 			    "Can't setup socket event");
 			rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-			exit(2);
+			exit(EX_OSERR);
 		}
 		events[i] = event;
 	}
@@ -942,7 +953,7 @@ accept_connections(void)
 			sock_geterrmsg(errbuf, PCAP_ERRBUF_SIZE,
 			    "WSAWaitForMultipleEvents failed");
 			rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-			exit(2);
+			exit(EX_OSERR);
 		}
 
 		if (ret == WSA_WAIT_EVENT_0)
@@ -981,7 +992,7 @@ accept_connections(void)
 				sock_geterrmsg(errbuf, PCAP_ERRBUF_SIZE,
 				    "WSAEnumNetworkEvents failed");
 				rpcapd_log(LOGPRIO_ERROR, "%s", errbuf);
-				exit(2);
+				exit(EX_OSERR);
 			}
 			if (network_events.lNetworkEvents & FD_ACCEPT)
 			{
@@ -1025,7 +1036,7 @@ accept_connections(void)
 			    (unsigned int)FD_SETSIZE)
 			{
 				rpcapd_log(LOGPRIO_ERROR, "Socket FD is too bit for an fd_set");
-				exit(2);
+				exit(EX_OSERR);
 			}
 			num_sock_fds = sock_info->sock + 1;
 		}
@@ -1089,7 +1100,7 @@ accept_connections(void)
 			{
 				rpcapd_log(LOGPRIO_ERROR, "select failed: %s",
 				    strerror(errno));
-				exit(2);
+				exit(EX_OSERR);
 			}
 		}
 
@@ -1305,12 +1316,12 @@ accept_connection(PCAP_SOCKET listen_sock)
 		if (hostlist_copy == NULL)
 		{
 			rpcapd_log(LOGPRIO_ERROR, "Out of memory copying the host/port list");
-			exit(0);
+			exit(EX_OSERR);
 		}
 		(void)daemon_serviceloop(sockctrl, 0, hostlist_copy,
-		    nullAuthAllowed, uses_ssl);
+		    nullAuthAllowed, data_port, uses_ssl);
 
-		exit(0);
+		exit(EX_OK);
 	}
 
 	// I am the parent
@@ -1400,7 +1411,8 @@ main_active(void *ptr)
 			// daemon_serviceloop() will free the copy.
 			//
 			activeclose = daemon_serviceloop(sockctrl, 1,
-			    hostlist_copy, nullAuthAllowed, uses_ssl);
+			    hostlist_copy, nullAuthAllowed, data_port,
+			    uses_ssl);
 		}
 
 		// If the connection is closed by the user explicitly, don't try to connect to it again
@@ -1428,7 +1440,7 @@ unsigned __stdcall main_passive_serviceloop_thread(void *ptr)
 	// told by the client to close.
 	//
 	(void)daemon_serviceloop(params.sockctrl, 0, params.hostlist,
-	    nullAuthAllowed, uses_ssl);
+	    nullAuthAllowed, data_port, uses_ssl);
 
 	return 0;
 }
