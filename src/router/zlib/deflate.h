@@ -1,7 +1,7 @@
 #ifndef DEFLATE_H_
 #define DEFLATE_H_
 /* deflate.h -- internal compression state
- * Copyright (C) 1995-2016 Jean-loup Gailly
+ * Copyright (C) 1995-2026 Jean-loup Gailly
  * For conditions of distribution and use, see copyright notice in zlib.h
  */
 
@@ -25,14 +25,6 @@
    should be left enabled. */
 #ifndef NO_GZIP
 #  define GZIP
-#endif
-
-/* LIT_MEM uses separate distance/length buffers instead of the overlaid sym_buf.
-   This uses ~20% more memory but is 1-2% faster on platforms without fast unaligned
-   access. By default, LIT_MEM is only enabled when OPTIMAL_CMP < 32. Define LIT_MEM
-   to force separate buffers, or NO_LIT_MEM to force sym_buf usage. */
-#if !defined(LIT_MEM) && !defined(NO_LIT_MEM) && (OPTIMAL_CMP < 32)
-#  define LIT_MEM
 #endif
 
 /* ===========================================================================
@@ -109,6 +101,16 @@
 
 #define HASH_MASK (HASH_SIZE - 1u) /* HASH_SIZE-1 */
 
+#define MIN_ROLL_LEVEL 9
+/* Levels at and above this use the rolling three-byte hash, which can find
+ * minimum-length matches the four-byte Knuth hash cannot index.
+ *
+ * Every level at and above this must map to deflate_slow in configuration_table
+ * to prevent the hash chains from mixing Knuth and rolling hashes.
+ */
+#if MIN_ROLL_LEVEL < 7
+#  error MIN_ROLL_LEVEL must only reach levels that map to deflate_slow
+#endif
 
 /* Data structure describing a single value and its code string. */
 typedef struct ct_data_s {
@@ -145,8 +147,12 @@ typedef struct internal_state deflate_state;
 
 typedef void (* insert_batch_func)   (deflate_state *const s, unsigned char *window, uint32_t str, uint32_t count);
 void         insert_knuth_batch      (deflate_state *const s, unsigned char *window, uint32_t str, uint32_t count);
+void         insert_knuth_stepped    (deflate_state *const s, unsigned char *window, uint32_t str, uint32_t count, uint32_t step);
 void         insert_roll_batch       (deflate_state *const s, unsigned char *window, uint32_t str, uint32_t count);
 void         insert_knuth_batch_head (deflate_state *const s, unsigned char *window, uint32_t str, uint32_t count);
+
+/* Match function. Returns the longest match. */
+typedef uint32_t (* longest_match_func) (deflate_state *const s, uint32_t cur_match);
 
 /* Struct for memory allocation handling */
 typedef struct deflate_allocs_s {
@@ -195,13 +201,13 @@ struct ALIGNED_(64) internal_state {
      */
 
     unsigned int window_size;
-    /* Actual size of window: 2*wSize, except when the user input buffer
-     * is directly used as sliding window.
+    /* Actual size of the window buffer: W_BUF_SIZE, except when the user
+     * input buffer is directly used as sliding window.
      */
 
     unsigned char *window;
-    /* Sliding window. Input bytes are read into the second half of the window,
-     * and move to the first half later to keep a dictionary of at least wSize
+    /* Sliding window. Input bytes are read into the free space at the end of
+     * the buffer, and move down later to keep a dictionary of at least wSize
      * bytes. With this organization, matches are limited to a distance of
      * wSize-STD_MAX_MATCH bytes, but this ensures that IO is always
      * performed with a length multiple of the block size. Also, it limits
@@ -241,10 +247,9 @@ struct ALIGNED_(64) internal_state {
     /* Attempt to find a better match only when the current match is strictly smaller
      * than this value. This mechanism is used only for compression levels >= 4.
      */
-#   define max_insert_length  max_lazy_match
-    /* Insert new strings in the hash table only if the match length is not
-     * greater than this length. This saves time but degrades compression.
-     * max_insert_length is used only for compression levels <= 6.
+#   define max_insert_count  max_lazy_match
+    /* Limit number of hash inserts, saving time but sacrificing compression.
+     * Used by deflate_fast and deflate_medium.
      */
 
     int level;                  /* compression level (1..9) */
@@ -259,8 +264,7 @@ struct ALIGNED_(64) internal_state {
     int32_t bi_valid;           /* Number of valid bits in bi_buf.
                                  * All bits above the last valid bit are always zero. */
 
-    int heap_len;               /* number of elements in the heap */
-    int heap_max;               /* element of largest frequency */
+    int32_t padding[2];         /* Keeps Cacheline 3 aligned */
 
                 /* used by trees.c: */
     unsigned int  lit_bufsize;
@@ -285,15 +289,7 @@ struct ALIGNED_(64) internal_state {
 
                 /* Cacheline 3 */
 
-#ifdef LIT_MEM
-#   define LIT_BUFS 5
-    uint16_t *d_buf;              /* buffer for distances */
-    unsigned char *l_buf;         /* buffer for literals/lengths */
-#else
-#   define LIT_BUFS 4
     unsigned char *sym_buf;       /* buffer for distances and literals/lengths */
-#endif
-
     unsigned int sym_next;        /* running index in symbol buffer */
     unsigned int sym_end;         /* symbol table full when sym_next reaches this */
 
@@ -307,14 +303,8 @@ struct ALIGNED_(64) internal_state {
     uint16_t bl_count[MAX_BITS+1];
     /* number of codes at each bit length for an optimal tree */
 
-    int heap[2*L_CODES+1];      /* heap used to build the Huffman trees */
-    /* The sons of heap[n] are heap[2*n] and heap[2*n+1]. heap[0] is not used.
-     * The same heap array is used to build all trees.
-     */
-
-    unsigned char depth[2*L_CODES+1];
-    /* Depth of each subtree used as tie breaker for trees of equal frequency
-     */
+    uint32_t pq_leaves[L_CODES+1];  /* build_tree() packed leaf entries */
+    uint32_t pq_scratch[L_CODES+1]; /* build_tree() radix buffer and internal node FIFO */
 
     /* Didn't use ct_data typedef below to suppress compiler warning */
     struct ct_data_s dyn_ltree[HEAP_SIZE];   /* literal and length tree */
@@ -333,8 +323,25 @@ struct ALIGNED_(64) internal_state {
     unsigned long bits_sent;      /* bit length of compressed data sent mod 2^32 */
 #endif
 
+    /* Level-selected function variants, set by lm_set_level() */
+    longest_match_func longest_match;
+    insert_batch_func insert_batch;
+
+    uint32_t slide_len;
+    /* Number of bytes the window was moved down by the last slide. Always a
+     * multiple of w_size so prev slots keep their positions.
+     */
+
+    uint32_t fill_end;
+    /* Where a 2 * w_size buffer would end its data, minus MIN_LOOKAHEAD. Reads stop there so
+     * refills happen at the same positions as with a 2 * w_size buffer.
+     */
+
+    uint32_t max_dist;
+    /* Longest match distance, set by deflateInit2() from the window buffer size */
+
     /* Reserved for future use and alignment purposes */
-    int32_t reserved[19];
+    int32_t reserved[17];
 };
 
 typedef enum {
@@ -406,13 +413,24 @@ static inline void put_uint64(deflate_state *s, uint64_t lld) {
  * See deflate.c for comments about the STD_MIN_MATCH+1.
  */
 
-#define MAX_DIST(s)  ((s)->w_size - MIN_LOOKAHEAD)
+#define MAX_DIST(s)  ((s)->max_dist)
 /* In order to simplify the code, particularly on 16 bit machines, match
  * distances are limited to MAX_DIST instead of WSIZE.
  */
 
 #define W_MASK(s)  ((s)->w_size - 1)
 /* Window mask: w_size is always a power of 2, so w_mask = w_size - 1 */
+
+#ifndef W_BUF_MIN
+#  define W_BUF_MIN 32768
+#endif
+/* Smallest physical window buffer. WITH_REDUCED_MEM lowers it to 8K. */
+
+#define W_BUF_SIZE(wsize) MAX(2 * (wsize), W_BUF_MIN)
+/* Size of the physical window buffer. By default, it is at least 32K so small
+ * compression windows slide rarely instead of every w_size bytes. 16-bit head
+ * and prev entries cap the buffer at 64K.
+ */
 
 #define W_BITS(s)  zng_ctz32((s)->w_size)
 /* Window bits: log2(w_size), computed from w_size since w_size is a power of 2 */
@@ -433,7 +451,7 @@ void Z_INTERNAL zng_tr_flush_bits(deflate_state *s);
 void Z_INTERNAL zng_tr_align(deflate_state *s);
 void Z_INTERNAL zng_tr_stored_block(deflate_state *s, unsigned char *buf, uint32_t stored_len, int last);
 void Z_INTERNAL PREFIX(flush_pending)(PREFIX3(streamp) strm);
-#define d_code(dist) ((dist) < 256 ? zng_dist_code[dist] : zng_dist_code[256+((dist)>>7)])
+#define d_code(dist) zng_dist_code[(dist) < 256 ? (dist) : (256 + ((dist) >> 7))]
 /* Mapping from a distance to a distance code. dist is the distance - 1 and
  * must not have side effects. zng_dist_code[256] and zng_dist_code[257] are never
  * used.

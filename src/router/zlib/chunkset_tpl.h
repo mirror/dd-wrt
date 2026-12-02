@@ -41,6 +41,33 @@ static inline uint8_t* CHUNKCOPY(uint8_t *out, uint8_t const *from, size_t len) 
 }
 #endif
 
+/* Behave like CHUNKCOPY, but copy two chunks at a time with the loads issued
+   ahead of the stores so they can pair into wider memory operations. Requires
+   that `from` lags `out` by at least 2*sizeof(chunk_t) bytes, or that the
+   regions don't overlap at all. May write up to 2*sizeof(chunk_t) bytes. */
+static inline uint8_t* DOUBLECHUNKCOPY(uint8_t *out, uint8_t const *from, size_t len) {
+    Assert(len > 0, "chunkcopy should never have a length 0");
+    chunk_t chunk0, chunk1;
+    size_t align = ((len - 1) % (2 * sizeof(chunk_t))) + 1;
+    loadchunk(from, &chunk0);
+    loadchunk(from + sizeof(chunk_t), &chunk1);
+    storechunk(out, &chunk0);
+    storechunk(out + sizeof(chunk_t), &chunk1);
+    out += align;
+    from += align;
+    len -= align;
+    while (len > 0) {
+        loadchunk(from, &chunk0);
+        loadchunk(from + sizeof(chunk_t), &chunk1);
+        storechunk(out, &chunk0);
+        storechunk(out + sizeof(chunk_t), &chunk1);
+        out += 2 * sizeof(chunk_t);
+        from += 2 * sizeof(chunk_t);
+        len -= 2 * sizeof(chunk_t);
+    }
+    return out;
+}
+
 /* Perform short copies until distance can be rewritten as being at least
    sizeof chunk_t.
 
@@ -142,7 +169,10 @@ static inline uint8_t* CHUNKMEMSET(uint8_t *out, uint8_t *from, size_t len) {
         return out + len;
     } else
 #endif
-    if (dist >= len || dist >= sizeof(chunk_t)) {
+    /* A distance equal to sizeof(chunk_t) falls through to the broadcast path below instead
+     * of going to CHUNKCOPY. CHUNKCOPY would read its source one chunk behind the store it
+     * just issued, so every iteration waits on store to load forwarding. */
+    if (dist >= len || dist > sizeof(chunk_t)) {
         return CHUNKCOPY(out, from, len);
     }
 
@@ -159,6 +189,8 @@ static inline uint8_t* CHUNKMEMSET(uint8_t *out, uint8_t *from, size_t len) {
             return HALFCHUNKCOPY(out, from, len);
 
         if ((dist % 2) != 0 || dist == 6) {
+            /* The permute tables only cover distances below the half chunk width */
+            Assert(dist < sizeof(halfchunk_t), "half chunk magazine distance out of range");
             halfchunk_t halfchunk_load = GET_HALFCHUNK_MAG(from, &chunk_mod, dist);
 
             if (len == sizeof(halfchunk_t)) {
@@ -199,7 +231,14 @@ static inline uint8_t* CHUNKMEMSET(uint8_t *out, uint8_t *from, size_t len) {
         chunkmemset_16(from, &chunk_load);
     } else
 #endif
-    chunk_load = GET_CHUNK_MAG(from, &chunk_mod, dist);
+    /* A period of exactly one chunk needs no replication, so a plain load fills the magazine */
+    if (dist == sizeof(chunk_t)) {
+        loadchunk(from, &chunk_load);
+    } else {
+        /* The permute tables only cover distances below the chunk width */
+        Assert(dist < sizeof(chunk_t), "chunk magazine distance out of range");
+        chunk_load = GET_CHUNK_MAG(from, &chunk_mod, dist);
+    }
 
     if (len <= sizeof(chunk_t)) {
 #ifdef HAVE_MASKED_READWRITE
@@ -238,11 +277,23 @@ rem_bytes:
         out += len;
 #else
         uint8_t *chunk_p = (uint8_t *)&chunk_load;
-        if (len & 16) { memcpy(out, chunk_p, 16); out += 16; chunk_p += 16; }
-        if (len & 8) { memcpy(out, chunk_p, 8); out += 8; chunk_p += 8; }
-        if (len & 4) { memcpy(out, chunk_p, 4); out += 4; chunk_p += 4; }
-        if (len & 2) { memcpy(out, chunk_p, 2); out += 2; chunk_p += 2; }
-        if (len & 1) { *out++ = *chunk_p; }
+        /* Two overlapping copies cover every length in a size class */
+        if (len >= 16) {
+            memcpy(out, chunk_p, 16);
+            memcpy(out + len - 16, chunk_p + len - 16, 16);
+        } else if (len >= 8) {
+            memcpy(out, chunk_p, 8);
+            memcpy(out + len - 8, chunk_p + len - 8, 8);
+        } else if (len >= 4) {
+            memcpy(out, chunk_p, 4);
+            memcpy(out + len - 4, chunk_p + len - 4, 4);
+        } else if (len >= 2) {
+            memcpy(out, chunk_p, 2);
+            memcpy(out + len - 2, chunk_p + len - 2, 2);
+        } else {
+            *out = *chunk_p;
+        }
+        out += len;
 #endif
     }
 

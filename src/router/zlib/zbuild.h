@@ -105,6 +105,15 @@
 #  define Z_FORCEINLINE inline
 #endif
 
+/* A never inline decorator */
+#if defined(_MSC_VER)
+#  define Z_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__)
+#  define Z_NOINLINE __attribute__((noinline))
+#else
+#  define Z_NOINLINE
+#endif
+
 /* MS Visual Studio does not allow inline in C, only C++.
    But it provides __inline instead, so use that. */
 #if defined(_MSC_VER) && !defined(inline) && !defined(__cplusplus)
@@ -193,6 +202,8 @@
 
 #if defined(_MSC_VER)
 #  define Z_RESTRICT __restrict
+#elif defined(__cplusplus)
+#  define Z_RESTRICT __restrict__
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
 #  define Z_RESTRICT restrict
 #else

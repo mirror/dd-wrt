@@ -16,7 +16,19 @@
 #endif
 
 Z_FORCEINLINE static uint32_t compare256_neon_static(const uint8_t *src0, const uint8_t *src1) {
-    uint32_t len = 0;
+    uint32_t len = 16;
+    uint64_t diff;
+
+    /* Most mismatches occur in the first 16 bytes. Scalar loads avoid the NEON to GPR transfer. */
+    diff = zng_memread_8(src0) ^ zng_memread_8(src1);
+    if (diff)
+        return zng_first_diff_byte64(diff);
+    diff = zng_memread_8(src0 + 8) ^ zng_memread_8(src1 + 8);
+    if (diff)
+        return 8 + zng_first_diff_byte64(diff);
+    src0 += 16;
+    src1 += 16;
+
 #ifdef COMPARE256_NEON_POSTINDEX
     intptr_t offset = (intptr_t)src0 - (intptr_t)src1;
 #endif
@@ -65,8 +77,15 @@ Z_INTERNAL uint32_t compare256_neon(const uint8_t *src0, const uint8_t *src1) {
 
 #include "match_tpl.h"
 
-#define LONGEST_MATCH_ROLL
-#define LONGEST_MATCH       longest_match_roll_neon
+#define LONGEST_MATCH_SLOW
+#define LONGEST_MATCH       longest_match_slow_knuth_neon
+#define COMPARE256          compare256_neon_static
+
+#include "match_tpl.h"
+
+#define LONGEST_MATCH_SLOW
+#define LONGEST_MATCH_SLOW_ROLL
+#define LONGEST_MATCH       longest_match_slow_roll_neon
 #define COMPARE256          compare256_neon_static
 
 #include "match_tpl.h"

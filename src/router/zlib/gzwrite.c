@@ -1,5 +1,5 @@
 /* gzwrite.c -- zlib functions for writing gzip files
- * Copyright (C) 2004-2019 Mark Adler
+ * Copyright (C) 2004-2026 Mark Adler
  * For conditions of distribution and use, see copyright notice in zlib.h
  */
 
@@ -129,6 +129,11 @@ static int gz_zero(gz_state *state) {
     unsigned n;
     PREFIX3(stream) *strm = &(state->strm);
 
+    /* allocate memory if this is the first time through -- the input buffer
+       must exist before it is zeroed below */
+    if (state->size == 0 && gz_write_init(state) == -1)
+        return -1;
+
     /* consume whatever's left in the input buffer */
     if (strm->avail_in && gz_comp(state, Z_NO_FLUSH) == -1)
         return -1;
@@ -219,6 +224,9 @@ z_int32_t Z_EXPORT PREFIX(gzwrite)(gzFile file, void const *buf, z_uint32_t len)
 
     /* get internal structure */
     if (file == NULL)
+        return 0;
+    /* reject a NULL buffer with nonzero length before it is read from */
+    if (buf == NULL && len != 0)
         return 0;
     state = (gz_state *)file;
 
@@ -314,7 +322,7 @@ z_int32_t Z_EXPORT PREFIX(gzputs)(gzFile file, const char *s) {
     gz_state *state;
 
     /* get internal structure */
-    if (file == NULL)
+    if (file == NULL || s == NULL)
         return -1;
     state = (gz_state *)file;
 
@@ -342,6 +350,9 @@ z_int32_t Z_EXPORTVA PREFIX(gzvprintf)(gzFile file, const char *format, va_list 
 
     /* get internal structure */
     if (file == NULL)
+        return Z_STREAM_ERROR;
+    /* reject a NULL format before it is passed to vsnprintf() */
+    if (format == NULL)
         return Z_STREAM_ERROR;
     state = (gz_state *)file;
     strm = &(state->strm);
@@ -426,6 +437,7 @@ z_int32_t Z_EXPORT PREFIX(gzflush)(gzFile file, z_int32_t flush) {
 z_int32_t Z_EXPORT PREFIX(gzsetparams)(gzFile file, z_int32_t level, z_int32_t strategy) {
     gz_state *state;
     PREFIX3(stream) *strm;
+    z_int32_t ret;
 
     /* get internal structure */
     if (file == NULL)
@@ -435,6 +447,11 @@ z_int32_t Z_EXPORT PREFIX(gzsetparams)(gzFile file, z_int32_t level, z_int32_t s
 
     /* check that we're writing and that there's no error */
     if (state->mode != GZ_WRITE || state->err != Z_OK || state->direct)
+        return Z_STREAM_ERROR;
+
+    /* check compression parameters */
+    if ((level < Z_NO_COMPRESSION && level != Z_DEFAULT_COMPRESSION) || level > Z_BEST_COMPRESSION ||
+        strategy < Z_DEFAULT_STRATEGY || strategy > Z_FIXED)
         return Z_STREAM_ERROR;
 
     /* if no change is requested, then do nothing */
@@ -450,7 +467,18 @@ z_int32_t Z_EXPORT PREFIX(gzsetparams)(gzFile file, z_int32_t level, z_int32_t s
         /* flush previous input with previous parameters before changing */
         if (strm->avail_in && gz_comp(state, Z_BLOCK) == -1)
             return state->err;
-        PREFIX(deflateParams)(strm, level, strategy);
+        do {
+            ret = PREFIX(deflateParams)(strm, level, strategy);
+            /* A hook may require a stronger flush that needs more output
+               space. Retry only if the last call filled the output buffer,
+               which guarantees progress. */
+            if (ret != Z_BUF_ERROR || strm->avail_out != 0)
+                break;
+            if (gz_comp(state, Z_BLOCK) == -1)
+                return state->err;
+        } while (ret == Z_BUF_ERROR);
+        if (ret != Z_OK)
+            return ret;
     }
     state->level = level;
     state->strategy = strategy;

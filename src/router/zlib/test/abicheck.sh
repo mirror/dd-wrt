@@ -67,13 +67,13 @@ done
 # Choose reference repo and commit
 if test "$suffix" = ""
 then
-  # Reference is zlib 1.2.13.
+  # Reference is zlib 1.3.2.
   ABI_GIT_REPO=https://github.com/madler/zlib.git
-  ABI_GIT_COMMIT=04f42ceca40f73e2978b50e93806c2a18c1281fc
+  ABI_GIT_COMMIT=da607da739fa6047df13e66a2af6b8bec7c2a498
 else
-  # Reference is most recent zlib-ng develop with zlib 1.2.12 compatible api.
+  # Reference is zlib-ng 2.1.2
   ABI_GIT_REPO=https://github.com/zlib-ng/zlib-ng.git
-  ABI_GIT_COMMIT=e4614ebcb9b3e5b108dc983c155e4baf80882311
+  ABI_GIT_COMMIT=f75c6856c32a0ade1f33e266fb370bac92d15fac
 fi
 
 # Test compat build for ABI compatibility with zlib
@@ -107,6 +107,19 @@ ABIFILE="test/abi/zlib$suffix-$ABI_GIT_COMMIT-$CHOST$M32.abi"
 if ! $refresh && $refresh_if && ! test -f "$ABIFILE"
 then
   refresh=true
+fi
+# Make sure cached ABI file is same version as abigail
+if $refresh_if && test -f "$ABIFILE"
+then
+  if ! abilint "$ABIFILE" > "$ABIFILE.tmp"
+  then
+    echo "Corrupt ABI file, recreating..."
+    rm -f "$ABIFILE"
+  else
+    abidiff "$ABIFILE" "$ABIFILE.tmp" || (echo "Upgrading $ABIFILE ..." && rm -rf "$ABIFILE")
+  fi
+  test -f "$ABIFILE" || refresh=true
+  rm -f "$ABIFILE.tmp"
 fi
 abidw --version
 
@@ -153,11 +166,18 @@ dylib2=$(find btmp2 -type f -name '*.dylib*' -print -o -type f -name '*.so.*' -p
 abidw $dylib2 > btmp2/zlib${suffix}-built.abi
 
 # Compare it to the reference
+# Don't try to edit the cached file especially if we are not refreshing
+cp "$ABIFILE" "${ABIFILE}.tmp"
+# Normalize architecture signature for RISC-V (Fixes issue with 2.2 vs. 2.4 mismatch)
+sed -i 's/elf-unknown-arch-value-243/elf-riscv/g' "${ABIFILE}.tmp"
+sed -i 's/elf-unknown-arch-value-243/elf-riscv/g' btmp2/zlib${suffix}-built.abi
 # FIXME: use --no-added-syms for now, but we probably want to be more strict.
-if abidiff --no-added-syms --suppressions test/abi/ignore "$ABIFILE" btmp2/zlib${suffix}-built.abi
+if abidiff --no-added-syms --suppressions test/abi/ignore "${ABIFILE}.tmp" btmp2/zlib${suffix}-built.abi
 then
   echo "abicheck: PASS"
+  rm -f "${ABIFILE}.tmp"
 else
   echo "abicheck: FAIL"
+  rm -f "${ABIFILE}.tmp"
   exit 1
 fi

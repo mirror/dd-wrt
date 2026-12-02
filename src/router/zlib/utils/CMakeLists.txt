@@ -6,6 +6,7 @@ endmacro()
 # minigzip
 add_executable(minigzip minigzip.c)
 configure_util_executable(minigzip)
+target_compile_definitions(minigzip PRIVATE _GNU_SOURCE)
 if(NOT WITH_GZFILEOP)
     set(GZFILE_PRIVATE_HDRS ${ZLIB_GZFILE_PRIVATE_HDRS})
     set(GZFILE_SRCS ${ZLIB_GZFILE_SRCS})
@@ -27,6 +28,7 @@ set(MINIGZIP_COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:minigzip> PA
 # minideflate
 add_executable(minideflate minideflate.c)
 configure_util_executable(minideflate)
+target_compile_definitions(minideflate PRIVATE _GNU_SOURCE)
 if(NOT DEFINED BUILD_SHARED_LIBS)
     target_link_libraries(minideflate zlib-ng-static)
 else()
@@ -49,7 +51,18 @@ add_executable(makecrct makecrct.c)
 configure_util_executable(makecrct)
 set(MAKECRCT_COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:makecrct> PARENT_SCOPE)
 
-# Install minigzip and minideflate
+# zran
+add_executable(zran zran.c)
+configure_util_executable(zran)
+target_compile_definitions(zran PRIVATE _GNU_SOURCE)
+if(NOT DEFINED BUILD_SHARED_LIBS)
+    target_link_libraries(zran zlib-ng-static)
+else()
+    target_link_libraries(zran zlib-ng)
+endif()
+set(ZRAN_COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:zran> PARENT_SCOPE)
+
+# Install minigzip, minideflate and zran
 if(INSTALL_UTILS)
-    install(TARGETS minigzip minideflate RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(TARGETS minigzip minideflate zran RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()

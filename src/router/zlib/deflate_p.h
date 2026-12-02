@@ -64,23 +64,20 @@ extern Z_INTERNAL const unsigned char zng_dist_code[];
 static inline int zng_tr_tally_lit(deflate_state *s, unsigned char c) {
     /* c is the unmatched char */
     unsigned int sym_next = s->sym_next;
-#ifdef LIT_MEM
-    s->d_buf[sym_next] = 0;
-    s->l_buf[sym_next] = c;
-    s->sym_next = sym_next + 1;
-#else
-#  if OPTIMAL_CMP >= 32
+#if OPTIMAL_CMP >= 32
     zng_memwrite_4(&s->sym_buf[sym_next], Z_U32_TO_LE((uint32_t)c << 16));
-#  else
+#else
     s->sym_buf[sym_next] = 0;
     s->sym_buf[sym_next+1] = 0;
     s->sym_buf[sym_next+2] = c;
-#  endif
-    s->sym_next = sym_next + 3;
 #endif
+    s->sym_next = sym_next + 3;
     s->dyn_ltree[c].Freq++;
     Tracevv((stderr, "%c", c));
-    Assert(c <= (STD_MAX_MATCH-STD_MIN_MATCH), "zng_tr_tally: bad literal");
+#ifdef ZLIB_DEBUG
+    uint32_t _c = c;
+    Assert(_c <= (STD_MAX_MATCH-STD_MIN_MATCH), "zng_tr_tally: bad literal");
+#endif
     return (s->sym_next == s->sym_end);
 }
 
@@ -88,22 +85,14 @@ static inline int zng_tr_tally_dist(deflate_state* s, uint32_t dist, uint32_t le
     /* dist: distance of matched string */
     /* len: match length-STD_MIN_MATCH */
     unsigned int sym_next = s->sym_next;
-#ifdef LIT_MEM
-    Assert(dist <= UINT16_MAX, "dist should fit in uint16_t");
-    Assert(len <= UINT8_MAX, "len should fit in uint8_t");
-    s->d_buf[sym_next] = (uint16_t)dist;
-    s->l_buf[sym_next] = (uint8_t)len;
-    s->sym_next = sym_next + 1;
-#else
-#  if OPTIMAL_CMP >= 32
+#if OPTIMAL_CMP >= 32
     zng_memwrite_4(&s->sym_buf[sym_next], Z_U32_TO_LE(dist | ((uint32_t)len << 16)));
-#  else
+#else
     s->sym_buf[sym_next] = (uint8_t)(dist);
     s->sym_buf[sym_next+1] = (uint8_t)(dist >> 8);
     s->sym_buf[sym_next+2] = (uint8_t)len;
-#  endif
-    s->sym_next = sym_next + 3;
 #endif
+    s->sym_next = sym_next + 3;
     dist--;
     Assert(dist < MAX_DIST(s) && (uint16_t)d_code(dist) < (uint16_t)D_CODES,
         "zng_tr_tally: bad match");
@@ -181,6 +170,21 @@ Z_FORCEINLINE static unsigned read_buf(PREFIX3(stream) *strm, unsigned char *buf
 }
 
 /* ===========================================================================
+ * Check whether a max-length match just emitted continues at s->strstart.
+ * Minimum length 8 is chosen to avoid compression losses from skipping the search for a better match elsewhere.
+ * The caller must ensure s->lookahead >= MIN_LOOKAHEAD and that s->strstart + STD_MAX_MATCH fits in the window.
+ * Returns 0 for no match, or a match length between 8-258.
+ */
+Z_FORCEINLINE static uint32_t max_match_continues(const unsigned char *window, unsigned int strstart, uint32_t dist) {
+    const uint8_t *scan = (const uint8_t *)window + strstart;
+
+    if (LIKELY(zng_memread_8(scan) != zng_memread_8(scan - dist)))
+        return 0;
+
+    return FUNCTABLE_CALL(compare256)(scan + 2, scan - dist + 2) + 2;
+}
+
+/* ===========================================================================
  * Flush the current block, with given end-of-file flag.
  * IN assertion: strstart is set to the end of the current match.
  */
@@ -206,7 +210,5 @@ Z_FORCEINLINE static unsigned read_buf(PREFIX3(stream) *strm, unsigned char *buf
 
 /* Compression function. Returns the block state after the call. */
 typedef block_state (*compress_func) (deflate_state *s, int flush);
-/* Match function. Returns the longest match. */
-typedef uint32_t    (*match_func)    (deflate_state *const s, uint32_t cur_match);
 
 #endif

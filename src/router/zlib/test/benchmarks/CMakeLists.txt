@@ -13,7 +13,7 @@ if(NOT DEFINED CMAKE_CXX_EXTENSIONS)
 endif()
 
 # Search for Google benchmark package
-find_package(benchmark 1.9.2 QUIET)
+find_package(benchmark 1.9.4 QUIET)
 if(NOT benchmark_FOUND)
     # Fetch google benchmark source code from official repository
     set(BENCHMARK_ENABLE_TESTING OFF)
@@ -66,6 +66,7 @@ set(BENCH_INTERNAL_SRCS
     benchmark_crc32_copy.cc
     benchmark_deflate.cc
     benchmark_insert_string.cc
+    benchmark_longest_match.cc
     benchmark_slidehash.cc
     )
 
@@ -74,6 +75,11 @@ add_executable(benchmark_zlib ${BENCH_PUBLIC_SRCS})
 target_compile_definitions(benchmark_zlib PRIVATE
     -DBENCHMARK_STATIC_DEFINE
     -DTEST_DATA_DIR="${PROJECT_SOURCE_DIR}/test/data")
+
+if(MINGW)
+    target_compile_definitions(benchmark_zlib PRIVATE -D_WIN32_WINNT=_WIN32_WINNT_WIN10)
+endif()
+
 target_include_directories(benchmark_zlib PRIVATE
     ${PROJECT_SOURCE_DIR}
     ${PROJECT_BINARY_DIR}

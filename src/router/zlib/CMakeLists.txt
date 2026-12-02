@@ -98,6 +98,11 @@ endif()
 option(WITH_GZFILEOP "Compile with support for gzFile related functions" ON)
 option(ZLIB_COMPAT "Compile with zlib compatible API" OFF)
 option(ZLIB_ALIASES "Provide zlib compatible CMake targets" ON)
+if(NOT ZLIB_COMPAT)
+    option(WITH_COMPAT_HEADER
+        "Install zlib-ng-compat.h, the header aliasing the zlib API onto the native zlib-ng API. WARNING: it is a best effort porting aid, applications using it must link zlib-ng instead of zlib and it does not hide every type difference."
+        ON)
+endif()
 option(WITH_OPTIM "Build with optimisation" ON)
 option(WITH_ALL_FALLBACKS "Build all generic fallback functions (Useful for Gbench)" OFF)
 option(WITH_REDUCED_MEM "Reduced memory usage for special cases (reduces performance)" OFF)
@@ -128,6 +133,8 @@ if(BASEARCH_ARM_FOUND)
     if(DEFINED WITH_ACLE)
         set(WITH_ARMV8 ${WITH_ACLE})
     endif()
+elseif(BASEARCH_MIPS_FOUND)
+    option(WITH_MSA "Build with MSA optimizations for MIPS" ON)
 elseif(BASEARCH_PPC_FOUND)
     option(WITH_ALTIVEC "Build with AltiVec (VMX) optimisations for PowerPC" ON)
     option(WITH_POWER8 "Build with optimisations for POWER8" OFF)
@@ -138,6 +145,7 @@ elseif(BASEARCH_RISCV_FOUND)
 elseif(BASEARCH_S360_FOUND)
     option(WITH_DFLTCC_DEFLATE "Build with DFLTCC intrinsics for compression on IBM Z" OFF)
     option(WITH_DFLTCC_INFLATE "Build with DFLTCC intrinsics for decompression on IBM Z" OFF)
+    option(WITH_DFLTCC_ENV "Enable runtime DFLTCC enable/disable via the DFLTCC environment variable" OFF)
     option(WITH_S390_VX "Build with S390 VX intrinsics on IBM Z" ON)
 
     # Provided for backward compatibility
@@ -186,7 +194,7 @@ elseif(BASEARCH_X86_FOUND)
     cmake_dependent_option(WITH_VPCLMULQDQ "Build with VPCLMULQDQ" ON "WITH_PCLMULQDQ;WITH_AVX2" OFF)
 endif()
 
-option(INSTALL_UTILS "Copy minigzip and minideflate during install" OFF)
+option(INSTALL_UTILS "Copy minigzip, minideflate and zran during install" OFF)
 
 mark_as_advanced(FORCE
     ZLIB_SYMBOL_PREFIX
@@ -295,6 +303,18 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "GNU" OR CMAKE_C_COMPILER_ID MATCHES "Clang" 
     set(CMAKE_REQUIRED_FLAGS)
     if(FNO_LTO_AVAILABLE)
         set(ZNOLTOFLAG "-fno-lto")
+        # Arch-specific sources opt out of LTO unless the whole build is native
+        if(NOT WITH_NATIVE_INSTRUCTIONS)
+            set(NOLTOFLAG ${ZNOLTOFLAG})
+        endif()
+    endif()
+    if(CMAKE_C_COMPILER_ID STREQUAL "AppleClang")
+        # Apple clang runs the machine outliner by default, adding call overhead in hot loops.
+        # Disabling it is faster for every deflate strategy.
+        check_c_compiler_flag(-mno-outline HAVE_NO_OUTLINE)
+        if(HAVE_NO_OUTLINE)
+            add_compile_options($<$<COMPILE_LANGUAGE:C>:-mno-outline>)
+        endif()
     endif()
     if(NOT WITH_NATIVE_INSTRUCTIONS)
         if(BASEARCH_ARM_FOUND)
@@ -332,16 +352,20 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "GNU" OR CMAKE_C_COMPILER_ID MATCHES "Clang" 
             # nVidia compiler defaults to native build, so set target to any x86-64 processor
             add_compile_options(-tp px)
         endif()
-        # Disable LTO unless Native Instructions are enabled
-        if(FNO_LTO_AVAILABLE)
-            set(NOLTOFLAG ${ZNOLTOFLAG})
-        endif()
     endif()
     if(MINGW)
         # Add `-Wno-pedantic-ms-format` only if the toolchain supports it
         check_c_compiler_flag(-Wno-pedantic-ms-format HAVE_NO_PEDANTIC_MS_FORMAT)
         if(HAVE_NO_PEDANTIC_MS_FORMAT)
             list(APPEND WARNFLAGS_DISABLE -Wno-pedantic-ms-format)
+        endif()
+    endif()
+    if(CYGWIN OR MINGW OR MSYS)
+        if(BASEARCH_X86_FOUND AND (CMAKE_C_COMPILER_ID MATCHES "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 16) AND CMAKE_BUILD_TYPE MATCHES "Debug")
+            check_c_compiler_flag("-Wa,-muse-unaligned-vector-move" HAVE_UNALIGNED_VECTOR_MOVE)
+            if(HAVE_UNALIGNED_VECTOR_MOVE)
+                add_compile_options(-Wa,-muse-unaligned-vector-move)
+            endif()
         endif()
     endif()
 elseif(CMAKE_C_COMPILER_ID MATCHES "LCC")
@@ -575,9 +599,11 @@ endif()
 #
 # Check whether compiler supports -fno-semantic-interposition parameter
 #
-set(CMAKE_REQUIRED_FLAGS "${ADDITIONAL_CHECK_FLAGS}")
-check_c_compiler_flag(-fno-semantic-interposition HAVE_NO_INTERPOSITION)
-set(CMAKE_REQUIRED_FLAGS)
+if(NOT ((MINGW OR MSYS) AND CMAKE_LINKER MATCHES "lld"))
+    set(CMAKE_REQUIRED_FLAGS "${ADDITIONAL_CHECK_FLAGS}")
+    check_c_compiler_flag(-fno-semantic-interposition HAVE_NO_INTERPOSITION)
+    set(CMAKE_REQUIRED_FLAGS)
+endif()
 
 #
 # Check if we can hide zlib internal symbols that are linked between separate source files using hidden
@@ -607,37 +633,40 @@ if(HAVE_ATTRIBUTE_VISIBILITY_INTERNAL)
     add_definitions(-DHAVE_VISIBILITY_INTERNAL)
 endif()
 
-#
-# Check for __attribute__((aligned(x))) support in the compiler
-#
-check_c_source_compiles(
-    "int main(void) {
-        __attribute__((aligned(8))) int test = 0;
-        (void)test;
-        return 0;
-    }"
-    HAVE_ATTRIBUTE_ALIGNED FAIL_REGEX "aligned")
-if(HAVE_ATTRIBUTE_ALIGNED)
-    add_definitions(-DHAVE_ATTRIBUTE_ALIGNED)
-endif()
+# Skip on MSVC, where these probes always fail and CodeQL reports their TryCompile sources.
+if(NOT CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+    #
+    # Check for __attribute__((aligned(x))) support in the compiler
+    #
+    check_c_source_compiles(
+        "int main(void) {
+            __attribute__((aligned(8))) int test = 0;
+            (void)test;
+            return 0;
+        }"
+        HAVE_ATTRIBUTE_ALIGNED FAIL_REGEX "aligned")
+    if(HAVE_ATTRIBUTE_ALIGNED)
+        add_definitions(-DHAVE_ATTRIBUTE_ALIGNED)
+    endif()
 
-#
-# Check for __builtin_assume_aligned(x,n) support in the compiler
-#
-set(CMAKE_REQUIRED_FLAGS ${ZNOLTOFLAG})
-check_c_source_compiles(
-    "char *test(char *buffer) {
-        char *abuffer = __builtin_assume_aligned(buffer,64);
-        return abuffer;
-    }
-    int main() {
-        return 0;
-    }"
-    HAVE_BUILTIN_ASSUME_ALIGNED)
-if(HAVE_BUILTIN_ASSUME_ALIGNED)
-    add_definitions(-DHAVE_BUILTIN_ASSUME_ALIGNED)
+    #
+    # Check for __builtin_assume_aligned(x,n) support in the compiler
+    #
+    set(CMAKE_REQUIRED_FLAGS ${ZNOLTOFLAG})
+    check_c_source_compiles(
+        "char *test(char *buffer) {
+            char *abuffer = __builtin_assume_aligned(buffer,64);
+            return abuffer;
+        }
+        int main() {
+            return 0;
+        }"
+        HAVE_BUILTIN_ASSUME_ALIGNED)
+    if(HAVE_BUILTIN_ASSUME_ALIGNED)
+        add_definitions(-DHAVE_BUILTIN_ASSUME_ALIGNED)
+    endif()
+    set(CMAKE_REQUIRED_FLAGS)
 endif()
-set(CMAKE_REQUIRED_FLAGS)
 
 
 add_compile_options($<$<CONFIG:Debug>:-DZLIB_DEBUG>)
@@ -675,7 +704,7 @@ endif()
 # Enable reduced memory configuration
 #
 if(WITH_REDUCED_MEM)
-    add_definitions(-DHASH_SIZE=32768u -DGZBUFSIZE=8192 -DNO_LIT_MEM)
+    add_definitions(-DHASH_SIZE=32768u -DGZBUFSIZE=8192 -DW_BUF_MIN=8192)
     message(STATUS "Configured for reduced memory environment")
 endif()
 
@@ -686,6 +715,8 @@ set(ZLIB_ARCH_HDRS ${GENERIC_ARCHDIR}/generic_functions.h)
 
 if(BASEARCH_ARM_FOUND)
     set(ARCHDIR "arch/arm")
+elseif(BASEARCH_MIPS_FOUND)
+    set(ARCHDIR "arch/mips")
 elseif(BASEARCH_PPC_FOUND)
     set(ARCHDIR "arch/power")
 elseif(BASEARCH_RISCV_FOUND)
@@ -791,6 +822,27 @@ if(WITH_OPTIM)
             endif()
         else()
             set(WITH_ARMV8 OFF)
+        endif()
+    elseif(BASEARCH_MIPS_FOUND)
+        if(WITH_MSA)
+            check_msa_intrinsics()
+
+            if(HAVE_MSA_INTRIN)
+                add_definitions(-DMIPS_FEATURES)
+
+                list(APPEND ZLIB_ARCH_HDRS ${ARCHDIR}/mips_functions.h)
+
+                if(WITH_RUNTIME_CPU_DETECTION)
+                    list(APPEND ZLIB_ARCH_HDRS ${ARCHDIR}/mips_features.h)
+                    list(APPEND ZLIB_ARCH_SRCS ${ARCHDIR}/mips_features.c)
+                endif()
+
+                add_definitions(-DMIPS_MSA)
+                set(MIPS_SRCS ${ARCHDIR}/adler32_msa.c ${ARCHDIR}/slide_hash_msa.c)
+                list(APPEND ZLIB_ARCH_SRCS ${MIPS_SRCS})
+                add_feature_info(MSA 1 "Support the MSA instruction set, using \"-mmsa -mhard-float -mfp64 -mnan=2008\"")
+                set_property(SOURCE ${MIPS_SRCS} PROPERTY COMPILE_FLAGS "${MSAFLAGS}")
+            endif()
         endif()
     elseif(BASEARCH_PPC_FOUND)
         # Common arch detection code
@@ -918,6 +970,23 @@ if(WITH_OPTIM)
         if(WITH_DFLTCC_INFLATE)
             add_definitions(-DS390_DFLTCC_INFLATE)
             list(APPEND ZLIB_ARCH_SRCS ${ARCHDIR}/dfltcc_inflate.c)
+        endif()
+        if(WITH_DFLTCC_DEFLATE OR WITH_DFLTCC_INFLATE)
+            list(APPEND ZLIB_ARCH_SRCS ${ARCHDIR}/dfltcc_common.c)
+            if(WITH_DFLTCC_ENV)
+                set_property(SOURCE ${ARCHDIR}/dfltcc_common.c APPEND
+                             PROPERTY COMPILE_DEFINITIONS DFLTCC_ENV)
+                # glibc requires _GNU_SOURCE; musl exposes it without but ignores the macro harmlessly
+                set(CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+                set(CMAKE_REQUIRED_FLAGS -Werror=implicit-function-declaration)
+                check_symbol_exists(secure_getenv "stdlib.h" HAVE_SECURE_GETENV)
+                set(CMAKE_REQUIRED_DEFINITIONS)
+                set(CMAKE_REQUIRED_FLAGS)
+                if(HAVE_SECURE_GETENV)
+                    set_property(SOURCE ${ARCHDIR}/dfltcc_common.c APPEND
+                                 PROPERTY COMPILE_DEFINITIONS HAVE_SECURE_GETENV)
+                endif()
+            endif()
         endif()
         if(WITH_S390_VX)
             check_s390_vx_intrinsics()
@@ -1230,6 +1299,7 @@ set(ZLIB_PRIVATE_HDRS
     crc32_braid_tbl.h
     crc32_chorba_p.h
     deflate.h
+    deflate_medium_tpl.h
     deflate_p.h
     fallback_builtins.h
     functable.h
@@ -1304,8 +1374,31 @@ if(WITH_GZFILEOP)
     list(APPEND ZLIB_ALL_SRCS ${ZLIB_GZFILE_PRIVATE_HDRS} ${ZLIB_GZFILE_SRCS})
 endif()
 
+get_property(TARGET_SUPPORTS_SHARED_LIBS GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS)
+if(NOT TARGET_SUPPORTS_SHARED_LIBS)
+    if(NOT DEFINED BUILD_SHARED_LIBS)
+        set(BUILD_SHARED_LIBS OFF)
+    endif()
+    if(BUILD_SHARED_LIBS)
+        message(FATAL_ERROR "Target doesn't support shared libraries, but BUILD_SHARED_LIBS is enabled.")
+    endif()
+endif()
+
 if(NOT DEFINED BUILD_SHARED_LIBS OR BUILD_SHARED_LIBS)
-    set(ZLIB_DLL_SRCS win32/zlib${SUFFIX}1.rc)
+    if (ZLIB_COMPAT)
+        if (WITH_GZFILEOP)
+            set(DEF_FILE "zlibcompat.def")
+        else()
+            set(DEF_FILE "zlib.def")
+        endif()
+        set(RC_FILE "zlib1.rc")
+    else()
+        set(DEF_FILE "zlib-ng.def")
+        set(RC_FILE "zlib-ng2.rc")
+    endif()
+
+    configure_file(${CMAKE_CURRENT_SOURCE_DIR}/win32/${DEF_FILE}.in ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE})
+    set(ZLIB_DLL_SRCS ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE} win32/${RC_FILE})
 endif()
 
 if(NOT DEFINED BUILD_SHARED_LIBS)
@@ -1366,6 +1459,12 @@ if(WIN32)
     # Shared library
     if(NOT DEFINED BUILD_SHARED_LIBS OR BUILD_SHARED_LIBS)
         set_target_properties(zlib-ng PROPERTIES OUTPUT_NAME zlib${SUFFIX})
+        if(MINGW)
+            set(CMAKE_SHARED_LIBRARY_PREFIX "")
+        endif()
+        if(NOT MSVC)
+            set_target_properties(zlib-ng PROPERTIES ARCHIVE_OUTPUT_NAME z${SUFFIX})
+        endif()
     endif()
     # Static library
     if(NOT DEFINED BUILD_SHARED_LIBS)
@@ -1410,12 +1509,25 @@ if(NOT DEFINED BUILD_SHARED_LIBS OR BUILD_SHARED_LIBS)
         if(HAVE_NO_INTERPOSITION)
             set_target_properties(zlib-ng PROPERTIES COMPILE_FLAGS "-fno-semantic-interposition")
         endif()
-        if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL AIX)
+	if(NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL AIX AND NOT CMAKE_SYSTEM_NAME STREQUAL SunOS)
             if(NOT ZLIB_COMPAT)
                 add_definitions(-DHAVE_SYMVER)
             endif()
+            if (NOT CYGWIN)
+                set(WIDE "#")
+            endif()
             configure_file(${CMAKE_CURRENT_SOURCE_DIR}/zlib${SUFFIX}.map.in
                 ${CMAKE_CURRENT_BINARY_DIR}/zlib${SUFFIX}.map @ONLY)
+            if(NOT ((MINGW OR MSYS) AND CMAKE_LINKER MATCHES "lld"))
+                set_target_properties(zlib-ng PROPERTIES LINK_FLAGS
+                    "-Wl,--version-script,\"${CMAKE_CURRENT_BINARY_DIR}/zlib${SUFFIX}.map\"")
+            endif()
+        endif()
+    endif()
+    if(MINGW OR MSYS)
+        configure_file(${CMAKE_CURRENT_SOURCE_DIR}/zlib${SUFFIX}.map.in
+            ${CMAKE_CURRENT_BINARY_DIR}/zlib${SUFFIX}.map @ONLY)
+        if (NOT CMAKE_LINKER MATCHES "lld")
             set_target_properties(zlib-ng PROPERTIES LINK_FLAGS
                 "-Wl,--version-script,\"${CMAKE_CURRENT_BINARY_DIR}/zlib${SUFFIX}.map\"")
         endif()
@@ -1478,32 +1590,54 @@ if(NOT SKIP_INSTALL_HEADERS AND NOT SKIP_INSTALL_ALL)
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" RENAME zlib_name_mangling${SUFFIX}.h)
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/zconf${SUFFIX}.h
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" RENAME zconf${SUFFIX}.h)
+    if(WITH_COMPAT_HEADER AND NOT ZLIB_COMPAT)
+        install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/zlib-ng-compat.h
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    endif()
 endif()
+if (ZLIB_COMPAT)
+    set(PACKAGE_CONFIGNAME zlib)
+    set(PACKAGE_VERSION ${ZLIB_HEADER_VERSION})
+else()
+    set(PACKAGE_CONFIGNAME zlib-ng)
+    set(PACKAGE_VERSION ${ZLIBNG_HEADER_VERSION})
+endif()
+
+# Export targets and a package config into the build tree for find_package-based superbuilds.
+export(TARGETS ${ZLIB_INSTALL_LIBRARIES}
+    NAMESPACE ${EXPORT_NAME}::
+    FILE ${CMAKE_CURRENT_BINARY_DIR}/${EXPORT_NAME}-targets.cmake)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-config-version.cmake
+    VERSION ${PACKAGE_VERSION}
+    COMPATIBILITY AnyNewerVersion)
+# Build-tree config, with paths pointing at this build directory.
+set(INCLUDE_INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR})
+set(LIB_INSTALL_DIR ${CMAKE_CURRENT_BINARY_DIR})
+configure_package_config_file(${PACKAGE_CONFIGNAME}-config.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-config.cmake
+    INSTALL_DESTINATION ${CMAKE_CURRENT_BINARY_DIR}
+    INSTALL_PREFIX ${CMAKE_CURRENT_BINARY_DIR}
+    PATH_VARS INCLUDE_INSTALL_DIR LIB_INSTALL_DIR)
+
 if(NOT SKIP_INSTALL_FILES AND NOT SKIP_INSTALL_ALL)
     install(FILES ${ZLIB_PC} DESTINATION "${PKGCONFIG_INSTALL_DIR}")
     install(EXPORT ${EXPORT_NAME}-targets
         DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/${EXPORT_NAME}"
         NAMESPACE ${EXPORT_NAME}::)
-    # Use GNU-style variable names
+    # Package config for the install tree, with GNU-style paths relative to the
+    # install prefix. Staged under a distinct name to avoid clashing with the
+    # build-tree config, then renamed on install.
     set(INCLUDE_INSTALL_DIR ${CMAKE_INSTALL_INCLUDEDIR})
     set(LIB_INSTALL_DIR ${CMAKE_INSTALL_LIBDIR})
-    if (ZLIB_COMPAT)
-       set(PACKAGE_CONFIGNAME zlib)
-       set(PACKAGE_VERSION ${ZLIB_HEADER_VERSION})
-    else()
-       set(PACKAGE_CONFIGNAME zlib-ng)
-       set(PACKAGE_VERSION ${ZLIBNG_HEADER_VERSION})
-    endif()
     configure_package_config_file(${PACKAGE_CONFIGNAME}-config.cmake.in
-        ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-config.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-install-config.cmake
         INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${EXPORT_NAME}
         PATH_VARS INCLUDE_INSTALL_DIR LIB_INSTALL_DIR)
-    write_basic_package_version_file(
-        ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-config-version.cmake
-        VERSION ${PACKAGE_VERSION}
-        COMPATIBILITY AnyNewerVersion)
-    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-config.cmake
-                  ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-config-version.cmake
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-install-config.cmake
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${EXPORT_NAME}
+        RENAME ${PACKAGE_CONFIGNAME}-config.cmake)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_CONFIGNAME}-config-version.cmake
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${EXPORT_NAME})
 endif()
 
@@ -1519,11 +1653,6 @@ if(BUILD_TESTING)
     enable_testing()
 
     if(BUILD_SHARED_LIBS)
-        if(WITH_GTEST)
-            message(STATUS "Disabling gtest because only shared libraries are enabled")
-            set(WITH_GTEST OFF)
-        endif()
-
         if(WITH_BENCHMARKS OR WITH_BENCHMARK_APPS)
             message(STATUS "Disabling google benchmarks because only shared libraries are enabled")
             set(WITH_BENCHMARKS OFF)
@@ -1547,6 +1676,10 @@ message("CURRENT_SOURCE_DIR: ${propval}\n")
 add_feature_info(WITH_GZFILEOP WITH_GZFILEOP "Compile with support for gzFile related functions")
 add_feature_info(ZLIB_COMPAT ZLIB_COMPAT "Compile with zlib compatible API")
 add_feature_info(ZLIB_ALIASES ZLIB_ALIASES "Compile with zlib compatible CMake targets")
+if(NOT ZLIB_COMPAT)
+    add_feature_info(WITH_COMPAT_HEADER WITH_COMPAT_HEADER
+        "Install zlib-ng-compat.h, WARNING: best effort zlib API alias header for porting, applications must link zlib-ng")
+endif()
 add_feature_info(BUILD_TESTING BUILD_TESTING "Build test binaries")
 add_feature_info(WITH_SANITIZER WITH_SANITIZER "Enable sanitizer testing support")
 add_feature_info(WITH_GTEST WITH_GTEST "Build tests using Gtest framework")
@@ -1579,6 +1712,7 @@ elseif(BASEARCH_RISCV_FOUND)
 elseif(BASEARCH_S360_FOUND)
     add_feature_info(WITH_DFLTCC_DEFLATE WITH_DFLTCC_DEFLATE "Build with DFLTCC intrinsics for compression on IBM Z")
     add_feature_info(WITH_DFLTCC_INFLATE WITH_DFLTCC_INFLATE "Build with DFLTCC intrinsics for decompression on IBM Z")
+    add_feature_info(WITH_DFLTCC_ENV WITH_DFLTCC_ENV "Enable runtime DFLTCC enable/disable via the DFLTCC environment variable")
     add_feature_info(WITH_S390_VX WITH_S390_VX "Build with S390 VX intrinsics on IBM Z")
 elseif(BASEARCH_LOONGARCH_FOUND)
     add_feature_info(WITH_CRC32_LA WITH_CRC32_LA "Build with vectorized CRC32 on LoongArch")
@@ -1600,7 +1734,7 @@ elseif(BASEARCH_X86_FOUND OR BASEARCH_E2K_FOUND)
     add_feature_info(WITH_VPCLMULQDQ WITH_VPCLMULQDQ "Build with VPCLMULQDQ")
 endif()
 
-add_feature_info(INSTALL_UTILS INSTALL_UTILS "Copy minigzip and minideflate during install")
+add_feature_info(INSTALL_UTILS INSTALL_UTILS "Copy minigzip, minideflate and zran during install")
 
 feature_summary(WHAT ALL INCLUDE_QUIET_PACKAGES)
 

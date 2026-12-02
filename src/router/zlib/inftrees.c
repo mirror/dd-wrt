@@ -1,5 +1,5 @@
 /* inftrees.c -- generate Huffman trees for efficient decoding
- * Copyright (C) 1995-2024 Mark Adler
+ * Copyright (C) 1995-2026 Mark Adler
  * For conditions of distribution and use, see copyright notice in zlib.h
  */
 
@@ -18,13 +18,17 @@
 #  include "arch/power/power_intrins.h"
 #endif
 
-const char PREFIX(inflate_copyright)[] = " inflate 1.3.1 Copyright 1995-2024 Mark Adler ";
+Z_INTERNAL const char PREFIX(inflate_copyright)[] = " inflate 1.3.2 Copyright 1995-2026 Mark Adler ";
 /*
   If you use the zlib library in a product, an acknowledgment is welcome
   in the documentation of your product. If for some reason you cannot
   include such an acknowledgment, I would appreciate that you keep this
   copyright string in the executable of your product.
  */
+
+/* Share of the 2^MAX_BITS code space that must sit above MAX_LEN_ROOT_BITS-1 bits before the
+   larger literal/length root table is worth building. */
+#define ROOT_GROW_MIN_SPACE ((1U << MAX_BITS) / 256)
 
 /* Count number of codes for each code length. */
 static inline void count_lengths(uint16_t *lens, int codes, uint16_t *count) {
@@ -170,7 +174,7 @@ int Z_INTERNAL zng_inflate_table(codetype type, uint16_t *lens, unsigned codes,
         35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 0, 0};
     static const uint16_t lext[31] = { /* Length codes 257..285 extra */
         16, 16, 16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 18, 18, 18, 18,
-        19, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 21, 16, 203, 77};
+        19, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 21, 16, 199, 75};
     static const uint16_t dbase[32] = { /* Distance codes 0..29 base */
         1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
         257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
@@ -231,6 +235,17 @@ int Z_INTERNAL zng_inflate_table(codetype type, uint16_t *lens, unsigned codes,
     for (min = 1; min < max; min++)
         if (count[min] != 0) break;
     root = MAX(root, min);
+
+    /* Growing root doubles the table build and its footprint, a cost paid once per block, but it
+       only pays off on the symbols that exceed the smaller root. Weighting count[] by the code
+       space each length occupies estimates how often that happens, without decoding the block. */
+    if (type == LENS && root == MAX_LEN_ROOT_BITS) {
+        unsigned space = 0;
+        for (len = root; len <= MAX_BITS; len++)
+            space += (unsigned)count[len] << (MAX_BITS - len);
+        if (space < ROOT_GROW_MIN_SPACE)
+            root--;
+    }
 
     /* check for an over-subscribed or incomplete set of lengths */
     left = 1;

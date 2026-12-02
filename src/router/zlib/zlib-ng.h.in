@@ -2,7 +2,7 @@
 #define ZNGLIB_H_
 /* zlib-ng.h -- interface of the 'zlib-ng' compression library, forked from zlib.
 
-  Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler
+  Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler
 
   This software is provided 'as-is', without any express or implied
   warranty.  In no event will the authors be held liable for any damages
@@ -752,6 +752,8 @@ int32_t zng_deflateTune(zng_stream *strm, int32_t good_length, int32_t max_lazy,
 
 Z_EXTERN Z_EXPORT
 unsigned long zng_deflateBound(zng_stream *strm, unsigned long sourceLen);
+Z_EXTERN Z_EXPORT
+size_t zng_deflateBound_z(zng_stream *strm, size_t sourceLen);
 /*
      deflateBound() returns an upper bound on the compressed size after
    deflation of sourceLen bytes.  It must be called after deflateInit() or
@@ -763,6 +765,9 @@ unsigned long zng_deflateBound(zng_stream *strm, unsigned long sourceLen);
    to return Z_STREAM_END.  Note that it is possible for the compressed size to
    be larger than the value returned by deflateBound() if flush options other
    than Z_FINISH or Z_NO_FLUSH are used.
+
+     deflateBound_z() is the same, but takes and returns a size_t length.  Note
+   that a long is 32 bits on Windows.
 */
 
 Z_EXTERN Z_EXPORT
@@ -1103,11 +1108,17 @@ int32_t zng_inflateBackInit(zng_stream *strm, int32_t windowBits, uint8_t *windo
    allocated.
 */
 
-typedef uint32_t (*in_func) (void *, const uint8_t * *);
-typedef int32_t  (*out_func) (void *, uint8_t *, uint32_t);
+typedef uint32_t (*zng_in_func) (void *, const uint8_t * *);
+typedef int32_t  (*zng_out_func) (void *, uint8_t *, uint32_t);
+
+/* Deprecated names. Skipped when stock zlib.h already defines them. */
+#ifndef ZLIB_H
+typedef Z_DEPRECATED("in_func is deprecated, use zng_in_func instead.") zng_in_func in_func;
+typedef Z_DEPRECATED("out_func is deprecated, use zng_out_func instead.") zng_out_func out_func;
+#endif
 
 Z_EXTERN Z_EXPORT
-int32_t zng_inflateBack(zng_stream *strm, in_func in, void *in_desc, out_func out, void *out_desc);
+int32_t zng_inflateBack(zng_stream *strm, zng_in_func in, void *in_desc, zng_out_func out, void *out_desc);
 /*
      inflateBack() does a raw inflate with a single call using a call-back
    interface for input and output.  This is potentially more efficient than
@@ -1135,12 +1146,13 @@ int32_t zng_inflateBack(zng_stream *strm, in_func in, void *in_desc, out_func ou
    called by inflateBack() for input and output.  inflateBack() calls those
    routines until it reads a complete deflate stream and writes out all of the
    uncompressed data, or until it encounters an error.  The function's
-   parameters and return types are defined above in the in_func and out_func
-   typedefs.  inflateBack() will call in(in_desc, &buf) which should return the
-   number of bytes of provided input, and a pointer to that input in buf.  If
-   there is no input available, in() must return zero -- buf is ignored in that
-   case -- and inflateBack() will return a buffer error.  inflateBack() will
-   call out(out_desc, buf, len) to write the uncompressed data buf[0..len-1].
+   parameters and return types are defined above in the zng_in_func and
+   zng_out_func typedefs.  inflateBack() will call in(in_desc, &buf) which
+   should return the number of bytes of provided input, and a pointer to that
+   input in buf.  If there is no input available, in() must return zero -- buf
+   is ignored in that case -- and inflateBack() will return a buffer error.
+   inflateBack() will call out(out_desc, buf, len) to write the uncompressed
+   data buf[0..len-1].
    out() should return zero on success, or non-zero on failure.  If out()
    returns non-zero, inflateBack() will return with an error.  Neither in() nor
    out() are permitted to change the contents of the window provided to
@@ -1733,7 +1745,7 @@ void zng_gzclearerr(gzFile file);
 */
 
 Z_EXTERN Z_EXPORT
-uint32_t zng_adler32(uint32_t adler, const uint8_t *buf, uint32_t len);
+uint32_t zng_adler32_z(uint32_t adler, const uint8_t *buf, size_t len);
 /*
      Update a running Adler-32 checksum with the bytes buf[0..len-1] and
    return the updated checksum. An Adler-32 value is in the range of a 32-bit
@@ -1745,18 +1757,19 @@ uint32_t zng_adler32(uint32_t adler, const uint8_t *buf, uint32_t len);
 
    Usage example:
 
-     uint32_t adler = adler32(0L, NULL, 0);
+     uint32_t adler = zng_adler32_z(0L, NULL, 0);
 
      while (read_buffer(buffer, length) != EOF) {
-       adler = adler32(adler, buffer, length);
+       adler = zng_adler32_z(adler, buffer, length);
      }
      if (adler != original_adler) error();
 */
 
-Z_EXTERN Z_EXPORT
-uint32_t zng_adler32_z(uint32_t adler, const uint8_t *buf, size_t len);
+Z_EXTERN Z_EXPORT Z_DEPRECATED("zng_adler32() is deprecated, use zng_adler32_z() instead.")
+uint32_t zng_adler32(uint32_t adler, const uint8_t *buf, uint32_t len);
 /*
-     Same as adler32(), but with a size_t length.
+     DEPRECATED: will be removed in a later version.
+     Same as zng_adler32_z(), but with a uint32_t length.
 */
 
 Z_EXTERN Z_EXPORT
@@ -1771,7 +1784,7 @@ uint32_t zng_adler32_combine(uint32_t adler1, uint32_t adler2, z_off64_t len2);
 */
 
 Z_EXTERN Z_EXPORT
-uint32_t zng_crc32(uint32_t crc, const uint8_t *buf, uint32_t len);
+uint32_t zng_crc32_z(uint32_t crc, const uint8_t *buf, size_t len);
 /*
      Update a running CRC-32 with the bytes buf[0..len-1] and return the
    updated CRC-32. A CRC-32 value is in the range of a 32-bit unsigned integer.
@@ -1781,18 +1794,19 @@ uint32_t zng_crc32(uint32_t crc, const uint8_t *buf, uint32_t len);
 
    Usage example:
 
-     uint32_t crc = crc32(0L, NULL, 0);
+     uint32_t crc = zng_crc32_z(0L, NULL, 0);
 
      while (read_buffer(buffer, length) != EOF) {
-       crc = crc32(crc, buffer, length);
+       crc = zng_crc32_z(crc, buffer, length);
      }
      if (crc != original_crc) error();
 */
 
-Z_EXTERN Z_EXPORT
-uint32_t zng_crc32_z(uint32_t crc, const uint8_t *buf, size_t len);
+Z_EXTERN Z_EXPORT Z_DEPRECATED("zng_crc32() is deprecated, use zng_crc32_z() instead.")
+uint32_t zng_crc32(uint32_t crc, const uint8_t *buf, uint32_t len);
 /*
-     Same as crc32(), but with a size_t length.
+     DEPRECATED: will be removed in a later version.
+     Same as zng_crc32_z(), but with a uint32_t length.
 */
 
 Z_EXTERN Z_EXPORT
@@ -1803,7 +1817,7 @@ uint32_t zng_crc32_combine(uint32_t crc1, uint32_t crc2, z_off64_t len2);
    seq1 and seq2 with lengths len1 and len2, CRC-32 check values were
    calculated for each, crc1 and crc2.  crc32_combine() returns the CRC-32
    check value of seq1 and seq2 concatenated, requiring only crc1, crc2, and
-   len2. len2 must be non-negative.
+   len2. len2 must be non-negative, otherwise zero is returned.
 */
 
 Z_EXTERN Z_EXPORT
@@ -1811,7 +1825,7 @@ uint32_t zng_crc32_combine_gen(z_off64_t len2);
 
 /*
      Return the operator corresponding to length len2, to be used with
-   crc32_combine_op(). len2 must be non-negative.
+   crc32_combine_op(). len2 must be non-negative, otherwise zero is returned.
 */
 
 Z_EXTERN Z_EXPORT

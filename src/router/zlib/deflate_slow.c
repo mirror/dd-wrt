@@ -7,7 +7,6 @@
 #include "zbuild.h"
 #include "deflate.h"
 #include "deflate_p.h"
-#include "functable.h"
 #include "insert_string_p.h"
 
 /* ===========================================================================
@@ -16,19 +15,17 @@
  * no better match at the next window position.
  */
 Z_INTERNAL block_state deflate_slow(deflate_state *s, int flush) {
-    match_func longest_match;
-    insert_batch_func insert_batch;
+    longest_match_func longest_match = s->longest_match;
+    insert_batch_func insert_batch = s->insert_batch;
     unsigned char *window = s->window;
     int bflush;              /* set if current block must be flushed */
     int level = s->level;
 
-    if (level >= 9) {
-        longest_match = FUNCTABLE_FPTR(longest_match_roll);
-        insert_batch = insert_roll_batch;
-    } else {
-        longest_match = FUNCTABLE_FPTR(longest_match);
-        insert_batch = insert_knuth_batch;
-    }
+    /* Matches this long or shorter are discarded. Z_FILTERED ignores lengths up to 5, other
+     * strategies discard nothing. */
+    const uint32_t match_discard = (s->strategy == Z_FILTERED) ? 5 : 0;
+    /* Same floor for longest_match, kept below good_match. */
+    const uint32_t match_floor = MIN(match_discard, s->good_match - 1);
 
     /* Process the input block. */
     for (;;) {
@@ -51,7 +48,7 @@ Z_INTERNAL block_state deflate_slow(deflate_state *s, int flush) {
          */
         uint32_t hash_head = 0;
         if (LIKELY(s->lookahead >= WANT_MIN_MATCH)) {
-            if (level >= 9)
+            if (level >= MIN_ROLL_LEVEL)
                 hash_head = insert_roll(s, window, s->strstart);
             else
                 hash_head = insert_knuth(s, window, s->strstart);
@@ -60,21 +57,26 @@ Z_INTERNAL block_state deflate_slow(deflate_state *s, int flush) {
         /* Find the longest match, discarding those <= prev_length.
          */
         s->prev_match = s->match_start;
+        uint32_t prev_length = s->prev_length;
         uint32_t match_len = STD_MIN_MATCH - 1;
         int64_t dist = (int64_t)s->strstart - hash_head;
 
-        if (dist <= MAX_DIST(s) && dist > 0 && s->prev_length < s->max_lazy_match && hash_head != 0) {
+        if (dist <= MAX_DIST(s) && dist > 0 && prev_length < s->max_lazy_match && hash_head != 0) {
             /* To simplify the code, we prevent matches with the string
              * of window index 0 (in particular we have to avoid a match
              * of the string with itself at the start of the input file).
              */
+
+            /* longest_match only looks for matches longer than s->prev_length. */
+            s->prev_length = MAX(prev_length, match_floor);
             match_len = longest_match(s, hash_head);
+            /* Restore the real previous length, the lazy evaluation below relies on it. */
+            s->prev_length = prev_length;
             /* longest_match() sets match_start */
 
-            if (match_len <= 5 && (s->strategy == Z_FILTERED)) {
-                /* If prev_match is also WANT_MIN_MATCH, match_start is garbage
-                 * but we will ignore the current match anyway.
-                 */
+            if (match_len <= match_discard) {
+                /* Match not long enough, treat it as no match found, which makes a garbage
+                 * match_start that is harmless. */
                 match_len = STD_MIN_MATCH - 1;
             }
         }
@@ -103,7 +105,20 @@ Z_INTERNAL block_state deflate_slow(deflate_state *s, int flush) {
                 unsigned int insert_cnt = mov_fwd;
                 if (UNLIKELY(insert_cnt > max_insert - s->strstart))
                     insert_cnt = max_insert - s->strstart;
-                insert_batch(s, window, s->strstart + 1, insert_cnt);
+                /* A match longer than its distance repeats a pattern, so its
+                 * interior strings duplicate ones one period earlier in the same
+                 * hash chains. Insert only the tail, which spans at least one
+                 * period so every phase of the pattern keeps a recent entry.
+                 */
+                uint32_t match_dist = s->strstart - 1 - s->prev_match;
+                /* A tail of 64 strings keeps matches that begin near the end of the pattern. */
+                uint32_t tail_cnt = MAX(match_dist + 2, 64);
+                if (LIKELY(tail_cnt >= insert_cnt))
+                    insert_batch(s, window, s->strstart + 1, insert_cnt);
+                else if (level >= MIN_ROLL_LEVEL)
+                    insert_roll_batch_tail_static(s, window, s->strstart + 1, insert_cnt, tail_cnt);
+                else
+                    insert_knuth_batch_tail_static(s, window, s->strstart + 1, insert_cnt, tail_cnt);
             }
             s->prev_length = 0;
             s->match_available = 0;

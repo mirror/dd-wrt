@@ -78,6 +78,7 @@ fi
 LDCONFIG=${LDCONFIG-"ldconfig"}
 DEFFILE=
 RC=
+RCFILE=
 RCFLAGS=
 RCOBJS=
 STRIP=
@@ -111,8 +112,10 @@ buildrvv=1
 buildzbc=1
 builddfltccdeflate=0
 builddfltccinflate=0
+builddfltccenv=0
 builds390vx=1
 buildcrc32la=1
+buildmsa=1
 floatabi=
 # For CPUs that can benefit from AVX512, it seems GCC generates suboptimal
 # instruction scheduling unless you specify a reasonable -mtune= target
@@ -144,7 +147,9 @@ armv6flag=
 noltoflag=
 vmxflag="-maltivec"
 s390vxflag="-march=z13"
+msaflag="-mmsa -mhard-float -mfp64 -mnan=2008"
 symbol_prefix=""
+wide="#"
 without_optimizations=0
 without_new_strategies=0
 reducedmem=0
@@ -203,8 +208,10 @@ case "$1" in
       echo '    [--without-power9]          Compiles without Power9 instruction set' | tee -a configure.log
       echo '    [--with-dfltcc-deflate]     Use DEFLATE CONVERSION CALL instruction for compression on IBM Z' | tee -a configure.log
       echo '    [--with-dfltcc-inflate]     Use DEFLATE CONVERSION CALL instruction for decompression on IBM Z' | tee -a configure.log
+      echo '    [--with-dfltcc-env]         Enable runtime DFLTCC enable/disable via the DFLTCC environment variable' | tee -a configure.log
       echo '    [--without-s390-vx]         Build without S390 VX optimizations on IBM Z' | tee -a configure.log
       echo '    [--without-crc32-la]        Build without vectorized CRC32 on Loongarch' | tee -a configure.log
+      echo '    [--without-msa]             Build without MIPS MSA optimizations' | tee -a configure.log
       echo '    [--with-reduced-mem]        Reduced memory usage for special cases (reduces performance)' | tee -a configure.log
         exit 0 ;;
     -p*=* | --prefix=*) prefix=$(echo $1 | sed 's/.*=//'); shift ;;
@@ -241,10 +248,12 @@ case "$1" in
     --without-power9) buildpower9=0 ; shift ;;
     --with-dfltcc-deflate) builddfltccdeflate=1; shift ;;
     --with-dfltcc-inflate) builddfltccinflate=1; shift ;;
+    --with-dfltcc-env) builddfltccenv=1; shift ;;
     # Provided for backward compatibility
     --without-crc32-vx) builds390vx=0; shift ;;
     --without-s390-vx) builds390vx=0; shift ;;
     --without-crc32-la) buildcrc32la=0; shift ;;
+    --without-msa) buildmsa=0; shift ;;
     --with-reduced-mem) reducedmem=1; shift ;;
     -a*=* | --archs=*) ARCHS=$(echo $1 | sed 's/.*=//'); shift ;;
     --sysconfdir=*) echo "ignored option: --sysconfdir" | tee -a configure.log; shift ;;
@@ -425,7 +434,7 @@ if test "$gcc" -eq 1 && ($cc $CFLAGS -c $test.c) >> configure.log 2>&1; then
     mips | mipsel)
       ARCH=mips
       ARCH_32BIT=1 ;;
-    mips64 | mips64el)
+    mips64 | mips64el | mipsisa64r6)
       ARCH=mips64
       ARCH_64BIT=1 ;;
     powerpc | ppc)
@@ -500,10 +509,16 @@ if test "$gcc" -eq 1 && ($cc $CFLAGS -c $test.c) >> configure.log 2>&1; then
           DEFFILE='win32/${LIBNAME2}.def'
         fi
         RC="${CROSS_PREFIX}windres"
+        if test $compat -eq 0; then
+          RCFILE='win32/zlib-ng2.rc'
+        else
+          RCFILE='win32/zlib1.rc'
+        fi
         RCFLAGS="-I ${BUILDDIR}"
         RCOBJS='zlibrc.o'
         STRIP="${CROSS_PREFIX}strip"
-        EXE='.exe' ;;
+        EXE='.exe'
+        wide='' ;;
   MSYS* | msys*)
         visibility=0
         ARFLAGS="rcs"
@@ -526,21 +541,26 @@ if test "$gcc" -eq 1 && ($cc $CFLAGS -c $test.c) >> configure.log 2>&1; then
           DEFFILE='win32/${LIBNAME2}.def'
         fi
         RC="${CROSS_PREFIX}windres"
+        if test $compat -eq 0; then
+          RCFILE='win32/zlib-ng2.rc'
+        else
+          RCFILE='win32/zlib1.rc'
+        fi
         RCFLAGS="-I ${BUILDDIR}"
         RCOBJS='zlibrc.o'
         STRIP="${CROSS_PREFIX}strip"
-        EXE='.exe' ;;
+        EXE='.exe'
+        wide='' ;;
   MINGW* | mingw*)
         visibility=0
         ARFLAGS="rcs"
-        CFLAGS="${CFLAGS} -D_POSIX_C_SOURCE=200809L -D_GNU_SOURCE=1"
         if test $clang -eq 0; then
           CFLAGS="${CFLAGS} -Wno-pedantic-ms-format"
         fi
         SFLAGS="${CFLAGS}"
         shared_ext='.dll'
         sharedlibdir='${bindir}'
-        SHAREDLIB=${LIBNAME}-$VER1$shared_ext
+        SHAREDLIB=${LIBNAME2}$VER1$shared_ext
         SHAREDLIBM=''
         SHAREDLIBV=''
         SHAREDTARGET=$SHAREDLIB
@@ -552,6 +572,11 @@ if test "$gcc" -eq 1 && ($cc $CFLAGS -c $test.c) >> configure.log 2>&1; then
           DEFFILE='win32/${LIBNAME2}.def'
         fi
         RC="${CROSS_PREFIX}windres"
+        if test $compat -eq 0; then
+          RCFILE='win32/zlib-ng2.rc'
+        else
+          RCFILE='win32/zlib1.rc'
+        fi
         RCFLAGS="-I ${BUILDDIR}"
         if [ "$CC" = "mingw32-gcc" ]; then
           case $ARCH in
@@ -560,7 +585,8 @@ if test "$gcc" -eq 1 && ($cc $CFLAGS -c $test.c) >> configure.log 2>&1; then
         fi
         RCOBJS='zlibrc.o'
         STRIP="${CROSS_PREFIX}strip"
-        EXE='.exe' ;;
+        EXE='.exe'
+        wide='' ;;
   QNX*)  # This is for QNX6. I suppose that the QNX rule below is for QNX2,QNX4
          # (alain.bonnefoy@icbt.com)
                  LDSHARED=${LDSHARED-"$cc"}
@@ -798,7 +824,7 @@ cat > $test.map <<EOF
 };
 EOF
 if test $shared -eq 1; then
-  sed < $SRCDIR/zlib${SUFFIX}.map.in "s/@ZLIB_SYMBOL_PREFIX@/$symbol_prefix/g" > zlib${SUFFIX}.map
+  sed < $SRCDIR/zlib${SUFFIX}.map.in -e "s/@ZLIB_SYMBOL_PREFIX@/$symbol_prefix/g" -e "s/@WIDE@/$wide/g" > zlib${SUFFIX}.map
   LDVERSIONSCRIPT="-Wl,--version-script,$BUILDDIR/$MAPNAME"
   if try $CC -c $SFLAGS $test.c && try $LDSHARED $LDVERSIONSCRIPT $LDSHAREDFLAGS $LDFLAGS -o $test$shared_ext $test.o $LDSHAREDLIBC; then
     echo "Checking for version script support... $LDVERSIONSCRIPT." | tee -a configure.log
@@ -983,7 +1009,7 @@ fi
 # enable reduced memory configuration
 if test $reducedmem -eq 1; then
   echo "Configuring for reduced memory environment." | tee -a configure.log
-  CFLAGS="${CFLAGS} -DHASH_SIZE=32768u -DGZBUFSIZE=8192 -DNO_LIT_MEM"
+  CFLAGS="${CFLAGS} -DHASH_SIZE=32768u -DGZBUFSIZE=8192 -DW_BUF_MIN=8192"
 fi
 
 # if code coverage testing was requested, use older gcc if defined, e.g. "gcc-4.2" on Mac OS X
@@ -1042,6 +1068,21 @@ EOF
   else
     echo "Checking for -fno-lto... No." | tee -a configure.log
     noltoflag=""
+  fi
+fi
+
+# Apple clang runs the machine outliner by default, adding call overhead in hot loops.
+# Disabling it is faster for every deflate strategy.
+if test $gcc -eq 1 && $cc --version 2>&1 | grep -i apple > /dev/null; then
+  cat > $test.c <<EOF
+int main() { return 0; }
+EOF
+  if $cc $CFLAGS -Werror -mno-outline -c $test.c >> configure.log 2>&1; then
+    echo "Checking for -mno-outline... Yes." | tee -a configure.log
+    CFLAGS="${CFLAGS} -mno-outline"
+    SFLAGS="${SFLAGS} -mno-outline"
+  else
+    echo "Checking for -mno-outline... No." | tee -a configure.log
   fi
 fi
 
@@ -1698,6 +1739,24 @@ EOF
     fi
 }
 
+check_secure_getenv() {
+    cat > $test.c << EOF
+#include <stdlib.h>
+int main(void) { return secure_getenv("TEST") == 0; }
+EOF
+    printf "Checking for secure_getenv... " | tee -a configure.log
+    if try $CC $CFLAGS -Werror=implicit-function-declaration -o $test $test.c $LDSHAREDLIBC; then
+        HAVE_SECURE_GETENV=1
+        echo "Yes." | tee -a configure.log
+    elif try $CC $CFLAGS -D_GNU_SOURCE -Werror=implicit-function-declaration -o $test $test.c $LDSHAREDLIBC; then
+        HAVE_SECURE_GETENV=1
+        echo "Yes (with _GNU_SOURCE)." | tee -a configure.log
+    else
+        HAVE_SECURE_GETENV=0
+        echo "No." | tee -a configure.log
+    fi
+}
+
 check_s390_vx_intrinsics() {
     # Check whether S390 VX intrinsics are available
     printf "Checking for -mzarch (VX)... " | tee -a configure.log
@@ -1858,6 +1917,26 @@ EOF
     else
         echo "Checking for RISC-V ZBC extension ... No." | tee -a configure.log
         HAVE_ZBC_EXT=0
+    fi
+}
+
+check_msa_intrinsics() {
+  # Check if compiler supports MIPS MSA intrinsics
+    cat > $test.c << EOF
+#include <msa.h>
+v16i8 f(v16i8 a, v16i8 b) {
+  v16i8 ret = __msa_add_a_b(a, b);
+  return ret;
+}
+
+int main(void) { return 0; }
+EOF
+    if try ${CC} ${CFLAGS} ${msaflag} $test.c; then
+        echo "Checking for MSA intrinsics ... Yes." | tee -a configure.log
+        HAVE_MSA_INTRIN=1
+    else
+        echo "Checking for MSA intrinsics ... No." | tee -a configure.log
+        HAVE_MSA_INTRIN=0
     fi
 }
 
@@ -2153,6 +2232,37 @@ EOF
             fi
         fi
     ;;
+    mips*)
+        case "${ARCH}" in
+            mips)
+                [ ! -z $CROSS_PREFIX ] && QEMU_ARCH=mips
+            ;;
+            mipsel)
+                [ ! -z $CROSS_PREFIX ] && QEMU_ARCH=mipsel
+            ;;
+            mips64)
+                [ ! -z $CROSS_PREFIX ] && QEMU_ARCH=mips64
+            ;;
+            mips64el)
+                [ ! -z $CROSS_PREFIX ] && QEMU_ARCH=mips64el
+            ;;
+        esac
+
+        ARCHDIR=arch/mips
+
+        if test $without_optimizations -eq 0; then
+
+            check_msa_intrinsics
+
+            if test $HAVE_MSA_INTRIN -eq 1 && test $buildmsa -eq 1; then
+                CFLAGS="${CFLAGS} -DMIPS_FEATURES -DMIPS_MSA"
+                SFLAGS="${SFLAGS} -DMIPS_FEATURES -DMIPS_MSA"
+
+                ARCH_STATIC_OBJS="${ARCH_STATIC_OBJS} mips_features.o adler32_msa.o slide_hash_msa.o"
+                ARCH_SHARED_OBJS="${ARCH_SHARED_OBJS} mips_features.lo adler32_msa.lo slide_hash_msa.lo"
+            fi
+        fi
+    ;;
     powerpc*)
         case "${ARCH}" in
             powerpc)
@@ -2289,6 +2399,21 @@ EOF
                 ARCH="${ARCH}+dfltcc-inflate"
             fi
 
+            if test $builddfltccinflate -eq 1 -o $builddfltccdeflate -eq 1; then
+                ARCH_STATIC_OBJS="${ARCH_STATIC_OBJS} dfltcc_common.o"
+                ARCH_SHARED_OBJS="${ARCH_SHARED_OBJS} dfltcc_common.lo"
+                if test $builddfltccenv -eq 1; then
+                    CFLAGS="${CFLAGS} -DDFLTCC_ENV"
+                    SFLAGS="${SFLAGS} -DDFLTCC_ENV"
+                    ARCH="${ARCH}+dfltcc-env"
+                    check_secure_getenv
+                    if test $HAVE_SECURE_GETENV -eq 1; then
+                        CFLAGS="${CFLAGS} -DHAVE_SECURE_GETENV"
+                        SFLAGS="${SFLAGS} -DHAVE_SECURE_GETENV"
+                    fi
+                fi
+            fi
+
             if test $builds390vx -eq 1; then
                 check_s390_vx_intrinsics
                 if test $HAVE_S390_VX_INTRIN -eq 1; then
@@ -2369,6 +2494,7 @@ echo LDSHAREDFLAGS = $LDSHAREDFLAGS >> configure.log
 echo LDSHAREDLIBC = $LDSHAREDLIBC >> configure.log
 echo DEFFILE = $DEFFILE >> configure.log
 echo RC = $RC >> configure.log
+echo RCFILE = $RCFILE >> configure.log
 echo RCFLAGS = $RCFLAGS >> configure.log
 echo RCOBJS = $RCOBJS >> configure.log
 echo STRIP = $STRIP >> configure.log
@@ -2415,6 +2541,7 @@ echo neondotprodflag = $neondotprodflag >> configure.log
 echo armv6flag = $armv6flag >> configure.log
 echo lsxflag = $lsxflag >> configure.log
 echo lasxflag = $lasxflag >> configure.log
+echo msaflag = $msaflag >> configure.log
 echo ARCHDIR = ${ARCHDIR} >> configure.log
 echo ARCH_STATIC_OBJS = ${ARCH_STATIC_OBJS} >> configure.log
 echo ARCH_SHARED_OBJS = ${ARCH_SHARED_OBJS} >> configure.log
@@ -2459,6 +2586,7 @@ sed < $SRCDIR/Makefile.in "
 /^LDSHAREDLIBC *=/s#=.*#=$LDSHAREDLIBC#
 /^DEFFILE *=/s#=.*#=$DEFFILE#
 /^RC *=/s#=.*#=$RC#
+/^RCFILE *=/s#=.*#=$RCFILE#
 /^RCFLAGS *=/s#=.*#=$RCFLAGS#
 /^RCOBJS *=/s#=.*#=$RCOBJS#
 /^STRIP *=/s#=.*#=$STRIP#
@@ -2487,7 +2615,7 @@ sed < $SRCDIR/Makefile.in "
 " > Makefile
 
 # Append header files dependencies.
-for file in $SRCDIR/*.c $SRCDIR/test/*.c $SRCDIR/test/fuzz/*.c $SRCDIR/$ARCHDIR/*.c $SRCDIR/tools/*.c; do
+for file in $SRCDIR/*.c $SRCDIR/test/*.c $SRCDIR/test/fuzz/*.c $SRCDIR/$ARCHDIR/*.c $SRCDIR/tools/*.c $SRCDIR/utils/*.c; do
     if test ! -f $file; then
         continue
     fi
@@ -2497,12 +2625,19 @@ for file in $SRCDIR/*.c $SRCDIR/test/*.c $SRCDIR/test/fuzz/*.c $SRCDIR/$ARCHDIR/
     includes=$(for i in $incs; do
                    # Check that the include file exists in the current dir,
                    # otherwise it may be one of the system include header.
+                   if test $SRCDIR != $BUILDDIR -a -e $BUILDDIR/$i; then
+                       printf " $i"
+                   fi
                    if test -e $SRCDIR/$i; then
                        printf " \$(SRCDIR)/$i"
                    fi
                    # We also need to check whether the include file is in the ARCHDIR.
                    if test -e $SRCDIR/$ARCHDIR/$i; then
                        printf " \$(SRCDIR)/$ARCHDIR/$i"
+                   fi
+                   # We also need to check if the include file is in utils.
+                   if test -e $SRCDIR/utils/$i; then
+                       printf " \$(SRCDIR)/utils/$i"
                    fi
                done)
     obj=$(basename $(echo $file | sed -e 's/\.c/\.o/g' -e 's#^\./##g'))
@@ -2569,6 +2704,7 @@ sed < $SRCDIR/$ARCHDIR/Makefile.in "
 /^ZBCFLAG *=/s#=.*#=$zbcflag#
 /^LSXFLAG *=/s#=.*#=$lsxflag#
 /^LASXFLAG *=/s#=.*#=$lasxflag#
+/^MSAFLAG *=/s#=.*#=$msaflag#
 " > $ARCHDIR/Makefile
 
 # Append header files dependencies.

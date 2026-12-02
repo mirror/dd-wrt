@@ -209,12 +209,15 @@ macro(check_avx2vnni_intrinsics)
                 endif()
                 unset(HAVE_RAPTOR_LAKE)
             endif()
-        # When AVX2VNNI support is fully baked into MSVC we should uncomment this
-        # See: https://developercommunity.visualstudio.com/t/MSVC-emits-AVX512-code-for-AVX-VNNI-inst/10804143
         elseif(MSVC)
-            set(AVX2VNNIFLAG "")
-        #    set(AVX2VNNIFLAG "/arch:AVX2")
+            set(AVX2VNNIFLAG "/arch:AVX2")
         endif()
+    endif()
+    # MSVC names the VEX AVX-VNNI intrinsic _mm256_dpbusd_avx_epi32, toolsets without it get no AVX2VNNI
+    if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+        set(AVX2VNNI_INTRIN "_mm256_dpbusd_avx_epi32")
+    else()
+        set(AVX2VNNI_INTRIN "_mm256_dpbusd_epi32")
     endif()
     # Check whether compiler supports AVX2vnni intrinsics
     set(CMAKE_REQUIRED_FLAGS "${AVX2VNNIFLAG} ${NATIVEFLAG} ${ZNOLTOFLAG}")
@@ -222,13 +225,14 @@ macro(check_avx2vnni_intrinsics)
         "#include <immintrin.h>
         int main(void) {
             const __m256i z256 = _mm256_setzero_si256();
-            volatile __m256i r256 = _mm256_dpbusd_epi32(z256, z256, z256);
+            volatile __m256i r256 = ${AVX2VNNI_INTRIN}(z256, z256, z256);
             (void)r256;
             return 0;
         }"
         HAVE_AVX2VNNI_INTRIN
     )
     set(CMAKE_REQUIRED_FLAGS)
+    unset(AVX2VNNI_INTRIN)
 endmacro()
 
 macro(check_avx512vnni_intrinsics)
@@ -459,6 +463,27 @@ macro(check_vpclmulqdq_intrinsics)
         set(CMAKE_REQUIRED_FLAGS)
     else()
         set(HAVE_VPCLMULQDQ_INTRIN OFF)
+    endif()
+endmacro()
+
+macro(check_msa_intrinsics)
+    # Check if compiler supports MSA
+    set(CMAKE_REQUIRED_FLAGS "-mmsa -mhard-float -mfp64 -mnan=2008")
+    check_c_source_compiles(
+        "#include <msa.h>
+         int main(void)
+         {
+             v16i8 a = __msa_fill_b(0);
+             v16i8 b = __msa_fill_b(0);
+             a = __msa_add_a_b(a, b);
+             return 0;
+         }"
+         HAVE_MSA_INTRIN
+         )
+    set(CMAKE_REQUIRED_FLAGS)
+
+    if(HAVE_MSA_INTRIN)
+        set(MSAFLAGS "-mmsa -mhard-float -mfp64 -mnan=2008")
     endif()
 endmacro()
 

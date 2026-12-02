@@ -1,5 +1,5 @@
 /* gzread.c -- zlib functions for reading gzip files
- * Copyright (C) 2004-2017 Mark Adler
+ * Copyright (C) 2004-2026 Mark Adler
  * For conditions of distribution and use, see copyright notice in zlib.h
  */
 
@@ -366,6 +366,9 @@ z_int32_t Z_EXPORT PREFIX(gzread)(gzFile file, void *buf, z_uint32_t len) {
 
     /* get internal structure */
     if (file == NULL)
+        return -1;
+    /* reject a NULL buffer with nonzero length before it is written to */
+    if (buf == NULL && len != 0)
         return -1;
     state = (gz_state *)file;
 

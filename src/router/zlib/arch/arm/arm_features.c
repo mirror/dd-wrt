@@ -41,11 +41,13 @@ static int arm_has_crc32(void) {
 #elif (defined(__FreeBSD__) || defined(__OpenBSD__)) && defined(HAVE_SYS_AUXV_H)
 #  ifdef HWCAP_CRC32
     unsigned long hwcap = 0;
-    elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap));
+    if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0)
+        hwcap = 0;
     has_crc32 = (hwcap & HWCAP_CRC32) != 0;
 #  elif defined(HWCAP2_CRC32)
     unsigned long hwcap2 = 0;
-    elf_aux_info(AT_HWCAP2, &hwcap2, sizeof(hwcap2));
+    if (elf_aux_info(AT_HWCAP2, &hwcap2, sizeof(hwcap2)) != 0)
+        hwcap2 = 0;
     has_crc32 = (hwcap2 & HWCAP2_CRC32) != 0;
 #  endif
 #elif defined(__FreeBSD__) && defined(ARCH_64BIT)
@@ -61,8 +63,14 @@ static int arm_has_crc32(void) {
 #elif defined(__APPLE__)
     int has_feat = 0;
     size_t size = sizeof(has_feat);
-    has_crc32 = sysctlbyname("hw.optional.armv8_crc32", &has_feat, &size, NULL, 0) == 0
+    has_crc32 = sysctlbyname("hw.optional.arm.FEAT_CRC32", &has_feat, &size, NULL, 0) == 0
         && has_feat == 1;
+    /* Fallback to legacy name for older macOS versions */
+    if (!has_crc32) {
+        size = sizeof(has_feat);
+        has_crc32 = sysctlbyname("hw.optional.armv8_crc32", &has_feat, &size, NULL, 0) == 0
+            && has_feat == 1;
+    }
 #elif defined(_WIN32)
     has_crc32 = IsProcessorFeaturePresent(PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE);
 #endif
@@ -84,12 +92,14 @@ static int arm_has_pmull(void) {
 #elif (defined(__FreeBSD__) || defined(__OpenBSD__)) && defined(HAVE_SYS_AUXV_H)
 #  ifdef HWCAP_PMULL
     unsigned long hwcap = 0;
-    elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap));
+    if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0)
+        hwcap = 0;
     has_pmull = (hwcap & HWCAP_PMULL) != 0;
 #  elif defined(HWCAP_AES)
     /* PMULL is part of crypto extension, check for AES as proxy */
     unsigned long hwcap = 0;
-    elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap));
+    if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0)
+        hwcap = 0;
     has_pmull = (hwcap & HWCAP_AES) != 0;
 #  endif
 #elif defined(__FreeBSD__) && defined(ARCH_64BIT)
@@ -132,11 +142,13 @@ static int arm_has_eor3(void) {
 #elif (defined(__FreeBSD__) || defined(__OpenBSD__)) && defined(HAVE_SYS_AUXV_H)
 #  ifdef HWCAP2_SHA3
     unsigned long hwcap2 = 0;
-    elf_aux_info(AT_HWCAP2, &hwcap2, sizeof(hwcap2));
+    if (elf_aux_info(AT_HWCAP2, &hwcap2, sizeof(hwcap2)) != 0)
+        hwcap2 = 0;
     has_eor3 = (hwcap2 & HWCAP2_SHA3) != 0;
 #  elif defined(HWCAP_SHA3)
     unsigned long hwcap = 0;
-    elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap));
+    if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0)
+        hwcap = 0;
     has_eor3 = (hwcap & HWCAP_SHA3) != 0;
 #  endif
 #elif defined(__FreeBSD__) && defined(ARCH_64BIT)
@@ -186,7 +198,8 @@ static int arm_has_dotprod(void) {
 #elif (defined(__FreeBSD__) || defined(__OpenBSD__)) && defined(HAVE_SYS_AUXV_H)
 #  ifdef HWCAP_ASIMDDP
     unsigned long hwcap = 0;
-    elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap));
+    if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0)
+        hwcap = 0;
     has_dotprod = (hwcap & HWCAP_ASIMDDP) != 0;
 #  endif
 #elif defined(__FreeBSD__) && defined(ARCH_64BIT)
@@ -232,7 +245,8 @@ static inline int arm_has_neon(void) {
 #elif (defined(__FreeBSD__) || defined(__OpenBSD__)) && defined(HAVE_SYS_AUXV_H)
 #  ifdef HWCAP_NEON
     unsigned long hwcap = 0;
-    elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap));
+    if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0)
+        hwcap = 0;
     has_neon = (hwcap & HWCAP_NEON) != 0;
 #  endif
 #elif defined(__APPLE__)
@@ -287,11 +301,11 @@ static inline int arm_has_simd(void) {
 #define ARM_PART_CORTEX_X4   0xd82
 #define ARM_PART_CORTEX_X925 0xd85
 
-/* Neoverse V/N2 series - Multiple PMULL lanes */
-#define ARM_PART_NEOVERSE_N2 0xd49
-#define ARM_PART_NEOVERSE_V1 0xd40
-#define ARM_PART_NEOVERSE_V2 0xd4f
-#define ARM_PART_NEOVERSE_V3 0xd8e
+/* Neoverse V series - Multiple PMULL lanes */
+#define ARM_PART_NEOVERSE_V1   0xd40
+#define ARM_PART_NEOVERSE_V2   0xd4f
+#define ARM_PART_NEOVERSE_V3AE 0xd83
+#define ARM_PART_NEOVERSE_V3   0xd84
 
 /* Snapdragon X Elite/Plus - Custom core */
 #define QUALCOMM_PART_ORYON 0x001
@@ -307,7 +321,8 @@ static inline int arm_has_cpuid(void) {
 #elif (defined(__FreeBSD__) || defined(__OpenBSD__)) && defined(HAVE_SYS_AUXV_H)
 #  ifdef HWCAP_CPUID
     unsigned long hwcap = 0;
-    elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap));
+    if (elf_aux_info(AT_HWCAP, &hwcap, sizeof(hwcap)) != 0)
+        hwcap = 0;
     has_cpuid = (hwcap & HWCAP_CPUID) != 0;
 #  endif
 #endif
@@ -344,9 +359,9 @@ static inline int arm_cpu_has_fast_pmull(void) {
             case ARM_PART_CORTEX_X3:
             case ARM_PART_CORTEX_X4:
             case ARM_PART_CORTEX_X925:
-            case ARM_PART_NEOVERSE_N2:
             case ARM_PART_NEOVERSE_V1:
             case ARM_PART_NEOVERSE_V2:
+            case ARM_PART_NEOVERSE_V3AE:
             case ARM_PART_NEOVERSE_V3:
                 has_fast_pmull = 1;
         }

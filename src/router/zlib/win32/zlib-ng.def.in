@@ -19,6 +19,7 @@ EXPORTS
     @ZLIB_SYMBOL_PREFIX@zng_deflateParams
     @ZLIB_SYMBOL_PREFIX@zng_deflateTune
     @ZLIB_SYMBOL_PREFIX@zng_deflateBound
+    @ZLIB_SYMBOL_PREFIX@zng_deflateBound_z
     @ZLIB_SYMBOL_PREFIX@zng_deflatePending
     @ZLIB_SYMBOL_PREFIX@zng_deflatePrime
     @ZLIB_SYMBOL_PREFIX@zng_deflateUsed
@@ -50,6 +51,8 @@ EXPORTS
     @ZLIB_SYMBOL_PREFIX@zng_crc32_z
     @ZLIB_SYMBOL_PREFIX@zng_adler32_combine
     @ZLIB_SYMBOL_PREFIX@zng_crc32_combine
+    @ZLIB_SYMBOL_PREFIX@zng_crc32_combine_gen
+    @ZLIB_SYMBOL_PREFIX@zng_crc32_combine_op
 ; various hacks, don't look :)
     @ZLIB_SYMBOL_PREFIX@zng_zError
     @ZLIB_SYMBOL_PREFIX@zng_inflateSyncPoint

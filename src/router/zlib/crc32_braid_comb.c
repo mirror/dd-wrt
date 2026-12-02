@@ -1,5 +1,5 @@
 /* crc32_braid_comb.c -- compute the CRC-32 of a data stream
- * Copyright (C) 1995-2022 Mark Adler
+ * Copyright (C) 1995-2026 Mark Adler
  * For conditions of distribution and use, see copyright notice in zlib.h
  *
  * This interleaved implementation of a CRC makes use of pipelined multiple
@@ -23,6 +23,8 @@ static uint32_t crc32_combine_gen_(z_off64_t len2) {
     return x2nmodp(len2, 3);
 }
 static uint32_t crc32_combine_op_(uint32_t crc1, uint32_t crc2, const uint32_t op) {
+    if (op == 0)
+        return 0;
     return multmodp(op, crc1) ^ crc2;
 }
 

@@ -32,21 +32,18 @@ uint32_t crc32_braid(uint32_t crc, const uint8_t *buf, size_t len);
 uint32_t crc32_copy_braid(uint32_t crc, uint8_t *dst, const uint8_t *src, size_t len);
 #endif
 
-/* Chorba is available whenever braid is needed as a fallback and hasn't been disabled. */
-#if defined(CRC32_BRAID_FALLBACK) && !defined(WITHOUT_CHORBA)
-#  define CRC32_CHORBA_FALLBACK
-#endif
-
 #ifdef CRC32_CHORBA_FALLBACK
   uint32_t crc32_chorba(uint32_t crc, const uint8_t *buf, size_t len);
   uint32_t crc32_copy_chorba(uint32_t crc, uint8_t *dst, const uint8_t *src, size_t len);
 #endif
 #ifdef CHUNKSET_FALLBACK
-void     inflate_fast_c(PREFIX3(stream) *strm, uint32_t start, int safe_mode);
+void     inflate_fast_c(PREFIX3(stream) *strm, uint32_t start);
+void     inflate_fast_safe_c(PREFIX3(stream) *strm, uint32_t start);
 #endif
 #ifdef COMPARE256_FALLBACK
 uint32_t longest_match_c(deflate_state *const s, uint32_t cur_match);
-uint32_t longest_match_roll_c(deflate_state *const s, uint32_t cur_match);
+uint32_t longest_match_slow_knuth_c(deflate_state *const s, uint32_t cur_match);
+uint32_t longest_match_slow_roll_c(deflate_state *const s, uint32_t cur_match);
 #endif
 #ifdef SLIDE_HASH_FALLBACK
 void     slide_hash_c(deflate_state *s);
@@ -70,6 +67,9 @@ void     slide_hash_head_c(deflate_state *s);
 #    ifndef native_inflate_fast
 #      define native_inflate_fast inflate_fast_c
 #    endif
+#    ifndef native_inflate_fast_safe
+#      define native_inflate_fast_safe inflate_fast_safe_c
+#    endif
 #  endif
 #  ifdef COMPARE256_FALLBACK
 #    ifndef native_compare256
@@ -78,8 +78,11 @@ void     slide_hash_head_c(deflate_state *s);
 #    ifndef native_longest_match
 #      define native_longest_match longest_match_c
 #    endif
-#    ifndef native_longest_match_roll
-#      define native_longest_match_roll longest_match_roll_c
+#    ifndef native_longest_match_slow_knuth
+#      define native_longest_match_slow_knuth longest_match_slow_knuth_c
+#    endif
+#    ifndef native_longest_match_slow_roll
+#      define native_longest_match_slow_roll longest_match_slow_roll_c
 #    endif
 #  endif
 #  ifdef CRC32_CHORBA_FALLBACK

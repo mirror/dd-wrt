@@ -10,8 +10,6 @@
 
 #include "insert_string_p.h"
 
-#define EARLY_EXIT_TRIGGER_LEVEL 5
-
 #define GOTO_NEXT_CHAIN \
     if (--chain_length && (cur_match = prev[cur_match & wmask]) > limit) \
         continue; \
@@ -30,17 +28,15 @@ Z_INTERNAL uint32_t LONGEST_MATCH(deflate_state *const s, uint32_t cur_match) {
     unsigned int strstart = s->strstart;
     const unsigned char *window = s->window;
     const Pos *prev = s->prev;
-#ifdef LONGEST_MATCH_ROLL
+#ifdef LONGEST_MATCH_SLOW
     const Pos *head = s->head;
 #endif
     const unsigned char *scan;
     const unsigned char *mbase_start = window;
     const unsigned char *mbase_end;
     uint32_t limit;
-#ifdef LONGEST_MATCH_ROLL
+#ifdef LONGEST_MATCH_SLOW
     uint32_t limit_base;
-#else
-    int32_t early_exit;
 #endif
     uint32_t chain_length = s->max_chain_length;
     uint32_t nice_match = (uint32_t)s->nice_match;
@@ -53,9 +49,27 @@ Z_INTERNAL uint32_t LONGEST_MATCH(deflate_state *const s, uint32_t cur_match) {
     /* The code is optimized for STD_MAX_MATCH-2 multiple of 16. */
     Assert(STD_MAX_MATCH == 258, "Code too clever");
 
+#ifdef LONGEST_MATCH_SLOW
     best_len = s->prev_length ? s->prev_length : STD_MIN_MATCH-1;
     if (UNLIKELY(best_len >= lookahead))
         return lookahead;
+#else
+    best_len = STD_MIN_MATCH-1;
+#endif
+
+#ifdef LONGEST_MATCH_SLOW
+#  ifdef LONGEST_MATCH_SLOW_ROLL
+    /* Rolling-hash variant always runs the post-match offset search; the
+     * compiler folds the constant away below.
+     */
+    const int offset_search = 1;
+#  else
+    /* The post-match offset search only pays off when we entered with a
+     * prior best_len from lazy evaluation, so gate on it at function entry.
+     */
+    const int offset_search = (best_len >= STD_MIN_MATCH);
+#  endif
+#endif
 
     /* Calculate read offset which should only extend an extra byte to find the
      * next best match length. When best_len is shorter than the read width, we
@@ -76,31 +90,41 @@ Z_INTERNAL uint32_t LONGEST_MATCH(deflate_state *const s, uint32_t cur_match) {
      * we prevent matches with the string of window index 0
      */
     limit = strstart > MAX_DIST(s) ? (strstart - MAX_DIST(s)) : 0;
-#ifdef LONGEST_MATCH_ROLL
+#ifdef LONGEST_MATCH_SLOW
     limit_base = limit;
     if (best_len >= STD_MIN_MATCH) {
-        /* We're continuing search (lazy evaluation). */
+        /* We're continuing search (lazy evaluation). Find a most distant
+         * chain by hashing substrings within the match area. We cannot use
+         * s->prev[strstart+1,...] immediately because those strings are not
+         * yet inserted into the hash table.
+         */
+#  ifdef LONGEST_MATCH_SLOW_ROLL
         uint32_t hash;
         uint32_t pos;
 
-        /* Find a most distant chain starting from scan with index=1 (index=0 corresponds
-         * to cur_match). We cannot use s->prev[strstart+1,...] immediately, because
-         * these strings are not yet inserted into the hash table.
-         */
-        // use update_hash_roll for deflate_slow
         hash = update_hash_roll(0, scan[1]);
         hash = update_hash_roll(hash, scan[2]);
 
         for (uint32_t i = 3; i <= best_len; i++) {
-            // use update_hash_roll for deflate_slow
             hash = update_hash_roll(hash, scan[i]);
-            /* If we're starting with best_len >= 3, we can use offset search. */
             pos = head[hash];
             if (UNLIKELY(pos < cur_match)) {
                 match_offset = i - 2;
                 cur_match = pos;
             }
         }
+#  else /* 4-byte Knuth hash, fresh lookup per offset */
+        for (uint32_t i = 1; i + (WANT_MIN_MATCH - 1) <= best_len; i++) {
+            uint32_t val = Z_U32_FROM_LE(zng_memread_4(scan + i));
+            uint32_t hash;
+            UPDATE_HASH_KNUTH(hash, val);
+            uint32_t pos = head[hash];
+            if (pos < cur_match) {
+                match_offset = i;
+                cur_match = pos;
+            }
+        }
+#  endif
 
         /* Update offset-dependent variables */
         limit = limit_base+match_offset;
@@ -109,10 +133,8 @@ Z_INTERNAL uint32_t LONGEST_MATCH(deflate_state *const s, uint32_t cur_match) {
         mbase_start -= match_offset;
         mbase_end -= match_offset;
     }
-#else
-    early_exit = s->level < EARLY_EXIT_TRIGGER_LEVEL;
 #endif
-    Assert((unsigned long)strstart <= s->window_size - MIN_LOOKAHEAD, "need lookahead");
+    Assert(strstart <= s->fill_end, "need lookahead");
     for (;;) {
         if (UNLIKELY(cur_match >= strstart))
             break;
@@ -171,6 +193,7 @@ Z_INTERNAL uint32_t LONGEST_MATCH(deflate_state *const s, uint32_t cur_match) {
                 GOTO_NEXT_CHAIN;
             }
         }
+
         len = COMPARE256(scan+2, mbase_start+cur_match+2) + 2;
         Assert(scan+len <= window+(unsigned)(s->window_size-1), "wild scan");
 
@@ -194,9 +217,9 @@ short_match_accept:
 
             scan_end = zng_memread_8(scan+offset);
 
-#ifdef LONGEST_MATCH_ROLL
+#ifdef LONGEST_MATCH_SLOW
             /* Look for a better string offset */
-            if (UNLIKELY(len > STD_MIN_MATCH && match_start + len < strstart)) {
+            if (UNLIKELY(offset_search && len > STD_MIN_MATCH && match_start + len < strstart)) {
                 const unsigned char *scan_endstr;
                 uint32_t hash;
                 uint32_t pos, next_pos;
@@ -205,7 +228,16 @@ short_match_accept:
                 cur_match -= match_offset;
                 match_offset = 0;
                 next_pos = cur_match;
+
+                /* Walk prev[] for positions inside the match. The bound keeps
+                 * the hash window within the match, so we follow chains that
+                 * share bytes with the current match, not data past its end.
+                 */
+#  ifdef LONGEST_MATCH_SLOW_ROLL
                 for (uint32_t i = 0; i <= len - STD_MIN_MATCH; i++) {
+#  else /* 4-byte Knuth hash needs len - 4 bound */
+                for (uint32_t i = 0; i <= len - WANT_MIN_MATCH; i++) {
+#  endif
                     pos = prev[(cur_match + i) & wmask];
                     if (UNLIKELY(pos < next_pos)) {
                         /* Hash chain is more distant, use it */
@@ -218,11 +250,11 @@ short_match_accept:
                 /* Switch cur_match to next_pos chain */
                 cur_match = next_pos;
 
-                /* Try hash head at len-(STD_MIN_MATCH-1) position to see if we could get
-                 * a better cur_match at the end of string. Using (STD_MIN_MATCH-1) lets
-                 * us include one more byte into hash - the byte which will be checked
-                 * in main loop now, and which allows to grow match by 1.
+                /* Try hash head at a window covering the tail of the current
+                 * match to find chains that extend farther back. The window
+                 * width differs per variant: 3 bytes for rolling, 4 for Knuth.
                  */
+#  ifdef LONGEST_MATCH_SLOW_ROLL
                 scan_endstr = scan + len - (STD_MIN_MATCH-1);
 
                 hash = update_hash_roll(0, scan_endstr[0]);
@@ -236,6 +268,19 @@ short_match_accept:
                         return best_len;
                     cur_match = pos;
                 }
+#  else
+                scan_endstr = scan + len - WANT_MIN_MATCH;
+                uint32_t val = Z_U32_FROM_LE(zng_memread_4(scan_endstr));
+                UPDATE_HASH_KNUTH(hash, val);
+
+                pos = head[hash];
+                if (pos < cur_match) {
+                    match_offset = len - WANT_MIN_MATCH;
+                    if (pos <= limit_base + match_offset)
+                        return best_len;
+                    cur_match = pos;
+                }
+#  endif
 
                 /* Update offset-dependent variables */
                 limit = limit_base+match_offset;
@@ -246,18 +291,11 @@ short_match_accept:
 #endif
             mbase_end = (mbase_start+offset);
         }
-#ifndef LONGEST_MATCH_ROLL
-        else if (UNLIKELY(early_exit)) {
-            /* The probability of finding a match later if we here is pretty low, so for
-             * performance it's best to outright stop here for the lower compression levels
-             */
-            break;
-        }
-#endif
         GOTO_NEXT_CHAIN;
     }
     return best_len;
 }
 
-#undef LONGEST_MATCH_ROLL
+#undef LONGEST_MATCH_SLOW
+#undef LONGEST_MATCH_SLOW_ROLL
 #undef LONGEST_MATCH

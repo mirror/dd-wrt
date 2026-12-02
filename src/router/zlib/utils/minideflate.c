@@ -10,14 +10,7 @@
 #include <assert.h>
 
 #include "zutil.h"
-
-#if defined(_WIN32) || defined(__CYGWIN__)
-#  include <fcntl.h>
-#  include <io.h>
-#  define SET_BINARY_MODE(file) setmode(fileno(file), O_BINARY)
-#else
-#  define SET_BINARY_MODE(file)
-#endif
+#include "util_shared.h"
 
 #ifdef _MSC_VER
 #  include <string.h>
@@ -32,16 +25,6 @@
         exit(1); \
     } \
 }
-
-/* Default read/write i/o buffer size based on GZBUFSIZE */
-#ifndef GZBUFSIZE
-#  define GZBUFSIZE 131072
-#endif
-/* CVE2018-* checks fail if buffer is not at least 48K */
-#if GZBUFSIZE < 49152
-#  undef GZBUFSIZE
-#  define GZBUFSIZE 49152
-#endif
 
 /* ===========================================================================
  * deflate() using specialized parameters
@@ -80,6 +63,8 @@ static void deflate_params(FILE *fin, FILE *fout, int32_t read_buf_size, int32_t
     /* Process input using our read buffer and flush type,
      * output to stdout only once write buffer is full */
     do {
+        if (feof(fin))
+            break;
         read = (int32_t)fread(read_buf, 1, read_buf_size, fin);
         if (read <= 0)
             break;
@@ -98,6 +83,8 @@ static void deflate_params(FILE *fin, FILE *fout, int32_t read_buf_size, int32_t
                 c_stream.avail_out = write_buf_size;
             }
         } while (c_stream.next_in < read_buf + read);
+        if (ferror(fin))
+             break;
     } while (err == Z_OK);
 
     /* Finish the stream if necessary */
@@ -302,18 +289,24 @@ int main(int argc, char **argv) {
     SET_BINARY_MODE(stdout);
 
     if (i != argc) {
-        fin = fopen(argv[i], "rb+");
+        char input_file[MAXPATHLEN + 1];
+        if (sanitize_path(argv[i], input_file) == NULL) { /* flawfinder: ignore */
+            fprintf(stderr, "Invalid input path: %s\n", argv[i]);
+            return 1;
+        }
+
+        fin = fopen(input_file, "rb");
         if (fin == NULL) {
             fprintf(stderr, "Failed to open file: %s\n", argv[i]);
             exit(1);
         }
         if (!copyout) {
-            char *out_file = (char *)calloc(1, strlen(argv[i]) + 6);
+            char *out_file = (char *)calloc(1, strlen(input_file) + 6);
             if (out_file == NULL) {
                 fprintf(stderr, "Not enough memory\n");
                 exit(1);
             }
-            strcat(out_file, argv[i]);
+            strcat(out_file, input_file);
             if (!uncompr) {
                 if (window_bits < 0) {
                     strcat(out_file, ".zraw");
@@ -324,6 +317,11 @@ int main(int argc, char **argv) {
                 }
             } else {
                 char *out_ext = strrchr(out_file, '.');
+                char *out_sep = strrchr(out_file, '/');
+                if (out_sep == NULL)
+                    out_sep = strrchr(out_file, '\\');
+                if ((uintptr_t)out_sep > (uintptr_t)out_ext) // directory name has a dot
+                    out_ext = NULL;
                 if (out_ext != NULL) {
                     if (strcasecmp(out_ext, ".zraw") == 0 && window_bits == INT32_MAX) {
                         fprintf(stderr, "Must specify window bits for raw deflate stream\n");
@@ -332,20 +330,25 @@ int main(int argc, char **argv) {
                     *out_ext = 0;
                 }
             }
-            fout = fopen(out_file, "wb");
+            char output_file[MAXPATHLEN + 1];
+            if (strlen(out_file) > MAXPATHLEN) {
+                fprintf(stderr, "Output path is too long\n");
+                exit(1);
+            }
+            if (sanitize_path(out_file, output_file) == NULL) { /* flawfinder: ignore */
+                strcpy(output_file, out_file);
+            }
+            if (strcmp(input_file, output_file) == 0) {
+                fprintf(stderr, "Must specify -c when input file has no extension\n");
+                exit(1);
+            }
+            fout = fopen(output_file, "wb");
             if (fout == NULL) {
-                fprintf(stderr, "Failed to open file: %s\n", out_file);
+                fprintf(stderr, "Failed to open file: %s\n", output_file);
                 exit(1);
             }
             free(out_file);
         }
-    }
-
-    if (window_bits == INT32_MAX) {
-        window_bits = MAX_WBITS;
-        /* Auto-detect wrapper for inflateInit */
-        if (uncompr)
-            window_bits += 32;
     }
 
     if (window_bits == INT32_MAX) {
@@ -361,13 +364,21 @@ int main(int argc, char **argv) {
         deflate_params(fin, fout, read_buf_size, write_buf_size, level, window_bits, mem_level, strategy, flush);
     }
 
+#ifdef __clang_analyzer__
+    if (fin == stdin) {
+        fclose(fin); // fake close
+    }
+#endif
     if (fin != stdin) {
         fclose(fin);
         if (!copyout && !keep) {
             unlink(argv[i]);
         }
     }
-    if (fout != stdout) {
+#ifndef __clang_analyzer__
+    if (fout != stdout)
+#endif
+    {
         fclose(fout);
     }
 
