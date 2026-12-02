@@ -748,7 +748,7 @@
 		port@5 {
 			port_id = <6>;
 			phy_address = <0x1c>;
-			ethernet-phy-id004d.d180;
+			ethernet-phy-id004d.d101;
 			port_mac_sel = "QGMAC_PORT";
 			phy-handle = <&phy5>;
 			phy-mode = "sgmii";
