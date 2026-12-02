@@ -2108,6 +2108,7 @@ void start_arch_defaults(void)
 	case ROUTER_LINKSYS_MX5300:
 	case ROUTER_LINKSYS_MX4300:
 	case ROUTER_LINKSYS_MX4200V1:
+	case ROUTER_LINKSYS_LN6001:
 		set_linksys_defaults(1);
 		break;
 	case ROUTER_LINKSYS_MR7350:
