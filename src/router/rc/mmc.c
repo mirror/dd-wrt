@@ -419,7 +419,6 @@ rewrite:;
 	off_t rootfslen = ftello(f_rootfs);
 	rewind(f_rootfs);
 
-
 	/* 
 	 * Examine TRX/CHK header 
 	 */
@@ -443,7 +442,6 @@ rewrite:;
 		dd_logerror("flash", "%s: Bad trx header", path);
 		goto fail;
 	}
-
 
 	if (STORE32_LE(trx.flag_version) & TRX_NO_HEADER)
 		trx.len -= sizeof(struct trx_header);
@@ -519,6 +517,11 @@ rewrite:;
 		count += safe_fread(&buf[off], 1, len - off, fp);
 		if (!ptr && !pos) {
 			fwheader *header = (fwheader *)&buf[0];
+			if (!nvram_match("DD_BOARD", header->devname)) {
+				dd_logerror("flash", "image for \"%s\" is incompatible with device \"%s\"", header->devname,
+					    nvram_safe_get("DD_BOARD"));
+				goto fail;
+			}
 			memcpy(kernelname, header->partitions[0].name, 32);
 			f_kernellen = le64_to_cpu(header->partitions[0].partsize);
 			memcpy(rootfsname, header->partitions[1].name, 32);
