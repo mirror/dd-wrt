@@ -1,0 +1,38 @@
+obj/conf_118a0ed64a4a4452774a47406fb4495a/dynamic/huf_compress.o: \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/huf_compress.c \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/zstd_deps.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/compiler.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/portability_macros.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bitstream.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/mem.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/compiler.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/debug.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/zstd_deps.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/error_private.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/../zstd_errors.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bits.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/hist.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/fse.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bitstream.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/huf.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/fse.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/error_private.h \
+ /home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bits.h
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/zstd_deps.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/compiler.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/portability_macros.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bitstream.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/mem.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/compiler.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/debug.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/zstd_deps.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/error_private.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/../zstd_errors.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bits.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/hist.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/fse.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bitstream.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/huf.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/fse.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/error_private.h:
+/home/seg/DEV/magicbox/src/router/zstd/lib//compress/../common/bits.h:
