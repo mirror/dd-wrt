@@ -1790,7 +1790,7 @@ generic:;
 		return ROUTER_8DEVICES_KIWI;
 	}
 	if (!strcmp(modelstr, "LN6001")) {
-		setRouter("Linksys LN6001");
+		setRouter("Linksys MBE70 (LN6001)");
 		return ROUTER_LINKSYS_LN6001;
 	}
 	if (!strcmp(modelstr, "BE7000")) {
