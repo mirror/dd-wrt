@@ -133,20 +133,31 @@ void start_finishupgrade(void)
 	fclose(fp);
 	free(smem);
 }
+void set_emmc_envtools(const char *path, char *offset, char *envsize, char *blocksize, int nums)
+{
+	if (!path || !offset || !envsize)
+		return;
+	FILE *fp = fopen("/tmp/fw_env.config", "wb");
+	if (fp) {
+		if (!blocksize) {
+			fprintf(fp, "%s\t%s\t%s\t%s\n", path, offset, envsize);
+		} else {
+			if (nums)
+				fprintf(fp, "%s\t%s\t%s\t%s\t%d\n", path, offset, envsize, blocksize, nums);
+			else
+				fprintf(fp, "%s\t%s\t%s\t%s\n", path, offset, envsize, blocksize);
+		}
+		fclose(fp);
+	}
+}
 
 void set_envtools(int mtd, char *offset, char *envsize, char *blocksize, int nums)
 {
 	char m[32];
 	sprintf(m, "/dev/mtd%d", mtd);
-	FILE *fp = fopen("/tmp/fw_env.config", "wb");
-	if (fp) {
-		if (nums)
-			fprintf(fp, "%s\t%s\t%s\t%s\t%d\n", m, offset, envsize, blocksize, nums);
-		else
-			fprintf(fp, "%s\t%s\t%s\t%s\n", m, offset, envsize, blocksize);
-		fclose(fp);
-	}
+	set_emmc_envtools(m, offset, envsize, blocksize, nums);
 }
+
 void set_6ghz_defaults(void)
 {
 	nvram_default_get("wlan2_channel", "6115");
@@ -1350,7 +1361,9 @@ void start_sysinit(void)
 		nvram_set("wlan1_hwaddr", ethaddr);
 		MAC_ADD(ethaddr);
 		nvram_set("wlan2_hwaddr", ethaddr);
+		set_emmc_envtools(getgptpartitionbyname("/dev/mmcblk0", "u_env"), "0x0", "0x40000", NULL, 1);
 		break;
+
 	case ROUTER_XIAOMI_BE7000:
 		MAC_ADD(ethaddr);
 		MAC_ADD(ethaddr);
@@ -2054,6 +2067,7 @@ void start_resetbc(void)
 	case ROUTER_LINKSYS_MX4200V1:
 	case ROUTER_LINKSYS_MX4200V2:
 	case ROUTER_LINKSYS_MX4300:
+	case ROUTER_LINKSYS_LN6001:
 		if (!nvram_match("nobcreset", "1"))
 			eval("mtd", "resetbc", "s_env");
 		break;
