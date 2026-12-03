@@ -1,4 +1,12 @@
 ------------------------------------------------------------------------
+r8941 | brainslayer | 2026-12-04 01:07:54 +0500 (Fri, 04 Dec 2026) | 1 line
+
+just use mask for detection
+------------------------------------------------------------------------
+r8940 | brainslayer | 2026-12-04 00:48:55 +0500 (Fri, 04 Dec 2026) | 1 line
+
+fix dualmac detection for ln6001 and other devices which belong to board ids specified in device tree
+------------------------------------------------------------------------
 r8939 | brainslayer | 2026-12-02 08:20:00 +0500 (Wed, 02 Dec 2026) | 1 line
 
 add variant
