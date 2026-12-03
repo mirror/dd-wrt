@@ -63,6 +63,9 @@ function submitcheck(F) {
 	if(F._limit_ftp){
 		F.limit_ftp.value = F._limit_ftp.checked ? 1 : 0;
 	}
+	if(F._ignore_blocklist){
+		F.ignore_blocklist.value = F._ignore_blocklist.checked ? 1 : 0;
+	}
 	if (F.filter.value == "off"){
 		if (F.log_enable) {
 			F.log_enable.value = 0;
@@ -133,6 +136,9 @@ function setFirewall(F, val) {
 		if(F._limit_ftp){
 			F._limit_ftp.checked = false;
 		}
+		if(F._ignore_blocklist){
+			F._ignore_blocklist.checked = false;
+		}
 		if(F._filter_invalid){
 			F._filter_invalid.checked = false;
 		}
@@ -199,6 +205,7 @@ addEvent(window, "unload", function() {
 						<input type="hidden" name="limit_telnet" />
 						<input type="hidden" name="limit_pptp" />
 						<input type="hidden" name="limit_ftp" />
+						<input type="hidden" name="ignore_blocklist" />
 						<input type="hidden" name="filter_invalid" />
 						<h2><% tran("firewall.h2"); %></h2>
 						<fieldset>
@@ -319,6 +326,10 @@ addEvent(window, "unload", function() {
 										<div class="setting">
 											<div class="label"><% tran("firewall.ftp"); %></div>
 											<input class="spaceradio" type="checkbox" value="1" name="_limit_ftp" <% nvc("limit_ftp", "1"); %> />
+										</div>
+										<div class="setting">
+											<div class="label"><% tran("firewall.blocklist"); %></div>
+											<input class="spaceradio" type="checkbox" value="1" name="_ignore_blocklist" <% nvc("ignore_blocklist", "1"); %> />
 										</div>
 								<% ifdef("MICRO", "<!--"); %>
 										<div class="center">
