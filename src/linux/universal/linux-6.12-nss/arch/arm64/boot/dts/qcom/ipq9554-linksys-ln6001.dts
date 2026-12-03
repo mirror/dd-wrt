@@ -1320,6 +1320,7 @@
 
 &sdhc_1 {
 	bus-width = <8>;
+	/* in linksys dts its limited to 150 mhz, we need to check if this works */
 	max-frequency = <384000000>;
 	mmc-ddr-1_8v;
 	mmc-hs200-1_8v;
