@@ -1735,6 +1735,7 @@ static void getledconfig(struct ledconfig *cfg)
 		cfg->diag_gpio = GPIO_LOW | 0x23; // diag led / red
 		cfg->connected_gpio = 0x25; // blue wan led
 		break;
+	case ROUTER_LINKSYS_LN6001:
 	case ROUTER_LINKSYS_MX4200V1:
 	case ROUTER_LINKSYS_MX4200V2:
 	case ROUTER_LINKSYS_MX4300:
