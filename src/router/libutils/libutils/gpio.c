@@ -421,6 +421,7 @@ void set_gpio(int gpio, int value)
 	case ROUTER_LINKSYS_MX4300:
 	case ROUTER_LINKSYS_MX8500:
 	case ROUTER_LINKSYS_MX5300:
+	case ROUTER_LINKSYS_LN6001:
 		switch (gpio) {
 		case 0:
 			writeint("/sys/class/leds/red:status/brightness", value);
@@ -430,6 +431,9 @@ void set_gpio(int gpio, int value)
 			break;
 		case 2:
 			writeint("/sys/class/leds/blue:status/brightness", value);
+			break;
+		case 3: // LN6001 only
+			writeint("/sys/class/leds/white:status/brightness", value);
 			break;
 		default:
 			set_linux_gpio(gpio + 512, value);
