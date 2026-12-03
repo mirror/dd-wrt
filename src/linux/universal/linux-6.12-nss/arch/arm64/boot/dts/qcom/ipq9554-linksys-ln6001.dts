@@ -109,35 +109,36 @@
 };
 
 &mdio {
-	clock-frequency = <6250000>;
 	pinctrl-0 = <&mdio_pins>;
 	pinctrl-names = "default";
-	reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW &tlmm 36 GPIO_ACTIVE_LOW>;
+	reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
 	status = "okay";
 
 	phy0: ethernet-phy@0 {
-		compatible = "ethernet-phy-ieee802.3-c22";
+//		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x10>;
 	};
 	phy1: ethernet-phy@1 {
-		compatible = "ethernet-phy-ieee802.3-c22";
+//		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x11>;
 	};
 
 	phy2: ethernet-phy@2 {
-		compatible = "ethernet-phy-ieee802.3-c22";
+//		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x12>;
 	};
 
 	phy3: ethernet-phy@3 {
-		compatible = "ethernet-phy-ieee802.3-c22";
+//		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x13>;
 	};
 
 	phy5: ethernet-phy@5 {
-		compatible = "ethernet-phy-ieee802.3-c45";
-		ethernet-phy-ieee802.3-c45;
+		compatible = "ethernet-phy-id004d.d101", "ethernet-phy-ieee802.3-c22";
 		reg = <0x1c>;
+		reset-assert-us = <10000>;
+		reset-deassert-us = <150000>;
+		reset-gpios = <&tlmm 36 GPIO_ACTIVE_LOW>;
 	};
 };
 
@@ -757,7 +758,7 @@
 			ethernet-phy-id004d.d101;
 			port_mac_sel = "QGMAC_PORT";
 			phy-handle = <&phy5>;
-			phy-mode = "sgmii";
+			phy-mode = "qusgmii";
 		};
 	};
 
@@ -815,6 +816,7 @@
 			qcom,phy-mdio-addr = <0x10>;
 			phy-mode = "sgmii";
 			phy-handle = <&phy0>;
+		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
 			label = "lan1";
 		};
@@ -830,6 +832,7 @@
 			qcom,phy-mdio-addr = <0x11>;
 			phy-mode = "sgmii";
 			phy-handle = <&phy1>;
+		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
 			label = "lan2";
 		};
@@ -845,6 +848,7 @@
 			qcom,phy-mdio-addr = <0x12>;
 			phy-mode = "sgmii";
 			phy-handle = <&phy2>;
+		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
 			label = "lan3";
 		};
@@ -860,6 +864,7 @@
 			qcom,phy-mdio-addr = <0x13>;
 			phy-mode = "sgmii";
 			phy-handle = <&phy3>;
+		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
 			label = "lan4";
 		};
@@ -871,33 +876,21 @@
 			reg = <0x3a001a00 0x200>;
 			qcom,mactype = <0x0>;
 			qcom,link-poll = <0x1>;
+		        ethernet-phy-id004d.d101;
 			local-mac-address = [00 00 00 00 00 00];
 			qcom,phy-mdio-addr = <0x1c>;
 			phy-handle = <&phy5>;
 			phy-mode = "sgmii";
+			qcom,ppe-offload-disabled = <0x1>;
 			label = "wan";
 		};
 
-		nss-macsec0 {
-			compatible = "qcom,nss-macsec";
-			phy_addr = <0x1>;
-			mdiobus = <&mdio>;
-		};
-		nss-macsec1 {
-			compatible = "qcom,nss-macsec";
-			phy_addr = <0x2>;
-			mdiobus = <&mdio>;
-		};
-		nss-macsec2 {
-			compatible = "qcom,nss-macsec";
-			phy_addr = <0x3>;
-			mdiobus = <&mdio>;
-		};
-		nss-macsec3 {
-			compatible = "qcom,nss-macsec";
-			phy_addr = <0x4>;
-			mdiobus = <&mdio>;
-		};
+
+                nss-macsec1 {
+                        compatible = "qcom,nss-macsec";
+                        phy_addr = <0x1c>;
+                        mdiobus = <&mdio>;
+                };
 
 		nss-common {
 			compatible = "qcom,nss-common";
@@ -1301,26 +1294,6 @@
 			};
 	nss-ppe {
 		compatible = "qcom,nss-ppe";
-	};
-};
-
-&rpm_requests {
-	regulators {
-		compatible = "qcom,rpm-mp5496-regulators";
-
-		ipq9574_s1: s1 {
-		/*
-		 * During kernel bootup, the SoC runs at 800MHz with 875mV set by
-		 * the bootloaders. During regulator registration, kernel not knowing
-		 * the initial voltage, considers it as zero and brings up the
-		 * regulators with minimum supported voltage. Update the
-		 * regulator-min-microvolt with SVS voltage of 725mV so that the
-		 * regulators are brought up with 725mV which is sufficient for all
-		 * the corner parts to operate at 800MHz.
-		 */
-			regulator-min-microvolt = <725000>;
-			regulator-max-microvolt = <1075000>;
-		};
 	};
 };
 
