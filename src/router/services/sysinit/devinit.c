@@ -44,6 +44,7 @@
 #include <shutils.h>
 #include <utils.h>
 
+#define start_service(a) system("/sbin/service " a " start")
 #define SIOCGMIIREG 0x8948 /* Read MII PHY register.  */
 #define SIOCSMIIREG 0x8949 /* Write MII PHY register.  */
 #include <arpa/inet.h>
@@ -127,6 +128,7 @@ void start_devinit(void)
 	mount("proc", "/proc", "proc", MS_MGC_VAL, NULL);
 	mount("sysfs", "/sys", "sysfs", MS_MGC_VAL, NULL);
 	mount("debugfs", "/sys/kernel/debug", "debugfs", MS_MGC_VAL, NULL);
+
 	/*
 	 * /tmp 
 	 */
@@ -144,6 +146,7 @@ void start_devinit(void)
 	// fix for linux kernel 2.6
 	mknod("/dev/ppp", S_IFCHR | 0644, makedev(108, 0));
 #endif
+	start_service("sys_devinit"); // everything which must come before and is arch specific
 	// fix me udevtrigger does not create that (yet) not registered?
 	mknod("/dev/nvram", S_IFCHR | 0644, makedev(229, 0));
 	mknod("/dev/watchdog", S_IFCHR | 0644, makedev(10, 130));

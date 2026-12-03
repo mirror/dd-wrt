@@ -1933,14 +1933,15 @@ void start_wifi_drivers(void)
 		case ROUTER_8DEVICES_KIWI: {
 			load_ath12k_internal(profile, 0, 0, nvram_default_geti("ath12k_frame_mode", 2), cert_region, 1);
 			wait_for_wifi(1);
-			load_ath11k_internal(profile, 0, 0, is_wdssta(1) ? 1 : nvram_default_geti("ath11k_frame_mode", 2),
-					     cert_region, 1);
-			wait_for_wifi(2);
 		} break;
 		case ROUTER_LINKSYS_LN6001: {
+			load_ath11k_internal(profile, 0, 0, is_wdssta(1) ? 1 : nvram_default_geti("ath11k_frame_mode", 2),
+					     cert_region, 1);
+			wait_for_wifi(1);
 			load_ath12k_internal(profile, 0, 0,
 					     (is_wdssta(0) || is_wdssta(1)) ? 1 : nvram_default_geti("ath12k_frame_mode", 2),
 					     cert_region, 1);
+			wait_for_wifi(3);
 		} break;
 		case ROUTER_LINKSYS_MR5500:
 		case ROUTER_LINKSYS_MX5500:
