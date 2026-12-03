@@ -2453,6 +2453,10 @@ static char *s_getDrives(int type)
 		    (!strncmp(file->d_name, "nvme", 4) && strncmp(file->d_name, "nvme-", 5))) {
 			char var[64];
 			const char *next;
+#ifdef HAVE_IPQ6018
+			if (!strncmp(file->d_name, "mmcblk", 6))
+				goto next;
+#endif
 			if (mounts) {
 				foreach(var, mounts, next) {
 					if (!strcmp(drv, var))
