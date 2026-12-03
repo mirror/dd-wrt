@@ -961,7 +961,7 @@ void start_sys_devinit(void)
 		insmod("nvram-mmc");
 		break;
 	case ROUTER_LINKSYS_LN6001:
-		eval("insmod", "nvram-mmc", "mmcdev=/dev/mmcblk0p33");
+		eval("insmod", "nvram-mmc", "mmcdev=/dev/mmcblk0p32");
 		break;
 	default:
 		insmod("nvram-mtd");
