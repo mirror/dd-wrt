@@ -4926,7 +4926,23 @@ static void rtpcs_pcs_get_state_c37(struct rtpcs_serdes *sds, unsigned int neg_m
 	phylink_mii_c22_pcs_decode_state(state, bmsr, lpa);
 }
 
-/* Decode the Clause 37 modes directly and use the MAC-side mirror otherwise. */
+static void rtpcs_pcs_get_state_10gr(struct rtpcs_serdes *sds,
+				     struct phylink_link_state *state)
+{
+	bool latch_sts;
+	int link;
+
+	/* PCS RX link status instead of the MAC mirror. */
+	link = rtpcs_93xx_sds_10gr_link_status(sds, &latch_sts);
+	if (link <= 0 || !latch_sts)
+		return;
+
+	state->link = 1;
+	state->speed = SPEED_10000;
+	state->duplex = DUPLEX_FULL;
+}
+
+/* Decode the Clause 37 and 10GBase-R modes directly, use the MAC-side mirror otherwise. */
 static void rtpcs_pcs_get_state(struct phylink_pcs *pcs, unsigned int neg_mode,
 				struct phylink_link_state *state)
 {
@@ -4958,6 +4974,9 @@ static void rtpcs_pcs_get_state(struct phylink_pcs *pcs, unsigned int neg_mode,
 		break;
 	case RTPCS_SDS_MODE_HISGMII:
 		rtpcs_pcs_get_state_mac(link, state);
+		break;
+	case RTPCS_SDS_MODE_10GBASER:
+		rtpcs_pcs_get_state_10gr(sds, state);
 		break;
 	default:
 		rtpcs_pcs_get_state_mac(link, state);
