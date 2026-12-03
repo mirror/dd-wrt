@@ -679,10 +679,11 @@ static char *getUEnvExt(char *name)
 	defined(HAVE_IPQ6018) || defined(HAVE_PERU) || defined(HAVE_REALTEK)
 void *getUEnv(char *name)
 {
+	unsigned int USIZE;
 	#ifdef HAVE_ALPINE
-		#define USIZE 0x40000
+	USIZE = 0x40000;
 	#else
-		#define USIZE 0x2000
+	USIZE = 0x2000;
 	#endif
 	#ifdef HAVE_WZRG300NH
 		#define UOFFSET 0x40000
@@ -743,8 +744,16 @@ void *getUEnv(char *name)
 	}
 	#elif HAVE_IPQ6018
 	int brand = getRouterBrand();
-	FILE *fp;
+	FILE *fp = NULL;
 	switch (brand) {
+	case ROUTER_LINKSYS_LN6001:
+		USIZE = 0x40000;
+		char *block = getgptpartitionbyname("/dev/mmcblk0", "u_env");
+		if (block)
+			fp = fopen(block, "rb");
+		else
+			return NULL;
+		break;
 	case ROUTER_LINKSYS_MR7350:
 		fp = fopen("/dev/mtdblock/11", "rb");
 		break;
