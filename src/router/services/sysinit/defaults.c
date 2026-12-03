@@ -1914,6 +1914,7 @@ struct nvram_param srouter_defaults[] = {
 	{ "limit_telnet", "0" },	/* Impede DDoS/Brutforce [1|0] */
 	{ "limit_pptp", "0" },	/* Impede DDoS/Brutforce [1|0] */
 	{ "limit_ftp", "0" },	/* Impede DDoS/Brutforce [1|0] */
+	{ "ignore_blocklist", "0" },	/* Impede DDoS/Brutforce [1|0] */
 #endif
 #elif HAVE_SAGAR
 	{ "filter", "off" },	/* Firewall Protection [on|off] */
