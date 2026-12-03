@@ -116,21 +116,27 @@
 	status = "okay";
 
 	phy0: ethernet-phy@0 {
+		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x10>;
 	};
 	phy1: ethernet-phy@1 {
+		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x11>;
 	};
 
 	phy2: ethernet-phy@2 {
+		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x12>;
 	};
 
 	phy3: ethernet-phy@3 {
+		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <0x13>;
 	};
 
 	phy5: ethernet-phy@5 {
+		compatible = "ethernet-phy-ieee802.3-c45";
+		ethernet-phy-ieee802.3-c45;
 		reg = <0x1c>;
 	};
 };
@@ -1513,13 +1519,45 @@
 /*			qcom,board_id = <0x2>;*/
 			qcom,board_id = <0x1006>;
 			hremote_node = <&qcn9224_pci2>;
-			qcom,num-radios = <2>;
 		};
 	};
 
 };
 
+
 &pcie2_phy {
 	status = "okay";
 };
+
+&apc_apm {
+	status = "okay";
+};
+
+&apc_cpr {
+	vdd-supply = <&ipq9574_s1>;
+	status = "okay";
+};
+
+&npu_cpr {
+	vdd-supply = <&ipq9574_s2>;
+	status = "okay";
+};
+
+
+&CPU0 {
+	cpu-supply = <&apc_vreg>;
+};
+
+&CPU1 {
+	cpu-supply = <&apc_vreg>;
+};
+
+&CPU2 {
+	cpu-supply = <&apc_vreg>;
+};
+
+&CPU3 {
+	cpu-supply = <&apc_vreg>;
+};
+
 
