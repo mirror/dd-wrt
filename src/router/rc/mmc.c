@@ -268,57 +268,27 @@ static int write_main(int argc, char *argv[])
 	unsigned int trxhd = STORE32_LE(TRX_MAGIC);
 
 	char *part;
-
-#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
+	char *kernel = "0:HLOS";
+	char *rootfs = "rootfs";
+#if defined(HAVE_IPQ6018)
 	switch (brand) {
-	case ROUTER_WRT_1900AC:
-	case ROUTER_WRT_1200AC:
-	case ROUTER_WRT_1900ACV2:
-	case ROUTER_WRT_1900ACS:
-	case ROUTER_WRT_3200ACM:
-	case ROUTER_WRT_32X:
-	case ROUTER_LINKSYS_EA8500:
-	case ROUTER_LINKSYS_EA8300:
-	case ROUTER_LINKSYS_MR7350:
-	case ROUTER_LINKSYS_MR7500:
-	case ROUTER_LINKSYS_MX4200V1:
-	case ROUTER_LINKSYS_MX4200V2:
-	case ROUTER_LINKSYS_MX4300:
-	case ROUTER_LINKSYS_MX8500:
-	case ROUTER_LINKSYS_MX5300:
-	case ROUTER_LINKSYS_MR5500:
-	case ROUTER_LINKSYS_MX5500:
+	case ROUTER_LINKSYS_LN6001:
 		part = getUEnv("boot_part");
 		if (part) {
 			dd_loginfoverbose("flash", "boot partition is %s", part);
 			if (!strcmp(part, "2")) {
-				mtd = "linux";
+				kernel = "0:HLOS";
+				rootfs = "rootfs";
 			} else {
-				mtd = "linux2";
+				kernel = "0:HLOS_1";
+				rootfs = "rootfs_1";
 			}
-			dd_loginfoverbose("flash", "flash to partition %s", mtd);
+			dd_loginfoverbose("flash", "flash to partition %s", kernel);
 		} else {
-			dd_logerror("flash", "no boot partition info found", mtd);
+			dd_logerror("flash", "no boot partition info found");
 		}
 		break;
-	case ROUTER_DYNALINK_DLWRX36:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		eval("startservice", "finishupgrade", "-f");
-		fprintf(stderr, "set fw env to mtdparts=mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)\n");
-		eval("fw_setenv", "mtdparts", "mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)");
-		break;
-	case ROUTER_FORTINET_FAP231F:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		break;
-	case ROUTER_GLINET_AX1800:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		break;
-	case ROUTER_BUFFALO_WXR5950AX12:
-		writeubiformat = 1;
-		mtd = "rootfs";
+	default:
 		break;
 	}
 #endif
@@ -389,7 +359,7 @@ rewrite:;
 	eval("sdparm", "-c", "WCE", "-S", "/dev/mmcblk0");
 
 	/* open partitions from mmc device */
-	char *kerneldisk = getgptpartitionbyname("/dev/mmcblk0", "0:HLOS");
+	char *kerneldisk = getgptpartitionbyname("/dev/mmcblk0", kernel);
 	if (!kerneldisk) {
 		dd_logerror("flash", "partition for kernel not found");
 		goto fail;
@@ -400,7 +370,7 @@ rewrite:;
 		goto fail;
 	}
 
-	char *rootfsdisk = getgptpartitionbyname("/dev/mmcblk0", "rootfs");
+	char *rootfsdisk = getgptpartitionbyname("/dev/mmcblk0", rootfs);
 	if (!rootfsdisk) {
 		dd_logerror("flash", "partition for kernel not found");
 		goto fail;
@@ -625,18 +595,9 @@ again:;
 	int sector_start;
 	char *tmp;
 
-#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
+#if defined(HAVE_IPQ6018)
 	switch (brand) {
-	case ROUTER_LINKSYS_EA8500:
-	case ROUTER_LINKSYS_MR7350:
-	case ROUTER_LINKSYS_MR7500:
-	case ROUTER_LINKSYS_MX4200V1:
-	case ROUTER_LINKSYS_MX4200V2:
-	case ROUTER_LINKSYS_MX4300:
-	case ROUTER_LINKSYS_MX8500:
-	case ROUTER_LINKSYS_MX5300:
-	case ROUTER_LINKSYS_MR5500:
-	case ROUTER_LINKSYS_MX5500:
+	case ROUTER_LINKSYS_LN6001:
 		part = getUEnv("boot_part");
 		if (part) {
 			dd_loginfoverbose("flash", "boot partition is %s", part);
@@ -648,22 +609,7 @@ again:;
 		}
 
 		break;
-	case ROUTER_WRT_1900AC:
-	case ROUTER_WRT_1200AC:
-	case ROUTER_WRT_1900ACV2:
-	case ROUTER_WRT_1900ACS:
-	case ROUTER_WRT_3200ACM:
-	case ROUTER_WRT_32X:
-	case ROUTER_LINKSYS_EA8300:
-		part = getUEnv("boot_part");
-		if (part) {
-			dd_loginfoverbose("flash", "boot partition is %s", part);
-			if (!strcmp(part, "2")) {
-				eval("ubootenv", "set", "boot_part", "1");
-			} else {
-				eval("ubootenv", "set", "boot_part", "2");
-			}
-		}
+	default:
 		break;
 	}
 #endif
