@@ -344,13 +344,13 @@ static int mmc_write_main(int argc, char *argv[])
 		part = getUEnv("boot_part");
 		if (part) {
 			dd_loginfoverbose("flash", "boot partition is %s", part);
-			if (!strcmp(part, "2")) {
-				kernel = "0:HLOS";
-				rootfs = "rootfs";
-			} else {
+//			if (!strcmp(part, "2")) {
+//				kernel = "0:HLOS";
+//				rootfs = "rootfs";
+//			} else {
 				kernel = "0:HLOS_1";
 				rootfs = "rootfs_1";
-			}
+//			}
 			dd_loginfoverbose("flash", "flash to partition %s", kernel);
 		} else {
 			dd_logerror("flash", "no boot partition info found");
@@ -669,11 +669,11 @@ again:;
 		part = getUEnv("boot_part");
 		if (part) {
 			dd_loginfoverbose("flash", "boot partition is %s", part);
-			if (!strcmp(part, "2")) {
-				eval("fw_setenv", "boot_part", "1");
-			} else {
-				eval("fw_setenv", "boot_part", "2");
-			}
+//			if (!strcmp(part, "2")) {
+//				eval("fw_setenv", "boot_part", "1");
+//			} else {
+//				eval("fw_setenv", "boot_part", "2");
+//			}
 		}
 
 		break;
