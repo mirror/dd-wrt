@@ -64,6 +64,7 @@
 
 #include <endian.h>
 #include <byteswap.h>
+#include <mmcimage.h>
 
 #if __BYTE_ORDER == __BIG_ENDIAN
 	#define STORE32_LE(X) bswap_32(X)
@@ -294,6 +295,419 @@ struct etrx_header {
 
 #define SQUASHFS_MAGIC 0x74717368
 
+#define WRITE_BLOCKSIZE 65536
+
+static int mmc_write_main(int argc, char *argv[])
+{
+	size_t erase_info_start;
+	size_t erase_info_length;
+
+	struct sysinfo info;
+	struct trx_header trx;
+	unsigned int crc;
+	int squashfound = 0;
+	unsigned int crc_data = 0;
+	unsigned int data_len = 0;
+	unsigned int cal_chksum = 0;
+	FILE *fp;
+	FILE *p;
+	char *buf = NULL;
+	int count, len, off;
+	int sum = 0; // for debug
+	int ret = -1;
+	int i = 0;
+	int badblocks = 0;
+	unsigned char lzmaloader[4096];
+
+	int brand = getRouterBrand();
+
+	if (argc < 3) {
+		fprintf(stderr, "usage: write [path] [device]\n");
+		return -EINVAL;
+	}
+	const char *path = argv[1];
+	const char *mtd = argv[2];
+	int writeubi = 0;
+	int writeubifs = 0;
+	int writeubiformat = 0;
+	/* 
+	 * Netgear WGR614v8_L: Read, store and write back old lzma loader from 1st block 
+	 */
+	unsigned int trxhd = STORE32_LE(TRX_MAGIC);
+
+	char *part;
+	char *kernel = "0:HLOS";
+	char *rootfs = "rootfs";
+#if defined(HAVE_IPQ6018)
+	switch (brand) {
+	case ROUTER_LINKSYS_LN6001:
+		part = getUEnv("boot_part");
+		if (part) {
+			dd_loginfoverbose("flash", "boot partition is %s", part);
+			if (!strcmp(part, "2")) {
+				kernel = "0:HLOS";
+				rootfs = "rootfs";
+			} else {
+				kernel = "0:HLOS_1";
+				rootfs = "rootfs_1";
+			}
+			dd_loginfoverbose("flash", "flash to partition %s", kernel);
+		} else {
+			dd_logerror("flash", "no boot partition info found");
+		}
+		break;
+	default:
+		break;
+	}
+#endif
+rewrite:;
+	count = off = 0;
+	nvram_seti("flash_active", 1);
+
+#if defined(HAVE_MVEBU) || defined(HAVE_R9000) || defined(HAVE_IPQ806X) || defined(HAVE_R6800) || defined(HAVE_IPQ6018)
+	#if defined(HAVE_R9000)
+	int mtddev = getMTD("plex");
+	#else
+	int mtddev = getMTD("ddwrt");
+	if (mtddev == -1) {
+		mtddev = getMTD("jffs2");
+	}
+	#endif
+	if (mtddev > 0) {
+		char devdev[32];
+		sprintf(devdev, "/dev/mtd%d", mtddev);
+		eval("ubidetach", "-p", devdev, "-f");
+	}
+#endif
+
+#if defined(HAVE_X86) || defined(HAVE_EROUTER) || defined(HAVE_VENICE)
+	char disk[32];
+	char *d = getdisc();
+	eval("hdparm", "-W", "0", d);
+	eval("sdparm", "-s", "WCE", "-S", d);
+	eval("sdparm", "-c", "WCE", "-S", d);
+	if (!strncmp(d, "mmcblk", 6))
+		sprintf(disk, "/dev/%sp1", d);
+	else if (!strncmp(d, "nvme", 4))
+		sprintf(disk, "/dev/%sp1", d);
+	else
+		sprintf(disk, "/dev/%s1", d);
+
+	/* open partitions from mmc device */
+	char *kerneldisk = disk;
+	if (!kerneldisk) {
+		dd_logerror("flash", "partition for kernel not found");
+		goto fail;
+	}
+	FILE *f_kernel = fopen(kerneldisk, "r+b");
+	if (!f_kernel) {
+		dd_logerror("flash", "Error opening: %s", kerneldisk);
+		goto fail;
+	}
+	if (!strncmp(d, "mmcblk", 6))
+		sprintf(disk, "/dev/%sp2", d);
+	else if (!strncmp(d, "nvme", 4))
+		sprintf(disk, "/dev/%sp2", d);
+	else
+		sprintf(disk, "/dev/%s2", d);
+
+	char *rootfsdisk = disk;
+	if (!rootfsdisk) {
+		dd_logerror("flash", "partition for rootfs not found");
+		goto fail;
+	}
+	FILE *f_rootfs = fopen(rootfsdisk, "r+b");
+	if (!f_rootfs) {
+		dd_logerror("flash", "Error opening: %s", rootfsdisk);
+		goto fail;
+	}
+#else
+	eval("hdparm", "-W", "0", "/dev/mmcblk0");
+	eval("sdparm", "-s", "WCE", "-S", "/dev/mmcblk0");
+	eval("sdparm", "-c", "WCE", "-S", "/dev/mmcblk0");
+
+	/* open partitions from mmc device */
+	char *kerneldisk = getgptpartitionbyname("/dev/mmcblk0", kernel);
+	if (!kerneldisk) {
+		dd_logerror("flash", "partition for kernel not found");
+		goto fail;
+	}
+	FILE *f_kernel = fopen(kerneldisk, "r+b");
+	if (!f_kernel) {
+		dd_logerror("flash", "Error opening: %s", kerneldisk);
+		goto fail;
+	}
+
+	char *rootfsdisk = getgptpartitionbyname("/dev/mmcblk0", rootfs);
+	if (!rootfsdisk) {
+		dd_logerror("flash", "partition for kernel not found");
+		goto fail;
+	}
+	FILE *f_rootfs = fopen(rootfsdisk, "r+b");
+	if (!f_rootfs) {
+		dd_logerror("flash", "Error opening: %s", rootfsdisk);
+		goto fail;
+	}
+#endif
+	fseeko(f_kernel, 0, SEEK_END);
+	off_t kernellen = ftello(f_kernel);
+	rewind(f_kernel);
+
+	fseeko(f_rootfs, 0, SEEK_END);
+	off_t rootfslen = ftello(f_rootfs);
+	rewind(f_rootfs);
+
+	/* 
+	 * Examine TRX/CHK header 
+	 */
+
+	if ((fp = fopen(path, "r"))) {
+		count = safe_fread(&trx, 1, sizeof(struct trx_header), fp);
+	} else {
+		return -1;
+	}
+	trx.magic = STORE32_LE(trx.magic);
+	trx.len = STORE32_LE(trx.len);
+	trx.crc32 = STORE32_LE(trx.crc32);
+
+	// count = http_get (path, (char *) &trx, sizeof (struct trx_header), 0);
+	if (count < sizeof(struct trx_header)) {
+		dd_logerror("%s: File is too small (%d bytes)", path, count);
+		goto fail;
+	}
+	sysinfo(&info);
+	if (trx.magic != TRX_MAGIC || trx.len < sizeof(struct trx_header)) {
+		dd_logerror("flash", "%s: Bad trx header", path);
+		goto fail;
+	}
+
+	if (STORE32_LE(trx.flag_version) & TRX_NO_HEADER)
+		trx.len -= sizeof(struct trx_header);
+
+	// #ifndef HAVE_WRK54G
+	if (kernellen + rootfslen < trx.len) {
+		dd_logerror("flash", "Image too big for partition: %s", mtd);
+		perror(mtd);
+		ret = -1;
+		goto fail;
+	}
+
+	/* 
+	 * See if we have enough memory to store the whole file 
+	 */
+	dd_loginfoverbose("flash", "freeram=[%ld] bufferram=[%ld]", info.freeram, info.bufferram);
+	int mul = 1; // temporarily use 1 instead of 4 until we
+#ifdef HAVE_IPQ6018
+	#define MINEXTRA 64
+#else
+	#define MINEXTRA 8
+#endif
+
+	// found a a solution
+	if (info.freeram >= (trx.len + MINEXTRA * 1024 * 1024) && brand != ROUTER_ASUS_AC58U) {
+		dd_loginfoverbose("flash", "The free memory is enough, writing image once.");
+		erase_info_length = trx.len;
+	} else {
+		erase_info_length = WRITE_BLOCKSIZE;
+		dd_loginfoverbose("flash", "The free memory is not enough, writing image per %d bytes.", erase_info_length);
+	}
+
+	/* 
+	 * Allocate temporary buffer 
+	 */
+	if (!(buf = malloc(erase_info_length))) {
+		mul = 1;
+		erase_info_length = WRITE_BLOCKSIZE;
+		dd_loginfoverbose("flash", "The free memory is not enough, writing image per %d bytes.", erase_info_length);
+		if (!(buf = malloc(erase_info_length))) {
+			dd_logerror("flash", "memory allocation of %d bytes failed", erase_info_length);
+			perror("malloc");
+			goto fail;
+		}
+	}
+
+	/* 
+	 * Calculate CRC over header 
+	 */
+	crc = crc32((uint8 *)&trx.flag_version, sizeof(struct trx_header) - OFFSETOF(struct trx_header, flag_version),
+		    CRC32_INIT_VALUE);
+	crc_data = 0;
+	int first = 0;
+	/* 
+	 * Write file or URL to MTD device 
+	 */
+	badblocks = 0;
+	size_t ptr = 0;
+	size_t pos = 0;
+	FILE *f_write = f_kernel;
+	unsigned long long f_kernellen = 0;
+	unsigned long long f_rootfslen = 0;
+	char kernelname[32];
+	char rootfsname[32];
+	for (erase_info_start = 0; erase_info_start < trx.len; erase_info_start += count) {
+		len = MIN(erase_info_length, trx.len - erase_info_start);
+		if ((STORE32_LE(trx.flag_version) & TRX_NO_HEADER) || erase_info_start)
+			count = off = 0;
+		else {
+			count = off = sizeof(struct trx_header);
+			memcpy(buf, &trx, sizeof(struct trx_header));
+		}
+		count += safe_fread(&buf[off], 1, len - off, fp);
+		if (!ptr && !pos) {
+			fwheader *header = (fwheader *)&buf[0];
+			if (!nvram_match("DD_BOARD", header->devname)) {
+				dd_logerror("flash", "image for \"%s\" is incompatible with device \"%s\"", header->devname,
+					    nvram_safe_get("DD_BOARD"));
+				goto fail;
+			}
+			memcpy(kernelname, header->partitions[0].name, 32);
+			f_kernellen = le64_to_cpu(header->partitions[0].partsize);
+			memcpy(rootfsname, header->partitions[1].name, 32);
+			f_rootfslen = le64_to_cpu(header->partitions[1].partsize);
+
+			if (f_kernellen > kernellen) {
+				dd_logerror("flash", "Image of size %lld is too big for partition: %s", f_kernellen, kernelname);
+				goto fail;
+			}
+			if (f_rootfslen > rootfslen) {
+				dd_logerror("flash", "Image of size %lld is too big for partition: %s", f_rootfslen, rootfsname);
+				goto fail;
+			}
+			dd_loginfoverbose("flash", "Flash %lld bytes to partition %s", f_kernellen, kernelname);
+			ptr += sizeof(fwheader); // partcount, kernelname, kernelsize, rootfsname, rootfssize
+		}
+
+		/* 
+		 * for debug 
+		 */
+		sum = sum + count;
+
+		if (((count < len) && (len - off) > (WRITE_BLOCKSIZE)) || (count == 0 && feof(fp))) {
+			dd_logerror("flash", "%s: Truncated file (actual %d expect %d)", path, count - off, len - off);
+			goto fail;
+		}
+		/* 
+		 * Update CRC 
+		 */
+		crc = crc32(&buf[off], count - off, crc);
+
+		if (!squashfound) {
+			for (i = 0; i < (count - off); i++) {
+				unsigned int *sq = (unsigned int *)&buf[off + i];
+
+				if (*sq == SQUASHFS_MAGIC) {
+					squashfound = 1;
+					break;
+				}
+				crc_data += (unsigned char)buf[off + i];
+			}
+			data_len += i;
+		}
+		/* 
+		 * Check CRC before writing if possible 
+		 */
+		if (sum == trx.len) {
+			if (crc != trx.crc32) {
+				dd_logerror("flash", "%s: Bad CRC (0x%08X expected, but 0x%08X calculated)", path, trx.crc32, crc);
+				goto fail;
+			} else {
+				dd_loginfoverbose("flash", "%s: CRC OK (0x%08X)", mtd, crc);
+				dd_loginfoverbose("flash", "Writing image to flash, waiting a moment...");
+			}
+			printf("\n");
+		}
+
+		erase_info_length = WRITE_BLOCKSIZE;
+
+		int length = ROUNDUP(count, WRITE_BLOCKSIZE);
+		int base = erase_info_start;
+		for (i = 0; i < (length / WRITE_BLOCKSIZE); i++) {
+			int redo = 0;
+again:;
+			dd_loginfoverbose("flash", "write block [%d] at [0x%08X]", (base + (i * WRITE_BLOCKSIZE)),
+					  base + (i * WRITE_BLOCKSIZE) + badblocks);
+			erase_info_start = base + (i * WRITE_BLOCKSIZE);
+
+			int l;
+			for (l = 0; l < WRITE_BLOCKSIZE - ptr; l++) {
+				unsigned char *p_buf = buf + (i * WRITE_BLOCKSIZE) + ptr + l;
+				if (pos == f_kernellen) {
+					dd_loginfoverbose("flash", "Flash %lld bytes to partition %s", f_rootfslen, rootfsname);
+					f_write = f_rootfs;
+				}
+				pos++;
+				putc(*p_buf, f_write);
+			}
+			ptr = 0;
+		}
+	}
+	fsync(fileno(f_rootfs));
+	fsync(fileno(f_kernel));
+	sync();
+
+	fseeko(f_rootfs, 0, SEEK_SET);
+	fseeko(f_kernel, 0, SEEK_SET);
+	dd_loginfoverbose("flash", "reread kernel partition");
+	for (i = 0; i < kernellen; i++)
+		getc(f_kernel);
+	dd_loginfoverbose("flash", "reread rootfs partition");
+	for (i = 0; i < rootfslen; i++)
+		getc(f_rootfs);
+	fclose(f_rootfs);
+	fclose(f_kernel);
+
+	dd_loginfoverbose("flash", "done [%d]", i * WRITE_BLOCKSIZE);
+	/* 
+	 * Netgear: Write len and checksum at the end of mtd1 
+	 */
+	int sector_start;
+	char *tmp;
+
+#if defined(HAVE_IPQ6018)
+	switch (brand) {
+	case ROUTER_LINKSYS_LN6001:
+		part = getUEnv("boot_part");
+		if (part) {
+			dd_loginfoverbose("flash", "boot partition is %s", part);
+			if (!strcmp(part, "2")) {
+				eval("fw_setenv", "boot_part", "1");
+			} else {
+				eval("fw_setenv", "boot_part", "2");
+			}
+		}
+
+		break;
+	default:
+		break;
+	}
+#endif
+
+	ret = 0;
+	nvram_seti("flash_active", 0);
+	if (buf) {
+		free(buf);
+	}
+
+	if (fp)
+		fclose(fp);
+	return ret;
+
+fail:
+	nvram_seti("flash_active", 0);
+	if (buf) {
+		/* 
+		 * Dummy read to ensure chip(s) are out of lock/suspend state 
+		 */
+		free(buf);
+	}
+
+	if (fp)
+		fclose(fp);
+	fclose(f_rootfs);
+	fclose(f_kernel);
+	return -1;
+}
+
 static int write_main(int argc, char *argv[])
 {
 	int mtd_fd = -1;
@@ -322,6 +736,23 @@ static int write_main(int argc, char *argv[])
 	int badblocks = 0;
 	unsigned char lzmaloader[4096];
 	int brand = getRouterBrand();
+
+#if defined(HAVE_X86)
+	return mmc_write_main(argc,argv);
+#elif defined(HAVE_VENICE)
+	return mmc_write_main(argc,argv);
+#elif defined(HAVE_EROUTER)
+	return mmc_write_main(argc,argv);
+#elif defined(HAVE_IPQ95XX)
+	switch (brand) {
+	case ROUTER_8DEVICES_KIWI:
+	case ROUTER_LINKSYS_LN6001:
+		return mmc_write_main(argc,argv);
+		break;
+	}
+		
+#endif
+
 
 	if (argc < 3) {
 		fprintf(stderr, "usage: write [path] [device]\n");
