@@ -810,6 +810,7 @@ firewall.ssh="SSH Zugriff limitieren";
 firewall.telnet="Telnet Zugriff limitieren";
 firewall.pptp="PPTP Server Zugriff limitieren";
 firewall.ftp="FTP Server Zugriff limitieren";
+firewall.blocklist="Loginattacken Blockliste abschalten";
 firewall.arp_spoofing="ARP Spoofing Schutz";
 firewall.filter_tos="Filtere ToS/DSCP";
 firewall.filter_invalid="Filtere ungültige Packete";

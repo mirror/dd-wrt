@@ -822,6 +822,7 @@ firewall.ssh="Limit SSH access";
 firewall.telnet="Limit Telnet access";
 firewall.pptp="Limit PPTP Server access";
 firewall.ftp="Limit FTP Server access";
+firewall.blocklist="Disable Login Attack Blocklist";
 firewall.arp_spoofing="ARP spoofing protection";
 firewall.filter_tos="Filter ToS / DSCP";
 firewall.filter_invalid="Filter invalid packets";
