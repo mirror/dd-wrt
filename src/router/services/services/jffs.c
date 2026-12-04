@@ -80,7 +80,7 @@ void start_jffs2(void)
 		f2fs = 1;
 		f2fspart = "rootfs_1"; //unused anyway
 		break;
-	case ROUTER_LINKSYS_LM6001:
+	case ROUTER_LINKSYS_LN6001:
 		f2fs = 1;
 		f2fspart = "syscfg";
 		break;
