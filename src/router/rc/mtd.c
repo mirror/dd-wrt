@@ -300,6 +300,7 @@ struct etrx_header {
 
 
 #define ALT_PART_NAME_LENGTH 16
+#define NUM_ALT_PARTITION 16
 struct per_part_info
 {
 	char name[ALT_PART_NAME_LENGTH];

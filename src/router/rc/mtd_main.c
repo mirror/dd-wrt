@@ -423,14 +423,14 @@ int mmc_resetbc(const char *mtd)
 
 		/* Existing code assumes erase is to 0xff; left as-is (2019) */
 
-		if (curr->magic != BOOTCOUNT_MAGIC && curr->magic != 0xffffffff) {
+		if (curr->magic != BOOTCOUNT_MAGIC && curr->magic != 0) {
 			fprintf(stderr, "Unexpected magic %08x at offset %08x; aborting.", curr->magic, i * bc_offset_increment);
 
 			retval = -2;
 			goto out;
 		}
 
-		if (curr->magic == 0xffffffff)
+		if (curr->magic == 0)
 			break;
 
 		last_count = curr->count;
@@ -447,7 +447,7 @@ int mmc_resetbc(const char *mtd)
 		fseek(fp, 0, SEEK_SET);
 		int c;
 		for (c = 0; c < 0x40000; c++)
-			putc(c, fp);
+			putc(0, fp);
 		i = 0;
 	}
 
@@ -459,9 +459,9 @@ int mmc_resetbc(const char *mtd)
 
 	/* Assumes bc_offset_increment is a multiple of mtd_info.writesize */
 
-	fseek(fp, i * bc_offset_increment, SEEK_SET);
-	fwrite(curr, 1, bc_offset_increment, fp);
-	if (ret != bc_offset_increment) {
+	fseek(fp, 0, SEEK_SET);
+	ret = fwrite(curr, 1, sizeof(*curr), fp);
+	if (ret != sizeof(*curr)) {
 		fprintf(stderr, "Failed to write boot-count log entry; fwrite() returned %i", errno);
 		retval = -4;
 		goto out;
