@@ -1486,7 +1486,7 @@
 		reg = <0 0 0 0 0>;
 
 		wifi6: pcie@0 {
-//			qcom,ath12k-calibration-variant = "Linksys-LN6001";
+			qcom,ath12k-calibration-variant = "Linksys-LN6001";
 			compatible = "pci17cb,1109";
 			reg = <0 0 0 0 0>;
 /*			qcom,board_id = <0x2>;*/
