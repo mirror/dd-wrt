@@ -187,8 +187,7 @@ void start_jffs2(void)
 				if (disk)
 					didntwork +=
 						mount(disk, "/jffs", "f2fs", MS_MGC_VAL | MS_NOATIME, "compress_algorithm=zstd");
-			}
-			if (ax89) {
+			} else if (ax89) {
 				didntwork = mount("/dev/ubi0_5", "/jffs", "ubifs", MS_MGC_VAL | MS_NOATIME,
 						  "compr=" DEFAULT_UBIFS_COMPR);
 			} else if (classic) {
