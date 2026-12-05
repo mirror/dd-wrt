@@ -753,8 +753,8 @@ void start_openvpnserver(void)
 				   "/tmp/openvpn/quickAuth.sh");
 		} else {
 			fprintf(fp, "#!/bin/sh\n");
-			fprintf(fp, "pass=\"$(awk -v usr=$username '$1==usr { print $2 }' /tmp/openvpn/openvpn-auth)\"\n");
-			fprintf(fp, "[[ -n $pass && $pass == $password ]] && exit 0\n");
+			fprintf(fp, "pass=\"$(awk -v usr=\"$username\" '$1==usr { print $2 }' /tmp/openvpn/openvpn-auth)\"\n");
+			fprintf(fp, "[[ -n \"$pass\" && \"$pass\" == \"$password\" ]] && exit 0\n");
 			fprintf(fp, "exit 1\n");
 			fclose(fp);
 			chmod("/tmp/openvpn/quickAuth.sh", 0700);
