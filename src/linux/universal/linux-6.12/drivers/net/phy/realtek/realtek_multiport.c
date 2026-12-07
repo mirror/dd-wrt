@@ -41,6 +41,7 @@
 #define RTL821X_MAC_SDS_PAGE(sds, page)	(0x404 + (sds) * 0x20 + (page))
 
 #define RTL_PHYSR			MII_RESV2
+#define RTL_PHYSR_MDI			BIT(1)	/* else MDI-X */
 #define RTL_PHYSR_DUPLEX		BIT(3)
 #define RTL_PHYSR_SPEEDL		GENMASK(5, 4)
 #define RTL_PHYSR_SPEEDH		GENMASK(10, 9)
@@ -50,6 +51,10 @@
 #define RTL821X_SRAM_ADDR		0x1b
 #define RTL821X_SRAM_DATA		0x1c
 
+#define RTL821X_PHYCR1			0x18
+#define RTL821X_PHYCR1_ALDPS_ENABLE	BIT(2)
+#define RTL821X_PHYCR1_MDI_MANUAL	BIT(9)
+#define RTL821X_PHYCR1_MDI		BIT(8)	/* with MDI_MANUAL, else MDI-X */
 #define RTL821X_PHYCR2			0x19
 #define RTL821X_PHYCR2_PHY_EEE_ENABLE	BIT(5)
 
@@ -335,7 +340,7 @@ static void rtl8214fc_power_set(struct phy_device *phydev, int port, bool on)
 
 static int rtl8214fc_suspend(struct phy_device *phydev)
 {
-	rtl8214fc_power_set(phydev, PORT_MII, false);
+	rtl8214fc_power_set(phydev, PORT_TP, false);
 	rtl8214fc_power_set(phydev, PORT_FIBRE, false);
 
 	return 0;
@@ -345,7 +350,7 @@ static int rtl8214fc_resume(struct phy_device *phydev)
 {
 	bool set_fibre = rtl8214fc_media_is_fibre(phydev);
 
-	rtl8214fc_power_set(phydev, PORT_MII, !set_fibre);
+	rtl8214fc_power_set(phydev, PORT_TP, !set_fibre);
 	rtl8214fc_power_set(phydev, PORT_FIBRE, set_fibre);
 
 	return 0;
@@ -373,7 +378,7 @@ static void rtl8214fc_media_set(struct phy_device *phydev, bool set_fibre)
 	phy_unlock_mdio_bus(phydev);
 
 	if (!phydev->suspended) {
-		rtl8214fc_power_set(phydev, PORT_MII, !set_fibre);
+		rtl8214fc_power_set(phydev, PORT_TP, !set_fibre);
 		rtl8214fc_power_set(phydev, PORT_FIBRE, set_fibre);
 	}
 }
@@ -381,6 +386,8 @@ static void rtl8214fc_media_set(struct phy_device *phydev, bool set_fibre)
 static int rtl8214fc_set_tunable(struct phy_device *phydev,
 				 struct ethtool_tunable *tuna, const void *data)
 {
+	u16 val;
+
 	/*
 	 * The RTL8214FC driver usually detects insertion of SFP modules and automatically toggles
 	 * between copper and fiber. There may be cases where the user wants to switch the port on
@@ -394,6 +401,21 @@ static int rtl8214fc_set_tunable(struct phy_device *phydev,
 	case ETHTOOL_PHY_DOWNSHIFT:
 		rtl8214fc_media_set(phydev, !rtl8214fc_media_is_fibre(phydev));
 		return 0;
+	case ETHTOOL_PHY_EDPD:
+		/* Link down power saving (ALDPS) of the copper side, on after reset */
+		switch (*(const u16 *)data) {
+		case ETHTOOL_PHY_EDPD_DFLT_TX_MSECS:
+			val = RTL821X_PHYCR1_ALDPS_ENABLE;
+			break;
+		case ETHTOOL_PHY_EDPD_DISABLE:
+			val = 0;
+			break;
+		default:
+			return -EINVAL;
+		}
+
+		return phy_modify_paged(phydev, RTL821X_PAGE_MAC, RTL821X_PHYCR1,
+					RTL821X_PHYCR1_ALDPS_ENABLE, val);
 	default:
 		return -EOPNOTSUPP;
 	}
@@ -402,8 +424,24 @@ static int rtl8214fc_set_tunable(struct phy_device *phydev,
 static int rtl8214fc_get_tunable(struct phy_device *phydev,
 				 struct ethtool_tunable *tuna, void *data)
 {
-	/* Needed to make rtl8214fc_set_tunable() work */
-	return 0;
+	int val;
+
+	switch (tuna->id) {
+	case ETHTOOL_PHY_DOWNSHIFT:
+		/* The media of the port, see rtl8214fc_set_tunable() */
+		*(u8 *)data = rtl8214fc_media_is_fibre(phydev);
+		return 0;
+	case ETHTOOL_PHY_EDPD:
+		val = phy_read_paged(phydev, RTL821X_PAGE_MAC, RTL821X_PHYCR1);
+		if (val < 0)
+			return val;
+
+		*(u16 *)data = val & RTL821X_PHYCR1_ALDPS_ENABLE ?
+			       ETHTOOL_PHY_EDPD_DFLT_TX_MSECS : ETHTOOL_PHY_EDPD_DISABLE;
+		return 0;
+	default:
+		return -EOPNOTSUPP;
+	}
 }
 
 static int rtl8214fc_get_features(struct phy_device *phydev)
@@ -431,12 +469,20 @@ static int rtl8214fc_read_status(struct phy_device *phydev)
 	bool changed;
 	int ret;
 
+	phydev->mdix = ETH_TP_MDI_INVALID;
 	if (rtl8214fc_media_is_fibre(phydev)) {
 		phydev->port = PORT_FIBRE;
 		ret = genphy_c37_read_status(phydev, &changed);
 	} else {
-		phydev->port = PORT_MII; /* for now aligend with rest of code */
+		phydev->port = PORT_TP;
 		ret = genphy_read_status(phydev);
+		if (!ret && phydev->link) {
+			ret = phy_read_paged(phydev, RTL821X_PAGE_MAC, RTL_PHYSR);
+			if (ret >= 0) {
+				phydev->mdix = ret & RTL_PHYSR_MDI ? ETH_TP_MDI : ETH_TP_MDI_X;
+				ret = 0;
+			}
+		}
 	}
 
 	/* Report a latched drop consumed by the recovery worker. */
@@ -861,6 +907,29 @@ static int rtl8214qf_read_status(struct phy_device *phydev)
 	return genphy_c37_read_status(phydev, &changed);
 }
 
+/* Returns 1 if the crossover mode of the copper side changed, 0 if not, or an error */
+static int rtl8214fc_config_mdix(struct phy_device *phydev)
+{
+	u16 val;
+
+	switch (phydev->mdix_ctrl) {
+	case ETH_TP_MDI:
+		val = RTL821X_PHYCR1_MDI_MANUAL | RTL821X_PHYCR1_MDI;
+		break;
+	case ETH_TP_MDI_X:
+		val = RTL821X_PHYCR1_MDI_MANUAL;
+		break;
+	case ETH_TP_MDI_AUTO:
+		val = 0;
+		break;
+	default:
+		return 0;
+	}
+
+	return phy_modify_paged_changed(phydev, RTL821X_PAGE_MAC, RTL821X_PHYCR1,
+					RTL821X_PHYCR1_MDI_MANUAL | RTL821X_PHYCR1_MDI, val);
+}
+
 static int rtl8214fc_config_aneg(struct phy_device *phydev)
 {
 	int ret;
@@ -872,7 +941,9 @@ static int rtl8214fc_config_aneg(struct phy_device *phydev)
 		}
 		ret = genphy_c37_config_aneg(phydev);
 	} else {
-		ret = genphy_config_aneg(phydev);
+		ret = rtl8214fc_config_mdix(phydev);
+		if (ret >= 0)
+			ret = __genphy_config_aneg(phydev, ret);
 	}
 
 	return ret;
@@ -1262,6 +1333,7 @@ static int rtl8214fc_phy_probe(struct phy_device *phydev)
 
 	priv->phydev = phydev;
 	phydev->priv = priv;
+	phydev->mdix_ctrl = ETH_TP_MDI_AUTO;
 	INIT_DELAYED_WORK(&priv->fibre_rx_work, rtl8214fc_fibre_rx_work);
 	ret = devm_add_action_or_reset(dev, rtl8214fc_cancel_fibre_rx_work, priv);
 	if (ret)
@@ -1389,6 +1461,7 @@ static int rtlgen_read_status(struct phy_device *phydev)
 #define   RTL821X_RTCT_SHORT		BIT(4)
 #define   RTL821X_RTCT_OPEN		BIT(3)
 #define   RTL821X_RTCT_MISMATCH		GENMASK(2, 1)
+#define   RTL821X_RTCT_LINE_DRIVER	BIT(0)	/* seen with the link partner off */
 #define RTL821X_RTCT_LENGTH(pair)	(0x802c + (pair) * 4)	/* SRAM */
 #define   RTL821X_RTCT_LENGTH_MASK	GENMASK(13, 0)		/* in units of 1.25 cm */
 
@@ -1442,7 +1515,7 @@ static int rtl821x_cable_test_result(int status)
 		return ETHTOOL_A_CABLE_RESULT_CODE_SAME_SHORT;
 	if (status & RTL821X_RTCT_CROSS_SHORT)
 		return ETHTOOL_A_CABLE_RESULT_CODE_CROSS_SHORT;
-	if (status & RTL821X_RTCT_OPEN)
+	if (status & (RTL821X_RTCT_OPEN | RTL821X_RTCT_LINE_DRIVER))
 		return ETHTOOL_A_CABLE_RESULT_CODE_OPEN;
 	if (status & RTL821X_RTCT_MISMATCH)
 		return ETHTOOL_A_CABLE_RESULT_CODE_IMPEDANCE_MISMATCH;
@@ -1452,11 +1525,12 @@ static int rtl821x_cable_test_result(int status)
 	return ETHTOOL_A_CABLE_RESULT_CODE_UNSPEC;
 }
 
-static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned int pair)
+static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned int pair,
+					  unsigned int channel)
 {
 	int status, length, result, ret;
 
-	status = rtl821x_sram_read(phydev, RTL821X_RTCT_STATUS(pair));
+	status = rtl821x_sram_read(phydev, RTL821X_RTCT_STATUS(channel));
 	if (status < 0)
 		return status;
 
@@ -1466,7 +1540,7 @@ static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned in
 	    result == ETHTOOL_A_CABLE_RESULT_CODE_UNSPEC)
 		return ret;
 
-	length = rtl821x_sram_read(phydev, RTL821X_RTCT_LENGTH(pair));
+	length = rtl821x_sram_read(phydev, RTL821X_RTCT_LENGTH(channel));
 	if (length < 0)
 		return length;
 
@@ -1474,7 +1548,8 @@ static int rtl821x_cable_test_report_pair(struct phy_device *phydev, unsigned in
 					     FIELD_GET(RTL821X_RTCT_LENGTH_MASK, length) * 5 / 4);
 }
 
-static int rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finished)
+static int __rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finished,
+					   bool mdix_order)
 {
 	int ret;
 
@@ -1487,12 +1562,26 @@ static int rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finish
 	*finished = true;
 
 	for (int pair = ETHTOOL_A_CABLE_PAIR_A; pair <= ETHTOOL_A_CABLE_PAIR_D; pair++) {
-		ret = rtl821x_cable_test_report_pair(phydev, pair);
+		ret = rtl821x_cable_test_report_pair(phydev, pair, mdix_order ? pair ^ 1 : pair);
 		if (ret)
 			return ret;
 	}
 
 	return 0;
+}
+
+static int rtl821x_cable_test_get_status(struct phy_device *phydev, bool *finished)
+{
+	return __rtl821x_cable_test_get_status(phydev, finished, false);
+}
+
+/*
+ * The internal RTL8218B numbers its channels in MDI-X order, whatever the MDI setting:
+ * channel 0 is on pins 3/6 (pair B of 1000BASE-T), 1 on 1/2 (A), 2 on 7/8 (D), 3 on 4/5 (C).
+ */
+static int rtl8218b_int_cable_test_get_status(struct phy_device *phydev, bool *finished)
+{
+	return __rtl821x_cable_test_get_status(phydev, finished, true);
 }
 
 /* The test is of the copper side; a combo port must use copper */
@@ -1563,8 +1652,11 @@ static struct phy_driver rtl83xx_phy_driver[] = {
 	{
 		PHY_ID_MATCH_MODEL(PHY_ID_RTL8218B_I),
 		.name		= "Realtek RTL8218B (internal)",
+		.cable_test_get_status = rtl8218b_int_cable_test_get_status,
+		.cable_test_start = rtl821x_cable_test_start,
 		.config_init	= rtl821x_config_init,
 		.features	= PHY_GBIT_FEATURES,
+		.flags		= PHY_POLL_CABLE_TEST,
 		.probe		= rtl8218x_phy_probe,
 		.read_mmd	= rtl821x_read_mmd,
 		.read_page	= rtl821x_read_page,
