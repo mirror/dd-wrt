@@ -8,6 +8,7 @@
 #include <net/pkt_cls.h>
 
 #include <linux/soc/realtek/otto_table.h>
+#include <linux/xarray.h>
 
 #include "otto_l2.h"
 #include "otto_lag.h"
@@ -116,6 +117,12 @@ struct rtldsa_ets {
 	struct rtldsa_red queue_red[MAX_PRIOS];
 };
 
+struct otto_dsa_red_cfg {
+	u16 min;
+	u16 max;
+	u16 rate;
+};
+
 struct otto_dsa_queue {
 	u64 drops;
 	u16 drops_hw;
@@ -145,7 +152,7 @@ struct rtldsa_port {
 	struct rtldsa_red queue_red[MAX_PRIOS];
 	struct rtldsa_red queue_red_prev[MAX_PRIOS];
 	struct rtldsa_ets ets_prev;
-	u32 red_cfg[MAX_PRIOS];
+	struct otto_dsa_red_cfg red_cfg[MAX_PRIOS];
 	struct otto_dsa_queue queues[MAX_PRIOS];
 	unsigned long cached_flags;
 	u64 pm;
@@ -166,15 +173,6 @@ enum l2_entry_type {
 	L2_MULTICAST = 2,
 	IP4_MULTICAST = 3,
 	IP6_MULTICAST = 4,
-};
-
-/* What keeps one L2 unicast hash table entry alive. Only the hash table is
- * covered: the CAM is a table of its own with its own numbering, and a next
- * hop never lands there, so nothing shares a CAM entry.
- */
-struct rtldsa_l2_uc {
-	bool fdb_ref:1;		/* written by an fdb handler */
-	u16 l3_refcount:15;	/* routes forwarding through it */
 };
 
 struct otto_l2_entry {
@@ -423,9 +421,10 @@ struct rtldsa_config {
 	u8 port_ignore;
 	u8 l2_bucket_size;
 	u16 n_mst;
-	u32 fib_entries;
 	enum otto_table_id l2_uc_tbl;
 	enum otto_table_id l2_cam_tbl;
+	/* An L3 next hop can name a CAM entry by its L2 index */
+	bool l2_cam_nexthop;
 	int trk_ctrl;
 	int trk_hash_ctrl;
 	int pri_sel_port_pri;
@@ -614,7 +613,7 @@ struct otto_dsa_priv {
 	u64 red_ports;
 
 	/** @red_cfg: RED setting of each queue, shared by all ports in @red_ports */
-	u32 red_cfg[MAX_PRIOS];
+	struct otto_dsa_red_cfg red_cfg[MAX_PRIOS];
 
 	/** @drops_ports: Port (bit) has the drop counters of its queues polled */
 	u64 drops_ports;
@@ -640,7 +639,12 @@ struct otto_dsa_priv {
 	 */
 	struct mutex counters_lock;
 
-	struct rtldsa_l2_uc *l2_uc_map;
+	/* What keeps the L2 entries, by L2 index, see otto_fdb.c */
+	struct xarray l2_holds;
+	u64 l2_hold_gen;
+	/* L2 indices below l2_hash_rows name hash table rows, the rest CAM rows */
+	int l2_hash_rows;
+	int l2_rows;
 
 	/**
 	 * @msts: MSTI to HW MST slot allocations. index 0 is for HW slot 1 because CIST is

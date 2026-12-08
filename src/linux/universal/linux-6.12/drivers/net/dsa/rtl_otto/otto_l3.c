@@ -2237,8 +2237,6 @@ static void otto_l3_route_update_hw(struct otto_l3_ctrl *ctrl, struct otto_l3_ro
 
 	/* Update ROUTING table: map gateway-mac and switch-mac id to route id */
 	no_l2 = otto_fdb_nexthop_add(priv, &r->nh);
-	if (!no_l2)
-		r->nh.l2_installed = true;
 
 	/* The route names its gateway's entry now, through its L2 entry, and
 	 * the old row gave up the switch MAC entry it named
@@ -2528,8 +2526,7 @@ static void otto_l3_flow_nexthop_release(struct otto_l3_ctrl *ctrl,
 	if (err)
 		dev_warn(ctrl->dev, "unused flow next hop %u not reset: %d\n", nh->id, err);
 
-	if (nh->l2_installed)
-		otto_fdb_nexthop_del(ctrl->priv, nh);
+	otto_fdb_nexthop_del(ctrl->priv, nh);
 	otto_l3_intf_put(ctrl, nh->if_id);
 	otto_l3_dmac_put(ctrl, nh->dmac_id);
 	clear_bit(nh->id - MAX_ROUTES, ctrl->host_route_use_bm);
@@ -2595,13 +2592,12 @@ int otto_l3_flow_nexthop_get(struct otto_dsa_priv *priv, struct otto_l3_nexthop 
 	err = otto_fdb_nexthop_add(priv, nh);
 	if (err)
 		goto release;
-	nh->l2_installed = true;
 
 	/* The hardware, rather than a CPU-port fallback, must have learnt the
 	 * neighbour on exactly the physical port selected by the flowtable.
 	 */
 	mutex_lock(ctrl->lock);
-	idx = otto_l2_find_hash_entry(priv, nh->l2_seed, true, &e);
+	idx = otto_l2_find(priv, nh->l2_seed, &e);
 	if (idx != nh->l2_id || !e.next_hop || e.port != port || e.is_trunk ||
 	    e.stack_dev || e.block_da || e.suspended) {
 		err = -EAGAIN;
@@ -3029,8 +3025,7 @@ static void otto_l3_route_teardown(struct otto_l3_ctrl *ctrl, struct otto_l3_rou
 	 * otto_l3_route_free() keeps its id.
 	 */
 	if (r->is_host_route || !ctrl->prefix_rows_stale) {
-		if (r->nh.l2_installed)
-			otto_fdb_nexthop_del(priv, &r->nh);
+		otto_fdb_nexthop_del(priv, &r->nh);
 
 		dev_dbg(ctrl->dev, "releasing packet counter %d\n", r->pr.packet_cntr);
 		otto_stats_packet_cntr_free(priv, r->pr.packet_cntr);
@@ -4623,15 +4618,14 @@ static int otto_l3_930x_nexthop_show(struct seq_file *m, void *v)
 {
 	struct otto_l3_ctrl *ctrl = m->private;
 	struct otto_dsa_priv *priv = ctrl->priv;
-	int l2_rows, rows;
+	int rows;
 
 	seq_puts(m,
 		 "NH_ID DMAC_IDX INTF  VID SMAC              V NH STATIC TRK PORT MAC               RVID NH_RID\n");
 
 	rows = otto_table_rows(RTL9300_TBL_L3_NEXTHOP);
-	l2_rows = otto_table_rows(RTL9300_TBL_L2_UC);
-	if (rows < 0 || l2_rows < 0)
-		return rows < 0 ? rows : l2_rows;
+	if (rows < 0)
+		return rows;
 
 	for (int idx = 0; idx < rows; idx++) {
 		struct otto_l2_entry e = {};
@@ -4658,7 +4652,7 @@ static int otto_l3_930x_nexthop_show(struct seq_file *m, void *v)
 		/* The field also carries the three values that name an action
 		 * instead of an entry, and they are all above the table.
 		 */
-		if (dmac_idx >= l2_rows) {
+		if (dmac_idx >= priv->l2_rows) {
 			seq_printf(m, " %s\n",
 				   dmac_idx == 0x7fff ? "drop" :
 				   dmac_idx == 0x7ffe ? "trap to CPU" :
@@ -4667,7 +4661,7 @@ static int otto_l3_930x_nexthop_show(struct seq_file *m, void *v)
 			continue;
 		}
 
-		priv->r->read_l2_entry_using_hash(dmac_idx >> 2, dmac_idx & 0x3, &e);
+		otto_l2_read(priv, dmac_idx, &e);
 		if (!e.valid) {
 			seq_puts(m, " 0  -      -   -    -                 -    -      -\n");
 			continue;
@@ -4910,7 +4904,7 @@ static int otto_l3_839x_route_show(struct seq_file *m, void *v)
 
 		seq_printf(m, "%4d %-48s %6d", RTL839X_PIE_L3_FIRST + idx, dst, pr.fwd_data);
 
-		priv->r->read_l2_entry_using_hash(pr.fwd_data >> 2, pr.fwd_data & 0x3, &e);
+		otto_l2_read(priv, pr.fwd_data, &e);
 		if (!e.valid) {
 			seq_puts(m, " 0  -    -                 -    -     -                 -      -");
 		} else {

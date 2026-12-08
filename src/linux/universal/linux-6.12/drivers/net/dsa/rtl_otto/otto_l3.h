@@ -77,12 +77,12 @@ struct otto_l3_nexthop {
 	u16 rvid;	/* Relay VID/FID for the L2 table entry */
 	u64 mac;	/* The MAC address of the entry in the L2_NEXT_HOP table */
 	u16 mac_id;
-	u16 l2_id;	/* Index of this next hop forwarding entry in L2 FIB table */
+	u16 l2_id;	/* L2 index of this next hop forwarding entry */
 	u64 l2_seed;	/* Seed the entry at l2_id was claimed on */
 	u64 gw;		/* The gateway MAC address packets are forwarded to */
 	int if_id;	/* Interface (into L3_EGR_INTF_IDX) */
 	int dmac_id;	/* Gateway MAC entry the L2 entry names, or route id */
-	bool l2_installed;	/* Entry written to the L2 table */
+	u64 l2_hold;	/* Hold on the entry at l2_id, 0 for none */
 };
 
 struct otto_l3_route {
