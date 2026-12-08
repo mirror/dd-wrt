@@ -333,6 +333,7 @@ static const config_var_t option_vars_[] = {
   OBSOLETE("AuthDirBadDirCCs"),
   V(AuthDirBadExit,              LINELIST, NULL),
   V(AuthDirBadExitCCs,           CSV,      ""),
+  V(AuthDirHSDir,                LINELIST, NULL),
   V(AuthDirInvalid,              LINELIST, NULL),
   V(AuthDirInvalidCCs,           CSV,      ""),
   V(AuthDirMiddleOnly,           LINELIST, NULL),

@@ -213,6 +213,7 @@ onion_skin_ntor3_create_nokeygen(
   if (safe_mem_is_zero((*handshake_state_out)->bx, CURVE25519_OUTPUT_LEN)) {
     // Okay to return early here, since our behavior here doesn't
     // cause a visible timing sidechannel.
+    ntor3_handshake_state_free(*handshake_state_out);
     return -1;
   }
 

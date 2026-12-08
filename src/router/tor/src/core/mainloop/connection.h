@@ -359,6 +359,8 @@ MOCK_DECL(void, clock_skew_warning,
 int connection_is_moribund(struct connection_t *conn);
 void connection_check_oos(int n_socks, int failed);
 
+void connection_consensus_has_changed(const struct networkstatus_t *ns);
+
 /** Execute the statement <b>stmt</b>, which may log events concerning the
  * connection <b>conn</b>.  To prevent infinite loops, disable log messages
  * being sent to controllers if <b>conn</b> is a control connection.
@@ -378,6 +380,17 @@ void connection_check_oos(int n_socks, int failed);
   STMT_END
 
 #ifdef CONNECTION_PRIVATE
+struct mainloop_event_t;
+STATIC void reenable_blocked_connections_cb(struct mainloop_event_t *ev,
+                                            void *arg);
+STATIC ssize_t connection_early_handshake_write_limit(connection_t *conn,
+                                                      ssize_t limit,
+                                                      time_t now);
+#ifdef TOR_UNIT_TESTS
+bool connection_has_early_handshake_write(void);
+#endif /* defined(TOR_UNIT_TESTS) */
+STATIC void connection_buckets_decrement(connection_t *conn, time_t now,
+                                         size_t num_read, size_t num_written);
 STATIC int connection_buf_read_from_socket(connection_t *conn,
                              ssize_t *max_to_read, int *socket_error);
 STATIC void connection_free_minimal(struct connection_t *conn);

@@ -1080,7 +1080,7 @@ congestion_control_parse_ext_request(const trn_extension_t *ext)
  * Return 0 if an extension payload was created in *msg_out, and -1 on
  * error.
  *
- * *msg_out must be freed if the return value is 0.
+ * *msg_out must be freed by the caller if the return value is 0.
  *
  * WARNING: Called from CPU worker! Must not access any global state.
  */

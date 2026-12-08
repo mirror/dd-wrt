@@ -19,6 +19,7 @@
 #include "feature/nodelist/microdesc.h"
 #include "feature/nodelist/nodelist.h"
 #include "feature/nodelist/networkstatus.h"
+#include "feature/relay/routermode.h"
 #include "feature/dircommon/directory.h"
 #include "core/or/connection_or.h"
 #include "lib/net/resolve.h"
@@ -34,6 +35,8 @@
 #include "core/or/or_connection_st.h"
 #include "feature/nodelist/routerinfo_st.h"
 #include "core/or/socks_request_st.h"
+
+#include <event2/event.h>
 
 static void * test_conn_get_basic_setup(const struct testcase_t *tc);
 static int test_conn_get_basic_teardown(const struct testcase_t *tc,
@@ -1254,7 +1257,287 @@ test_conn_closeable_list_delayed(void *arg)
 static const unsigned int PROXY_CONNECT_ARG = PROXY_CONNECT;
 static const unsigned int PROXY_HAPROXY_ARG = PROXY_HAPROXY;
 
+static unsigned int retry_writers_armed;
+static unsigned int retry_readers_armed;
+
+static void
+mock_arm_retry_reader(connection_t *conn)
+{
+  (void)conn;
+  ++retry_readers_armed;
+}
+
+static void
+mock_arm_retry_writer(connection_t *conn)
+{
+  (void)conn;
+  ++retry_writers_armed;
+}
+
+static void
+record_handshake_retry(evutil_socket_t fd, short events, void *arg)
+{
+  (void)fd;
+  (void)events;
+  ++*(unsigned int *)arg;
+}
+
+/** Read and write attempts rotate independently across OR handshakes. */
+static void
+test_conn_prioritize_handshake_retry(void *arg)
+{
+  (void)arg;
+  enum {
+    OPEN_RELAY, TLS_HANDSHAKING, WAIT_VERSIONS, FIRST, SECOND, OUTBOUND,
+    EMPTY, N_CONNECTIONS
+  };
+  connection_t *conns[N_CONNECTIONS] = {0};
+  unsigned int attempts[N_CONNECTIONS] = {0};
+  unsigned int reads[N_CONNECTIONS] = {0};
+  struct event_base *base = event_base_new();
+  smartlist_t *connections = get_connection_array();
+  or_options_t *options = get_options_mutable();
+
+  MOCK(connection_start_reading, mock_arm_retry_reader);
+  MOCK(connection_start_writing, mock_arm_retry_writer);
+  tt_assert(base);
+  for (int i = 0; i < N_CONNECTIONS; ++i) {
+    or_connection_t *or_conn = or_connection_new(CONN_TYPE_OR, AF_INET);
+    connection_t *conn = conns[i] = TO_CONN(or_conn);
+    conn->state = i == OPEN_RELAY ? OR_CONN_STATE_OPEN :
+                                  OR_CONN_STATE_OR_HANDSHAKING_V3;
+    if (i == TLS_HANDSHAKING)
+      conn->state = OR_CONN_STATE_TLS_HANDSHAKING;
+    if (i == WAIT_VERSIONS)
+      conn->state = OR_CONN_STATE_SERVER_VERSIONS_WAIT;
+    or_conn->is_outgoing = i == OUTBOUND;
+    if (i != EMPTY)
+      buf_add(conn->outbuf, "x", 1);
+    conn->write_event = tor_event_new(base, -1, 0, record_handshake_retry,
+                                      &attempts[i]);
+    tt_assert(conn->write_event);
+    conn->read_event = tor_event_new(base, -1, 0, record_handshake_retry,
+                                     &reads[i]);
+    tt_assert(conn->read_event);
+    smartlist_add(connections, conn);
+  }
+
+  /* Each round drives one reenable_blocked_connections_cb() tick while the
+   * static rotation cursors persist across rounds. FIRST and EMPTY leave
+   * read_blocked_on_bw unset so read and write rotation diverge. */
+  const struct {
+    int orport_set;
+    int bridge_relay;
+    int expected_write;
+    int expected_read;
+    bool mark_second_closing;
+    bool shrink_list;
+  } rounds[] = {
+    /* Client mode: no early read or write activation. */
+    { 0, 0, -1, -1, false, false },
+    /* Bridge relay: excluded by public_server_mode(). */
+    { 1, 1, -1, -1, false, false },
+    /* Public relay: independent read/write rotation and wrap-around. */
+    { 1, 0, FIRST, WAIT_VERSIONS, false, false },
+    { 1, 0, SECOND, SECOND, false, false },
+    { 1, 0, OUTBOUND, OUTBOUND, false, false },
+    { 1, 0, FIRST, WAIT_VERSIONS, false, false },
+    /* Skip a marked_for_close handshake for both read and write slots. */
+    { 1, 0, OUTBOUND, OUTBOUND, true, false },
+    /* Shrink list below saved cursors (OUTBOUND + 1); clamp and wrap to 0. */
+    { 1, 0, FIRST, WAIT_VERSIONS, false, true },
+  };
+  for (size_t round = 0; round < ARRAY_LENGTH(rounds); ++round) {
+    options->ORPort_set = rounds[round].orport_set;
+    options->BridgeRelay = rounds[round].bridge_relay;
+    conns[SECOND]->marked_for_close = rounds[round].mark_second_closing;
+    if (rounds[round].shrink_list) {
+      smartlist_pop_last(connections);
+      smartlist_pop_last(connections);
+    }
+    const int n_active = smartlist_len(connections);
+    const unsigned int expect_readers =
+      n_active > EMPTY ? (unsigned int)(n_active - 2) :
+                         (unsigned int)(n_active - 1);
+
+    retry_writers_armed = 0;
+    memset(attempts, 0, sizeof(attempts));
+    retry_readers_armed = 0;
+    memset(reads, 0, sizeof(reads));
+    for (int i = 0; i < n_active; ++i) {
+      conns[i]->write_blocked_on_bw = 1;
+      conns[i]->read_blocked_on_bw = i != FIRST && i != EMPTY;
+    }
+
+    reenable_blocked_connections_cb(NULL, NULL);
+    tt_int_op(event_base_loop(base, EVLOOP_NONBLOCK), OP_GE, 0);
+    tt_uint_op(retry_readers_armed, OP_EQ, expect_readers);
+    tt_uint_op(retry_writers_armed, OP_EQ, (unsigned int)n_active);
+    for (int i = 0; i < n_active; ++i) {
+      const bool early_retry =
+        have_module_relay() && i == rounds[round].expected_write;
+      const bool early_read =
+        have_module_relay() && i == rounds[round].expected_read;
+      tt_uint_op(reads[i], OP_EQ, early_read);
+      tt_uint_op(conns[i]->read_blocked_on_bw, OP_EQ, 0);
+      tt_uint_op(attempts[i], OP_EQ, early_retry);
+      tt_uint_op(conns[i]->write_blocked_on_bw, OP_EQ, 0);
+    }
+  }
+
+ done:
+  UNMOCK(connection_start_reading);
+  UNMOCK(connection_start_writing);
+  smartlist_clear(connections);
+  for (int i = 0; i < N_CONNECTIONS; ++i) {
+    if (conns[i]) {
+      tor_event_free(conns[i]->read_event);
+      tor_event_free(conns[i]->write_event);
+      connection_free_minimal(conns[i]);
+    }
+  }
+  if (base)
+    event_base_free(base);
+}
+
+/** The single early OR handshake write slot can borrow up to the remaining
+ * headroom above -4096 against drained global buckets. */
+static void
+test_conn_prioritize_handshake_write_borrow(void *arg)
+{
+  (void)arg;
+  connection_t *conns[2] = {0};
+  unsigned int attempts[2] = {0};
+  struct event_base *base = event_base_new();
+  smartlist_t *connections = get_connection_array();
+  or_options_t *options = get_options_mutable();
+  const time_t now = approx_time();
+  char payload[8192];
+  memset(payload, 'x', sizeof(payload));
+
+  options->ORPort_set = 1;
+  options->BridgeRelay = 0;
+  options->BandwidthRate = 100000;
+  options->BandwidthBurst = 100000;
+  options->TokenBucketRefillInterval = 100;
+  connection_bucket_init();
+
+  MOCK(connection_start_reading, mock_arm_retry_reader);
+  MOCK(connection_start_writing, mock_arm_retry_writer);
+  tt_assert(base);
+
+  for (int i = 0; i < 2; ++i) {
+    or_connection_t *or_conn = or_connection_new(CONN_TYPE_OR, AF_INET);
+    connection_t *conn = conns[i] = TO_CONN(or_conn);
+    conn->state = OR_CONN_STATE_OR_HANDSHAKING_V3;
+    conn->always_rate_limit_as_remote = 1;
+    buf_add(conn->outbuf, payload, i == 0 ? 8192 : 2048);
+    conn->write_event = tor_event_new(base, -1, 0, record_handshake_retry,
+                                      &attempts[i]);
+    tt_assert(conn->write_event);
+    smartlist_add(connections, conn);
+  }
+
+  /* Drain global write buckets to -22 (typical KIST TLS framing overshoot). */
+  connection_buckets_decrement(conns[0], now, 0, 100022);
+  tt_int_op(connection_bucket_write_limit(conns[0], now), OP_EQ, 0);
+  tt_int_op(connection_bucket_write_limit(conns[1], now), OP_EQ, 0);
+
+  /* Round 1: conns[0] is selected. Unselected conns[1] cannot borrow or
+   * consume conns[0]'s grant; conns[0] borrows remaining headroom (4074)
+   * once. */
+  conns[0]->write_blocked_on_bw = 1;
+  conns[1]->write_blocked_on_bw = 1;
+  reenable_blocked_connections_cb(NULL, NULL);
+  tt_int_op(connection_early_handshake_write_limit(conns[1], 0, now),
+            OP_EQ, 0);
+  tt_int_op(connection_early_handshake_write_limit(conns[0], 0, now),
+            OP_EQ, have_module_relay() ? 4074 : 0);
+  tt_int_op(connection_early_handshake_write_limit(conns[0], 0, now),
+            OP_EQ, 0);
+
+  /* Debiting 2100 leaves global_bucket at -2122; normal traffic still sees 0,
+   * and conns[1] is clamped to the remaining 1974 bytes above -4096. */
+  connection_buckets_decrement(conns[0], now, 0, 2100);
+  tt_int_op(connection_bucket_write_limit(conns[0], now), OP_EQ, 0);
+  conns[0]->write_blocked_on_bw = 1;
+  conns[1]->write_blocked_on_bw = 1;
+  reenable_blocked_connections_cb(NULL, NULL);
+  tt_int_op(connection_early_handshake_write_limit(conns[1], 0, now),
+            OP_EQ, have_module_relay() ? 1974 : 0);
+
+  /* Debiting the remaining 1974 hits -4096; further borrows are refused. */
+  connection_buckets_decrement(conns[1], now, 0, 1974);
+  conns[0]->write_blocked_on_bw = 1;
+  conns[1]->write_blocked_on_bw = 1;
+  reenable_blocked_connections_cb(NULL, NULL);
+  tt_int_op(connection_early_handshake_write_limit(conns[0], 0, now),
+            OP_EQ, 0);
+
+  /* Once refills restore the bucket to 63 bytes, conns[1] raises a tiny
+   * positive allowance up to its 2048-byte outbuf. */
+  connection_bucket_init();
+  connection_buckets_decrement(conns[0], now, 0, 100000 - 63);
+  conns[0]->write_blocked_on_bw = 1;
+  conns[1]->write_blocked_on_bw = 1;
+  reenable_blocked_connections_cb(NULL, NULL);
+  tt_int_op(connection_early_handshake_write_limit(conns[1], 63, now),
+            OP_EQ, have_module_relay() ? 2048 : 63);
+
+  /* Asymmetric RelayBandwidthRate: global_bucket stays positive (+49500)
+   * while global_relayed_bucket drops to -500, clamping borrow to 3596. */
+  options->RelayBandwidthRate = 50000;
+  options->RelayBandwidthBurst = 50000;
+  connection_bucket_init();
+  connection_buckets_decrement(conns[0], now, 0, 50500);
+  conns[0]->write_blocked_on_bw = 1;
+  conns[1]->write_blocked_on_bw = 1;
+  reenable_blocked_connections_cb(NULL, NULL);
+  tt_int_op(connection_early_handshake_write_limit(conns[0], 0, now),
+            OP_EQ, have_module_relay() ? 3596 : 0);
+  options->RelayBandwidthRate = 0;
+  options->RelayBandwidthBurst = 0;
+
+  /* Transitioning to OPEN revokes borrow eligibility before dispatch. */
+  connection_bucket_init();
+  connection_buckets_decrement(conns[0], now, 0, 100000);
+  conns[0]->write_blocked_on_bw = 1;
+  conns[1]->write_blocked_on_bw = 1;
+  reenable_blocked_connections_cb(NULL, NULL);
+  conns[1]->state = OR_CONN_STATE_OPEN;
+  tt_int_op(connection_early_handshake_write_limit(conns[1], 0, now),
+            OP_EQ, 0);
+
+  /* Teardown while selected clears the one-shot pointer safely. */
+  conns[0]->write_blocked_on_bw = 1;
+  reenable_blocked_connections_cb(NULL, NULL);
+  tt_int_op(connection_has_early_handshake_write(), OP_EQ,
+            have_module_relay());
+  smartlist_clear(connections);
+  tor_event_free(conns[0]->write_event);
+  connection_free_minimal(conns[0]);
+  conns[0] = NULL;
+  tt_assert(!connection_has_early_handshake_write());
+
+ done:
+  UNMOCK(connection_start_reading);
+  UNMOCK(connection_start_writing);
+  smartlist_clear(connections);
+  for (int i = 0; i < 2; ++i) {
+    if (conns[i]) {
+      tor_event_free(conns[i]->write_event);
+      connection_free_minimal(conns[i]);
+    }
+  }
+  if (base)
+    event_base_free(base);
+}
+
 struct testcase_t connection_tests[] = {
+  { "prioritize_handshake_retry", test_conn_prioritize_handshake_retry,
+    TT_FORK, NULL, NULL },
+  { "prioritize_handshake_write_borrow",
+    test_conn_prioritize_handshake_write_borrow, TT_FORK, NULL, NULL },
   { "list_indices", test_conn_list_indices, TT_FORK, NULL, NULL },
 #ifndef ALL_BUGS_ARE_FATAL
   { "list_index_recovery", test_conn_list_index_recovery,

@@ -534,13 +534,17 @@ test_channel_outbound_cell(void *arg)
   packed_cell_t *p_cell = NULL, *p_cell2 = NULL;
   origin_circuit_t *circ = NULL;
   cell_queue_t *queue;
+  uint32_t created_stamp;
 
   (void) arg;
 
   /* Set the test time to be mocked, since this test assumes that no
-   * time will pass, ewma values will not need to be re-scaled, and so on */
+   * time will pass, ewma values will not need to be re-scaled, and so on.
+   * The coarse time only moves by a few milliseconds below, which is far
+   * from an ewma tick. */
   monotime_enable_test_mocking();
   monotime_set_mock_time_nsec(UINT64_C(1000000000) * 12345);
+  monotime_coarse_set_mock_time_nsec(0);
 
   cmux_ewma_set_options(NULL,NULL);
 
@@ -557,6 +561,9 @@ test_channel_outbound_cell(void *arg)
   /* Circuit needs an origin purpose to be considered origin. */
   TO_CIRCUIT(circ)->purpose = CIRCUIT_PURPOSE_C_GENERAL;
   TO_CIRCUIT(circ)->n_circ_id = 42;
+  /* A new circuit had its last data when it was created. */
+  created_stamp = monotime_coarse_get_stamp();
+  tt_uint_op(TO_CIRCUIT(circ)->last_data_timestamp, OP_EQ, created_stamp);
   /* This is the outbound test so use the next channel queue. */
   queue = &TO_CIRCUIT(circ)->n_chan_cells;
   /* Setup packed cell to queue on the circuit. */
@@ -618,12 +625,16 @@ test_channel_outbound_cell(void *arg)
   /* From this point on, we have a queued cell on an active circuit attached
    * to the channel's cmux. */
 
-  /* Flush the first cell. This is going to go down the call stack. */
+  /* Flush the first cell, 10 msec after the circuit was created. This is
+   * going to go down the call stack. */
+  monotime_coarse_set_mock_time_nsec(10 * 1000 * 1000);
   old_count = test_cells_written;
   flushed = channel_flush_some_cells(chan, 1);
   tt_i64_op(flushed, OP_EQ, 1);
   tt_int_op(test_cells_written, OP_EQ, old_count + 1);
   tt_int_op(circuitmux_num_cells(chan->cmux), OP_EQ, 1);
+  /* A cell is still queued: the last data time has not moved. */
+  tt_uint_op(TO_CIRCUIT(circ)->last_data_timestamp, OP_EQ, created_stamp);
   tt_int_op(channel_more_to_flush(chan), OP_EQ, 1);
   /* Circuit should remain active because there is a second cell queued. */
   tt_int_op(circuitmux_is_circuit_active(chan->cmux, TO_CIRCUIT(circ)),
@@ -634,10 +645,16 @@ test_channel_outbound_cell(void *arg)
   tt_u64_op(chan->n_cells_xmitted, OP_EQ, 1);
   tt_u64_op(chan->n_bytes_xmitted, OP_EQ, get_cell_network_size(0));
 
-  /* Flush second cell. This is going to go down the call stack. */
+  /* Flush second cell, 10 msec later. This is going to go down the call
+   * stack. */
+  monotime_coarse_set_mock_time_nsec(20 * 1000 * 1000);
   old_count = test_cells_written;
   flushed = channel_flush_some_cells(chan, 1);
   tt_i64_op(flushed, OP_EQ, 1);
+  /* That was the last cell of the queue: the last data time is now. */
+  tt_uint_op(TO_CIRCUIT(circ)->last_data_timestamp, OP_EQ,
+             monotime_coarse_get_stamp());
+  tt_uint_op(TO_CIRCUIT(circ)->last_data_timestamp, OP_NE, created_stamp);
   tt_int_op(test_cells_written, OP_EQ, old_count + 1);
   tt_int_op(circuitmux_num_cells(chan->cmux), OP_EQ, 0);
   tt_int_op(channel_more_to_flush(chan), OP_EQ, 0);

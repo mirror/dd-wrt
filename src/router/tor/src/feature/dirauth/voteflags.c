@@ -138,7 +138,7 @@ router_is_active(const routerinfo_t *ri, const node_t *node, time_t now)
  *
  * The consensus is looked up by RSA identity but the hashring position comes
  * from the ed25519 identity. We rely on key pinning to keep that pair fixed,
- * otherwise a relay could keep its RSA identity and swap in a ground ed25519
+ * otherwise a relay could keep its RSA identity and swap in a crafted ed25519
  * key. Without pinning, or without an ed25519 key, this returns false. */
 static bool
 router_was_hs_dir_in_consensus(const routerinfo_t *router, time_t now)
@@ -154,7 +154,7 @@ router_was_hs_dir_in_consensus(const routerinfo_t *router, time_t now)
     return false;
   }
   /* Using the reasonably live consensus allows us a greater chance to recover
-   * after let say a massive network wide DDoS. Use the microdesc flavor
+   * after a massive network wide DDoS. Use the microdesc flavor
    * because this is the one clients build the hashring from. */
   ns = networkstatus_get_reasonably_live_consensus(now, FLAV_MICRODESC);
   if (!ns) {
@@ -640,6 +640,23 @@ dirauth_set_routerstatus_from_routerinfo(routerstatus_t *rs,
 
   /* Override rs->is_bad_exit */
   rs->is_bad_exit = listbadexits && node->is_bad_exit;
+
+  /* Check address pins at vote time so policy and descriptor changes take
+   * effect without reloading approved-routers.
+   *
+   * Enforce that the relay is a DirCache else a service will upload a
+   * descriptor to it and the relay would refuse it. */
+  if (ri->supports_tunnelled_dir_requests &&
+      (node->pin_hsdir ||
+       authdir_policy_hsdir_address(&ri->ipv4_addr, ri->ipv4_orport))) {
+    rs->is_hs_dir = 1;
+  }
+
+  /*
+   * NOTE: From this point on we may strip flags that were set above. Any
+   * new code that sets a flag belongs above this note, so that the
+   * stripping below still wins.
+   */
 
   /* Override rs->is_middle_only and related flags. */
   rs->is_middle_only = listmiddleonly && node->is_middle_only;

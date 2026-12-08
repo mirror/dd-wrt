@@ -101,6 +101,7 @@
 #include "feature/hs/hs_ident.h"
 #include "feature/hs/hs_metrics.h"
 #include "feature/metrics/metrics.h"
+#include "feature/nodelist/networkstatus.h"
 #include "feature/nodelist/nodelist.h"
 #include "feature/nodelist/routerlist.h"
 #include "feature/relay/dns.h"
@@ -121,6 +122,8 @@
 #include "lib/tls/tortls.h"
 #include "lib/evloop/compat_libevent.h"
 #include "lib/compress/compress.h"
+
+#include <event2/event.h>
 
 #ifdef HAVE_PWD_H
 #include <pwd.h>
@@ -208,6 +211,18 @@ static tor_addr_t *last_interface_ipv6 = NULL;
 /** A list of tor_addr_t for addresses we've used in outgoing connections.
  * Used to detect IP address changes. */
 static smartlist_t *outgoing_addrs = NULL;
+
+/** Maximum plaintext bytes the single early OR handshake write slot may
+ * borrow against the global write buckets when KIST or other writers have
+ * drained them. A v3+ VERSIONS + CERTS + AUTH_CHALLENGE + NETINFO response
+ * is ~2 KiB; 4 KiB covers it while keeping the deficit bounded and paid back
+ * by normal token-bucket accounting on subsequent refills. */
+#define OR_HANDSHAKE_EARLY_WRITE_BORROW_MAX 4096
+
+/** One-shot OR connection granted a bounded early handshake write borrow by
+ * reenable_blocked_connections_cb(). Cleared on dispatch, next retry tick,
+ * or connection teardown. */
+static connection_t *early_handshake_write_conn = NULL;
 
 #define CASE_ANY_LISTENER_TYPE \
     case CONN_TYPE_OR_LISTENER: \
@@ -922,6 +937,8 @@ connection_free_minimal(connection_t *conn)
   }
 
   /* Probably already freed by connection_free. */
+  if (conn == early_handshake_write_conn)
+    early_handshake_write_conn = NULL;
   tor_event_free(conn->read_event);
   tor_event_free(conn->write_event);
   conn->read_event = conn->write_event = NULL;
@@ -1939,14 +1956,53 @@ check_sockaddr_family_match(sa_family_t got, connection_t *listener)
   return 0;
 }
 
-/** The listener connection <b>conn</b> told poll() it wanted to read.
- * Call accept() on conn-\>s, and add the new connection if necessary.
- */
-static int
-connection_handle_listener_read(connection_t *conn, int new_type)
+/** Result outcome of a single accept attempt on a listener. This is returned
+ * by connection_handle_listener_accept(). */
+typedef enum listener_accept_result_t {
+  /** We accepted a connection and kept it.
+   *
+   * The caller CAN accept more. */
+  LISTENER_ACCEPT_OK,
+  /** We took a connection off the accept queue but refused it because of who
+   * the peer is:
+   *    - Address was unusable.
+   *    - Policy refusal
+   *    - DoS subsystem refused.
+   *
+   * The caller CAN accept more. */
+  LISTENER_ACCEPT_REJECTED,
+  /** We took a connection off the accept queue but a transient error on our
+   * side made us close it:
+   *    - Socket setup failed.
+   *    - Initializing the new connection failed.
+   *
+   * The caller SHOULD stop for this round. Chances are that we can't recover
+   * without exiting the accept() loop first. */
+  LISTENER_ACCEPT_SETUP_FAILED,
+  /** Nothing is waiting to be accepted.
+   *
+   * The caller SHOULD stop for this round. */
+  LISTENER_ACCEPT_QUEUE_EMPTY,
+  /** We are out of sockets or have no room for another connection.
+   *
+   * The caller SHOULD stop for this round. */
+  LISTENER_ACCEPT_NO_RESOURCES,
+  /** The listener hit a fatal error and has been marked for close.
+   *
+   * The caller MUST not retry this listener. */
+  LISTENER_ACCEPT_LISTENER_CLOSED,
+} listener_accept_result_t;
+
+/** Try to accept a single connection on the listener <b>conn</b>, creating a
+ * new connection of type <b>new_type</b> for it.
+ *
+ * Return a listener_accept_result_t describing what happened and whether
+ * the caller can keep accepting. */
+static listener_accept_result_t
+connection_handle_listener_accept(connection_t *conn, int new_type)
 {
   tor_socket_t news; /* the new socket */
-  connection_t *newconn = 0;
+  connection_t *newconn = NULL;
   /* information about the remote peer when connecting to other routers */
   struct sockaddr_storage addrbuf;
   struct sockaddr *remote = (struct sockaddr*)&addrbuf;
@@ -1962,17 +2018,18 @@ connection_handle_listener_read(connection_t *conn, int new_type)
     int e = tor_socket_errno(conn->s);
     if (ERRNO_IS_ACCEPT_EAGAIN(e)) {
       /*
-       * they hung up before we could accept(). that's fine.
+       * they hung up before we could accept(), or the accept queue is now
+       * empty. that's fine; stop accepting for now.
        *
        * give the OOS handler a chance to run though
        */
       connection_check_oos(get_n_open_sockets(), 0);
-      return 0;
+      return LISTENER_ACCEPT_QUEUE_EMPTY;
     } else if (ERRNO_IS_RESOURCE_LIMIT(e)) {
       socket_failed_from_fd_exhaustion();
-      /* Exhaustion; tell the OOS handler */
+      /* Exhaustion; tell the OOS handler and stop accepting. */
       connection_check_oos(get_n_open_sockets(), 1);
-      return 0;
+      return LISTENER_ACCEPT_NO_RESOURCES;
     }
     /* else there was a real error. */
     log_warn(LD_NET,"accept() failed: %s. Closing listener.",
@@ -1980,7 +2037,7 @@ connection_handle_listener_read(connection_t *conn, int new_type)
     connection_mark_for_close(conn);
     /* Tell the OOS handler about this too */
     connection_check_oos(get_n_open_sockets(), 0);
-    return -1;
+    return LISTENER_ACCEPT_LISTENER_CLOSED;
   }
   log_debug(LD_NET,
             "Connection accepted on socket %d (child of fd %d).",
@@ -1999,15 +2056,16 @@ connection_handle_listener_read(connection_t *conn, int new_type)
                tor_socket_strerror(errno));
     }
     tor_close_socket(news);
-    return 0;
+    return LISTENER_ACCEPT_SETUP_FAILED;
   }
 
-  if (options->ConstrainedSockets)
+  if (options->ConstrainedSockets) {
     set_constrained_socket_buffers(news, (int)options->ConstrainedSockSize);
+  }
 
   if (check_sockaddr_family_match(remote->sa_family, conn) < 0) {
     tor_close_socket(news);
-    return 0;
+    return LISTENER_ACCEPT_REJECTED;
   }
 
   if (conn->socket_family == AF_INET || conn->socket_family == AF_INET6 ||
@@ -2018,7 +2076,7 @@ connection_handle_listener_read(connection_t *conn, int new_type)
       log_info(LD_NET,
                "accept() returned a strange address; closing connection.");
       tor_close_socket(news);
-      return 0;
+      return LISTENER_ACCEPT_REJECTED;
     }
 
     tor_addr_from_sockaddr(&addr, remote, &port);
@@ -2032,7 +2090,7 @@ connection_handle_listener_read(connection_t *conn, int new_type)
                    fmt_and_decorate_addr(&addr));
         rep_hist_note_conn_rejected(new_type, conn->socket_family);
         tor_close_socket(news);
-        return 0;
+        return LISTENER_ACCEPT_REJECTED;
       }
     }
     if (new_type == CONN_TYPE_DIR) {
@@ -2042,7 +2100,7 @@ connection_handle_listener_read(connection_t *conn, int new_type)
                    fmt_and_decorate_addr(&addr));
         rep_hist_note_conn_rejected(new_type, conn->socket_family);
         tor_close_socket(news);
-        return 0;
+        return LISTENER_ACCEPT_REJECTED;
       }
     }
     if (new_type == CONN_TYPE_OR) {
@@ -2051,7 +2109,7 @@ connection_handle_listener_read(connection_t *conn, int new_type)
       if (dos_conn_addr_get_defense_type(&addr) == DOS_CONN_DEFENSE_CLOSE) {
         rep_hist_note_conn_rejected(new_type, conn->socket_family);
         tor_close_socket(news);
-        return 0;
+        return LISTENER_ACCEPT_REJECTED;
       }
     }
 
@@ -2105,17 +2163,102 @@ connection_handle_listener_read(connection_t *conn, int new_type)
 
   if (connection_add(newconn) < 0) { /* no space, forget it */
     connection_free(newconn);
-    return 0; /* no need to tear down the parent */
+    /* No room for more connections: stop accepting. There is no need to
+     * tear down the parent. */
+    return LISTENER_ACCEPT_NO_RESOURCES;
   }
 
   if (connection_init_accepted_conn(newconn, TO_LISTENER_CONN(conn)) < 0) {
-    if (! newconn->marked_for_close)
+    if (! newconn->marked_for_close) {
       connection_mark_for_close(newconn);
-    return 0;
+    }
+    return LISTENER_ACCEPT_SETUP_FAILED;
   }
 
   note_connection(true /* inbound */, newconn);
 
+  return LISTENER_ACCEPT_OK;
+}
+
+/** Default maximum number of connections to accept from a single listener in
+ * one invocation of connection_handle_listener_read(). This is to avoid
+ * monopolizing the mainloop too much on system with large accept queue limits:
+ * (Linux: net.core.somaxconn).
+ *
+ * Accepting is cheap: the TLS/OR handshake is not done here but later, on the
+ * new connection's own read/write events, so pulling a connection off the
+ * kernel accept queue costs little more than a malloc and an epoll
+ * registration.  We therefore drain the backlog in a batch rather than one
+ * connection per libevent activation. This matters under heavy load: when the
+ * main loop is busy, the listener is serviced only occasionally, and accepting
+ * a single connection at a time lets the kernel accept queue overflow --
+ * silently dropping completed inbound connections, including the directory
+ * authorities' reachability probes whose loss can cost the relay its place in
+ * the consensus. */
+#define MAX_ACCEPTS_PER_LISTENER_EVENT_DEFAULT 1024
+/** Minimum value of max accept per listener. */
+#define MAX_ACCEPTS_PER_LISTENER_EVENT_MIN 1
+/** Maximum value of max accept per listener. */
+#define MAX_ACCEPTS_PER_LISTENER_EVENT_MAX INT32_MAX
+
+/** Maximum number of connections to accept from a single listener in one
+ * invocation of connection_handle_listener_read(). Set from the
+ * "mainloop_max_accepts" consensus parameter. */
+static int max_accepts_per_listener_event =
+  MAX_ACCEPTS_PER_LISTENER_EVENT_DEFAULT;
+
+/** Called when the consensus has changed. Set the connection related
+ * parameters from the given consensus <b>ns</b>. */
+void
+connection_consensus_has_changed(const networkstatus_t *ns)
+{
+  if (BUG(!ns)) {
+    return;
+  }
+  max_accepts_per_listener_event =
+    networkstatus_get_param(ns, "mainloop_max_accepts",
+                            MAX_ACCEPTS_PER_LISTENER_EVENT_DEFAULT,
+                            MAX_ACCEPTS_PER_LISTENER_EVENT_MIN,
+                            MAX_ACCEPTS_PER_LISTENER_EVENT_MAX);
+}
+
+/** The listener connection <b>conn</b> told the event loop it wanted to read.
+ * Accept as many waiting connections as we can, up to
+ * max_accepts_per_listener_event.
+ *
+ * Return -1 if the listener hit a fatal error and was closed, 0 otherwise. */
+static int
+connection_handle_listener_read(connection_t *conn, int new_type)
+{
+  int n = 0;
+
+  while (n < max_accepts_per_listener_event) {
+    switch (connection_handle_listener_accept(conn, new_type)) {
+      case LISTENER_ACCEPT_OK:
+      case LISTENER_ACCEPT_REJECTED:
+        /* The accept() was successful. Go for another one. */
+        n++;
+        continue;
+      case LISTENER_ACCEPT_SETUP_FAILED:
+        /* We failed to initialize the connection. The reason for this varies
+         * but chances are that we won't be able to init the next one without
+         * running the OOM or some cleanup elsewhere in the mainloop. */
+      case LISTENER_ACCEPT_QUEUE_EMPTY:
+        /* Nothing more to accept, exit the loop. */
+      case LISTENER_ACCEPT_NO_RESOURCES:
+        /* We are out of ressource, exit the loop to recover. */
+        goto done;
+      case LISTENER_ACCEPT_LISTENER_CLOSED:
+        /* Fatal error. The listener has been closed. */
+        return -1;
+    }
+  }
+
+ done:
+  /* Useful helper when debugging. */
+  if (n > 0) {
+    log_debug(LD_NET, "Listener accepted %d new connections", n);
+  }
   return 0;
 }
 
@@ -3709,7 +3852,7 @@ record_num_bytes_transferred_impl(connection_t *conn,
 
 /** We just read <b>num_read</b> and wrote <b>num_written</b> bytes
  * onto <b>conn</b>. Decrement buckets appropriately. */
-static void
+STATIC void
 connection_buckets_decrement(connection_t *conn, time_t now,
                              size_t num_read, size_t num_written)
 {
@@ -3938,17 +4081,96 @@ static int reenable_blocked_connections_is_scheduled = 0;
 /** Delay after which to run reenable_blocked_connections_ev. */
 static struct timeval reenable_blocked_connections_delay;
 
+/** Whether a post-TLS OR handshake can use an early read attempt. */
+static bool
+connection_can_retry_handshake_read(const connection_t *conn)
+{
+  return conn->type == CONN_TYPE_OR && !conn->marked_for_close &&
+         conn->read_event &&
+         (conn->state == OR_CONN_STATE_SERVER_VERSIONS_WAIT ||
+          conn->state == OR_CONN_STATE_OR_HANDSHAKING_V3);
+}
+
+/** Whether a post-TLS OR handshake can use an early write attempt. */
+static bool
+connection_can_retry_handshake_write(connection_t *conn)
+{
+  return conn->type == CONN_TYPE_OR &&
+         conn->state == OR_CONN_STATE_OR_HANDSHAKING_V3 &&
+         !conn->marked_for_close && conn->write_event &&
+         connection_wants_to_flush(conn);
+}
+
+/** Consume the one-shot early handshake write grant for <b>conn</b> and, if
+ * <b>conn</b> is still an eligible post-TLS OR handshake, raise <b>limit</b>
+ * up to the remaining headroom above -OR_HANDSHAKE_EARLY_WRITE_BORROW_MAX
+ * (capped at OR_HANDSHAKE_EARLY_WRITE_BORROW_MAX and outbuf length). */
+STATIC ssize_t
+connection_early_handshake_write_limit(connection_t *conn, ssize_t limit,
+                                       time_t now)
+{
+  if (conn != early_handshake_write_conn)
+    return limit;
+
+  early_handshake_write_conn = NULL;
+
+  if (!connection_can_retry_handshake_write(conn))
+    return limit;
+
+  int64_t headroom = (int64_t)OR_HANDSHAKE_EARLY_WRITE_BORROW_MAX +
+                     (int64_t)global_bucket.write_bucket.bucket;
+  if (connection_counts_as_relayed_traffic(conn, now)) {
+    const int64_t relayed_headroom =
+      (int64_t)OR_HANDSHAKE_EARLY_WRITE_BORROW_MAX +
+      (int64_t)global_relayed_bucket.write_bucket.bucket;
+    headroom = MIN(headroom, relayed_headroom);
+  }
+  if (headroom <= 0)
+    return limit;
+
+  const size_t max_borrow =
+    MIN((size_t)headroom, (size_t)OR_HANDSHAKE_EARLY_WRITE_BORROW_MAX);
+  const size_t borrow = MIN(buf_datalen(conn->outbuf), max_borrow);
+  return MAX(limit, (ssize_t)borrow);
+}
+
+#ifdef TOR_UNIT_TESTS
+/** Return true iff an early OR handshake write grant is currently pending. */
+bool
+connection_has_early_handshake_write(void)
+{
+  return early_handshake_write_conn != NULL;
+}
+#endif /* defined(TOR_UNIT_TESTS) */
+
 /**
  * Re-enable all connections that were previously blocked on read or write.
  * This event is scheduled after enough time has elapsed to be sure
  * that the buckets will refill when the connections have something to do.
  */
-static void
+STATIC void
 reenable_blocked_connections_cb(mainloop_event_t *ev, void *arg)
 {
   (void)ev;
   (void)arg;
-  SMARTLIST_FOREACH_BEGIN(get_connection_array(), connection_t *, conn) {
+  smartlist_t *connections = get_connection_array();
+  const bool prioritize_handshakes = public_server_mode(get_options());
+  static int next_handshake_read_index;
+  int handshake_read_index = -1;
+  connection_t *handshake_read = NULL;
+  static int next_handshake_index;
+  int handshake_index = -1;
+  connection_t *handshake = NULL;
+
+  early_handshake_write_conn = NULL;
+
+  if (next_handshake_index >= smartlist_len(connections))
+    next_handshake_index = 0;
+
+  if (next_handshake_read_index >= smartlist_len(connections))
+    next_handshake_read_index = 0;
+
+  SMARTLIST_FOREACH_BEGIN(connections, connection_t *, conn) {
     /* For conflux, we noticed logs of connection_start_reading() called
      * multiple times while we were blocked from a previous XOFF, and this
      * was log was correlated with stalls during ssh uploads. So we added
@@ -3958,13 +4180,48 @@ reenable_blocked_connections_cb(mainloop_event_t *ev, void *arg)
     if (conn->read_blocked_on_bw == 1 &&
         (!CONN_IS_EDGE(conn) || !TO_EDGE_CONN(conn)->xoff_received)) {
       connection_start_reading(conn);
+      if (prioritize_handshakes &&
+          (handshake_read_index < 0 ||
+           (handshake_read_index < next_handshake_read_index &&
+            conn_sl_idx >= next_handshake_read_index)) &&
+          connection_can_retry_handshake_read(conn)) {
+        handshake_read = conn;
+        handshake_read_index = conn_sl_idx;
+      }
     }
     conn->read_blocked_on_bw = 0;
     if (conn->write_blocked_on_bw == 1) {
       connection_start_writing(conn);
       conn->write_blocked_on_bw = 0;
+      if (prioritize_handshakes &&
+          (handshake_index < 0 ||
+           (handshake_index < next_handshake_index &&
+            conn_sl_idx >= next_handshake_index)) &&
+          connection_can_retry_handshake_write(conn)) {
+        handshake = conn;
+        handshake_index = conn_sl_idx;
+      }
     }
   } SMARTLIST_FOREACH_END(conn);
+
+  /* Give one link handshake a turn before polling the writers we just
+   * re-enabled. Allow this single write to borrow a small bounded amount
+   * against the global write buckets so KIST cannot starve it to zero; normal
+   * bucket decrement pays the deficit back on subsequent refills. Rotate
+   * across both handshake directions so a slow peer does not monopolize it. */
+  if (handshake && connection_can_retry_handshake_write(handshake)) {
+    early_handshake_write_conn = handshake;
+    event_active(handshake->write_event, EV_WRITE, 1);
+    next_handshake_index = handshake_index + 1;
+  }
+
+  /* Reads get their own turn. Queue the write first because a TLS read
+   * can also use write bandwidth. Both callbacks apply the usual limits. */
+  if (handshake_read &&
+      connection_can_retry_handshake_read(handshake_read)) {
+    event_active(handshake_read->read_event, EV_READ, 1);
+    next_handshake_read_index = handshake_read_index + 1;
+  }
 
   reenable_blocked_connections_is_scheduled = 0;
 }
@@ -4451,8 +4708,11 @@ connection_handle_write_impl(connection_t *conn, int force)
 
   tor_assert(!connection_is_listener(conn));
 
-  if (conn->marked_for_close || !SOCKET_OK(conn->s))
+  if (conn->marked_for_close || !SOCKET_OK(conn->s)) {
+    if (conn == early_handshake_write_conn)
+      early_handshake_write_conn = NULL;
     return 0; /* do nothing */
+  }
 
   if (conn->in_flushed_some) {
     log_warn(LD_BUG, "called recursively from inside conn->in_flushed_some");
@@ -4506,8 +4766,15 @@ connection_handle_write_impl(connection_t *conn, int force)
       return -1;
   }
 
-  max_to_write = force ? (ssize_t)buf_datalen(conn->outbuf)
-    : connection_bucket_write_limit(conn, now);
+  if (force) {
+    if (conn == early_handshake_write_conn)
+      early_handshake_write_conn = NULL;
+    max_to_write = (ssize_t)buf_datalen(conn->outbuf);
+  } else {
+    max_to_write = connection_bucket_write_limit(conn, now);
+    max_to_write = connection_early_handshake_write_limit(conn, max_to_write,
+                                                          now);
+  }
 
   if (connection_speaks_cells(conn) &&
       conn->state > OR_CONN_STATE_PROXY_HANDSHAKING) {

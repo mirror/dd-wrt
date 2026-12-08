@@ -11,12 +11,14 @@
 #include "core/or/circuitlist.h"
 #include "core/or/circuitmux_ewma.h"
 #include "core/or/extendinfo.h"
+#include "core/or/onion.h"
 #include "core/or/relay.h"
 #include "feature/hs/hs_circuitmap.h"
 #include "app/config/config.h"
 #include "test/test.h"
 #include "test/log_test_helpers.h"
 
+#include "core/or/extend_info_st.h"
 #include "core/or/or_circuit_st.h"
 #include "core/or/origin_circuit_st.h"
 #include "core/or/crypt_path_st.h"
@@ -667,6 +669,57 @@ test_clist_mark_for_close_chan_wait(void *arg)
   tor_free(chan);
 }
 
+/** Every allocated or_circuit_t is accounted for OR_CIRC_RESERVE_SIZE bytes,
+ * and origin circuits are not accounted for at all. */
+static void
+test_or_circuit_allocation(void *arg)
+{
+  or_circuit_t *orcirc1 = NULL, *orcirc2 = NULL;
+  origin_circuit_t *origin = NULL;
+  const size_t base = or_circuit_get_total_allocation();
+
+  (void)arg;
+
+  /* The reserve has to at least cover the structure. */
+  tt_u64_op(OR_CIRC_RESERVE_SIZE, OP_GT, sizeof(or_circuit_t));
+
+  orcirc1 = or_circuit_new(0, NULL);
+  tt_assert(orcirc1);
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ,
+            base + OR_CIRC_RESERVE_SIZE);
+
+  orcirc2 = or_circuit_new(0, NULL);
+  tt_assert(orcirc2);
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ,
+            base + (2 * OR_CIRC_RESERVE_SIZE));
+
+  /* An origin circuit doesn't change the total. */
+  origin = origin_circuit_new();
+  tt_assert(origin);
+  /* So circuit_free_() consider it an origin circuit. */
+  TO_CIRCUIT(origin)->purpose = CIRCUIT_PURPOSE_C_GENERAL;
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ,
+            base + (2 * OR_CIRC_RESERVE_SIZE));
+  circuit_free_(TO_CIRCUIT(origin));
+  origin = NULL;
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ,
+            base + (2 * OR_CIRC_RESERVE_SIZE));
+
+  circuit_free_(TO_CIRCUIT(orcirc1));
+  orcirc1 = NULL;
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ,
+            base + OR_CIRC_RESERVE_SIZE);
+
+  circuit_free_(TO_CIRCUIT(orcirc2));
+  orcirc2 = NULL;
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ, base);
+
+ done:
+  circuit_free_(TO_CIRCUIT(orcirc1));
+  circuit_free_(TO_CIRCUIT(orcirc2));
+  circuit_free_(TO_CIRCUIT(origin));
+}
+
 struct testcase_t circuitlist_tests[] = {
   { "maps", test_clist_maps, TT_FORK, NULL, NULL },
   { "rend_token_maps", test_rend_token_maps, TT_FORK, NULL, NULL },
@@ -677,5 +730,7 @@ struct testcase_t circuitlist_tests[] = {
     test_clist_mark_for_close_pathbias_reentry, TT_FORK, NULL, NULL },
   { "mark_for_close_chan_wait",
     test_clist_mark_for_close_chan_wait, TT_FORK, NULL, NULL },
+  { "or_circuit_allocation", test_or_circuit_allocation, TT_FORK,
+    NULL, NULL },
   END_OF_TESTCASES
 };

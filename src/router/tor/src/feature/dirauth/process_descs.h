@@ -50,6 +50,8 @@ typedef struct authdir_config_t {
 #define RTR_STRIPGUARD 64
 #define RTR_STRIPHSDIR 128
 #define RTR_STRIPV2DIR 256
+/** This identity is pinned as HSDir in approved-routers. */
+#define RTR_PINHSDIR 512
 
 #endif /* defined(PROCESS_DESCS_PRIVATE) || defined(TOR_UNIT_TESTS) */
 

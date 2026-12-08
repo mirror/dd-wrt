@@ -517,6 +517,8 @@ struct or_options_t {
   /** Address policy for descriptors to mark as only suitable for the
    * middle position in circuits. */
   struct config_line_t *AuthDirMiddleOnly;
+  /** Address policy for descriptors that always get our HSDir vote. */
+  struct config_line_t *AuthDirHSDir;
   struct config_line_t *AuthDirReject; /**< Address policy for descriptors to
                                  * reject. */
   struct config_line_t *AuthDirInvalid; /**< Address policy for descriptors to

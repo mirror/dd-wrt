@@ -6,6 +6,9 @@
 #define VOTEFLAGS_PRIVATE
 
 #include "core/or/or.h"
+#include "core/or/policies.h"
+
+#include "lib/encoding/confline.h"
 
 #include "feature/dirauth/voteflags.h"
 #include "feature/dirauth/dirauth_options_st.h"
@@ -22,6 +25,9 @@ typedef struct {
   time_t now;
   routerinfo_t ri;
   node_t node;
+
+  /** Passed as the listmiddleonly argument: do we vote MiddleOnly? */
+  int listmiddleonly;
 
   routerstatus_t expected;
 } flag_vote_test_cfg_t;
@@ -62,7 +68,7 @@ check_result(flag_vote_test_cfg_t *c)
   routerstatus_t rs;
   memset(&rs, 0, sizeof(rs));
   dirauth_set_routerstatus_from_routerinfo(&rs, &c->node, &c->ri, c->now,
-                                           0, 0);
+                                           0, c->listmiddleonly);
 
   tt_str_op(rs.nickname, OP_EQ, c->expected.nickname);
 
@@ -155,6 +161,88 @@ test_voting_flags_staledesc(void *arg)
   ;
 }
 
+/** A pinned relay (AuthDirHSDir or "!pinhsdir") that is a directory cache
+ * gets our HSDir vote without meeting any other requirement, unless it is
+ * MiddleOnly or its flag is stripped. */
+static void
+test_voting_flags_pin_hsdir(void *arg)
+{
+  flag_vote_test_cfg_t *cfg = arg;
+  or_options_t *options = get_options_mutable();
+
+  /* The relay meets none of the HSDir requirements: no flag by default. */
+  if (!check_result(cfg)) {
+    goto done;
+  }
+
+  /* A pin alone is not enough: a relay that is not a directory cache would
+   * refuse HS descriptors so it must not get the flag. */
+  cfg->node.pin_hsdir = 1;
+  if (!check_result(cfg)) {
+    goto done;
+  }
+
+  cfg->ri.supports_tunnelled_dir_requests = 1;
+  cfg->expected.is_v2_dir = 1;
+  cfg->expected.is_possible_guard = 1;
+  cfg->expected.is_hs_dir = 1;
+  if (!check_result(cfg)) {
+    goto done;
+  }
+
+  /* A MiddleOnly relay only counts once we list MiddleOnly in our votes;
+   * then MiddleOnly wins over the pin. */
+  cfg->node.is_middle_only = 1;
+  if (!check_result(cfg)) {
+    goto done;
+  }
+  cfg->listmiddleonly = 1;
+  cfg->expected.is_hs_dir = 0;
+  cfg->expected.is_v2_dir = 0;
+  cfg->expected.is_possible_guard = 0;
+  if (!check_result(cfg)) {
+    goto done;
+  }
+  cfg->node.is_middle_only = 0;
+  cfg->listmiddleonly = 0;
+  cfg->expected.is_v2_dir = 1;
+  cfg->expected.is_possible_guard = 1;
+
+  /* "!striphsdir" wins over the pin too. */
+  cfg->expected.is_hs_dir = 1;
+  if (!check_result(cfg)) {
+    goto done;
+  }
+  cfg->node.strip_hsdir = 1;
+  cfg->expected.is_hs_dir = 0;
+  if (!check_result(cfg)) {
+    goto done;
+  }
+  cfg->node.strip_hsdir = 0;
+  cfg->node.pin_hsdir = 0;
+
+  /* AuthDirHSDir pins by address at vote time: only a matching pattern
+   * gives the flag. */
+  tor_addr_from_ipv4h(&cfg->ri.ipv4_addr, 0x01020304);
+  tor_addr_from_ipv4h(&cfg->expected.ipv4_addr, 0x01020304);
+  config_line_append(&options->AuthDirHSDir, "AuthDirHSDir", "4.3.2.0/24");
+  tt_int_op(policies_parse_from_options(options), OP_EQ, 0);
+  if (!check_result(cfg)) {
+    goto done;
+  }
+  config_line_append(&options->AuthDirHSDir, "AuthDirHSDir", "1.2.3.4");
+  tt_int_op(policies_parse_from_options(options), OP_EQ, 0);
+  cfg->expected.is_hs_dir = 1;
+  if (!check_result(cfg)) {
+    goto done;
+  }
+
+ done:
+  config_free_lines(options->AuthDirHSDir);
+  options->AuthDirHSDir = NULL;
+  policies_parse_from_options(options);
+}
+
 static void *
 setup_voting_flags_test(const struct testcase_t *testcase)
 {
@@ -186,5 +274,6 @@ struct testcase_t voting_flags_tests[] = {
   T(ipv6, TT_FORK),
   // TODO: Add more of these tests.
   T(staledesc, TT_FORK),
+  T(pin_hsdir, TT_FORK),
   END_OF_TESTCASES
 };

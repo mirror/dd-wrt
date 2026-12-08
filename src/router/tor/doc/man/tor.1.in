@@ -2,12 +2,12 @@
 .\"     Title: tor
 .\"    Author: [FIXME: author] [see http://www.docbook.org/tdg5/en/html/author]
 .\" Generator: DocBook XSL Stylesheets vsnapshot <http://docbook.sf.net/>
-.\"      Date: 11/13/2026
+.\"      Date: 12/02/2026
 .\"    Manual: Tor Manual
 .\"    Source: Tor
 .\"  Language: English
 .\"
-.TH "TOR" "1" "11/13/2026" "Tor" "Tor Manual"
+.TH "TOR" "1" "12/02/2026" "Tor" "Tor Manual"
 .\" -----------------------------------------------------------------
 .\" * Define some portability stuff
 .\" -----------------------------------------------------------------
@@ -3123,6 +3123,19 @@ Authoritative directories only\&. A set of address patterns for servers that wil
 is set\&.
 .RE
 .PP
+\fBAuthDirHSDir\fR \fIAddressPattern\&...\fR
+.RS 4
+Authoritative directories only\&. A set of address patterns for relays that this authority always votes the HSDir flag for, whether or not they meet the usual requirements for it, as long as they are directory caches (\fBDirCache\fR)\&. A
+\fB!striphsdir\fR
+entry in the
+\fBapproved\-routers\fR
+file or MiddleOnly still takes precedence\&. Only the relay\(cqs IPv4 address is matched\&. To select relays by identity instead of by address, use
+\fB!pinhsdir\fR
+in the
+\fBapproved\-routers\fR
+file\&.
+.RE
+.PP
 \fBAuthDirFastGuarantee\fR \fIN\fR \fBbytes\fR|\fBKBytes\fR|\fBMBytes\fR|\fBGBytes\fR|\fBTBytes\fR|\fBKBits\fR|\fBMBits\fR|\fBGBits\fR|\fBTBits\fR
 .RS 4
 Authoritative directories only\&. If non\-zero, always vote the Fast flag for any relay advertising this amount of capacity or more\&. (Default: 100 KBytes)
@@ -4175,7 +4188,9 @@ for an example fingerprint line\&. If the status is
 \fB!invalid\fR
 then descriptors are accepted, but marked in the vote as not valid\&. If it is
 \fB!badexit\fR, then the authority will vote for it to receive a BadExit flag, indicating that it shouldn\(cqt be used for traffic leaving the Tor network\&. If it is
-\fB!middleonly\fR, then the authority will vote for it to only be used in the middle of circuits\&. (Neither rejected nor invalid relays are included in the consensus\&.)
+\fB!middleonly\fR, then the authority will vote for it to only be used in the middle of circuits\&. If it is
+\fB!pinhsdir\fR, then the authority will always vote for it to receive the HSDir flag, as with
+\fBAuthDirHSDir\fR\&. (Neither rejected nor invalid relays are included in the consensus\&.)
 .RE
 .PP
 \fIDataDirectory\fR/\fBv3\-status\-votes\fR

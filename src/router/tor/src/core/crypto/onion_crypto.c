@@ -207,6 +207,7 @@ onion_skin_create(int type,
     }
     IF_BUG_ONCE(onion_skin_len > onion_skin_out_maxlen) {
       tor_free(onion_skin);
+      ntor3_handshake_state_free(state_out->u.ntor3);
       return -1;
     }
     memcpy(onion_skin_out, onion_skin, onion_skin_len);
@@ -338,14 +339,6 @@ negotiate_v3_ntor_server_circ_params(const uint8_t *param_request_msg,
     goto err;
   }
 
-  /* Build the response. */
-  ret = congestion_control_build_ext_response(our_ns_params, params_out,
-                                              resp_msg_out, resp_msg_len_out);
-  if (ret < 0) {
-    goto err;
-  }
-  params_out->sendme_inc_cells = our_ns_params->sendme_inc_cells;
-
   if (params_out->cell_fmt != RELAY_CELL_FORMAT_V0 &&
       !params_out->cc_enabled) {
     // The V1 cell format is incompatible with pre-CC circuits,
@@ -353,6 +346,14 @@ negotiate_v3_ntor_server_circ_params(const uint8_t *param_request_msg,
     ret = -1;
     goto err;
   }
+
+  /* Build the response. */
+  ret = congestion_control_build_ext_response(our_ns_params, params_out,
+                                              resp_msg_out, resp_msg_len_out);
+  if (ret < 0) {
+    goto err;
+  }
+  params_out->sendme_inc_cells = our_ns_params->sendme_inc_cells;
 
   /* Success. */
   ret = 0;
@@ -469,6 +470,7 @@ onion_skin_server_handshake(int type,
                                              &reply_msg_len) < 0) {
       ntor3_server_handshake_state_free(state);
       tor_free(client_msg);
+      tor_free(reply_msg); /* defensive, just in case it got alloc'ed */
       return -1;
     }
     tor_free(client_msg);
@@ -638,6 +640,7 @@ onion_skin_client_handshake(int type,
       if (onion_skin_ntor_client_handshake(handshake_state->u.ntor,
                                         reply,
                                         keys_tmp, keys_tmp_len, msg_out) < 0) {
+        memwipe(keys_tmp, 0, keys_tmp_len);
         tor_free(keys_tmp);
         return -1;
       }
@@ -659,6 +662,7 @@ onion_skin_client_handshake(int type,
               keys_tmp, keys_tmp_len,
               &server_msg, &server_msg_len);
     if (r < 0) {
+      memwipe(keys_tmp, 0, keys_tmp_len);
       tor_free(keys_tmp);
       tor_free(server_msg);
       return -1;
@@ -667,6 +671,7 @@ onion_skin_client_handshake(int type,
     if (negotiate_v3_ntor_client_circ_params(server_msg,
                                              server_msg_len,
                                              params_out) < 0) {
+      memwipe(keys_tmp, 0, keys_tmp_len);
       tor_free(keys_tmp);
       tor_free(server_msg);
       return -1;

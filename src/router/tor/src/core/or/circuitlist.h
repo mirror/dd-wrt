@@ -168,6 +168,23 @@
     ((p) == CIRCUIT_PURPOSE_C_GENERAL || \
      (p) == CIRCUIT_PURPOSE_C_HSDIR_GET)
 
+/** Static overestimate in bytes of the memory used by one or_circuit_t.
+ *
+ * It covers the struct itself, the relay crypto state in both directions,
+ * hence the 2x, the n_hop and the n_chan_create_cell (which are both kept
+ * while the circuit is opening on the n_chan).
+ *
+ * The relay crypto is taken to be CGO for every circuit because it is the
+ * larger of the two and the one in use on the network.
+ *
+ * Not included: queued cells, streams and conflux state, which have their
+ * own accounting. */
+#define OR_CIRC_RESERVE_SIZE                        \
+  (sizeof(or_circuit_t)                             \
+   + 2 * cgo_crypt_reserve_size                     \
+   + sizeof(extend_info_t)                          \
+   + sizeof(struct create_cell_t))
+
 /** Stats. */
 extern double cc_stats_circ_close_cwnd_ma;
 extern double cc_stats_circ_close_ss_cwnd_ma;
@@ -256,6 +273,7 @@ MOCK_DECL(void, channel_note_destroy_not_pending,
 smartlist_t *circuit_find_circuits_to_upgrade_from_guard_wait(void);
 
 bool circuit_is_queue_full(const circuit_t *circ, cell_direction_t direction);
+size_t or_circuit_get_total_allocation(void);
 
 /* Declare the handle helpers */
 HANDLE_DECL(circuit, circuit_t, )

@@ -1673,6 +1673,7 @@ notify_before_networkstatus_changes(const networkstatus_t *old_c,
   rep_hist_consensus_has_changed(new_c);
   cpuworker_consensus_has_changed(new_c);
   onion_consensus_has_changed(new_c);
+  connection_consensus_has_changed(new_c);
 }
 
 /* Called after a new consensus has been put in the global state. It is safe

@@ -3336,6 +3336,15 @@ on the public Tor network.
     will be listed as middle-only in any network status document this authority
     publishes, if **AuthDirListMiddleOnly** is set. +
 
+[[AuthDirHSDir]] **AuthDirHSDir** __AddressPattern...__::
+    Authoritative directories only. A set of address patterns for relays that
+    this authority always votes the HSDir flag for, whether or not they meet
+    the usual requirements for it, as long as they are directory caches
+    (**DirCache**). A **!striphsdir** entry in the **approved-routers** file
+    or MiddleOnly still takes precedence. Only the relay's IPv4 address is
+    matched. To select relays by identity instead of by address, use
+    **!pinhsdir** in the **approved-routers** file.
+
 [[AuthDirFastGuarantee]] **AuthDirFastGuarantee** __N__ **bytes**|**KBytes**|**MBytes**|**GBytes**|**TBytes**|**KBits**|**MBits**|**GBits**|**TBits**::
     Authoritative directories only. If non-zero, always vote the
     Fast flag for any relay advertising this amount of capacity or
@@ -4198,7 +4207,9 @@ __DataDirectory__/**`approved-routers`**::
     If it is **!badexit**, then the authority will vote for it to receive a
     BadExit flag, indicating that it shouldn't be used for traffic leaving
     the Tor network.  If it is **!middleonly**, then the authority will
-    vote for it to only be used in the middle of circuits.
+    vote for it to only be used in the middle of circuits. If it is
+    **!pinhsdir**, then the authority will always vote for it to receive the
+    HSDir flag, as with **AuthDirHSDir**.
     (Neither rejected nor invalid relays are included in the consensus.)
 
 __DataDirectory__/**`v3-status-votes`**::

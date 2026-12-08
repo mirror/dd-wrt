@@ -234,6 +234,8 @@ dirserv_load_fingerprint_file(void)
         add_status = RTR_STRIPHSDIR;
     } else if (!strcasecmp(nickname, "!stripv2dir")) {
         add_status = RTR_STRIPV2DIR;
+    } else if (!strcasecmp(nickname, "!pinhsdir")) {
+        add_status = RTR_PINHSDIR;
     }
 
     /* Check if fingerprint is RSA or ed25519 by verifying it. */
@@ -636,6 +638,7 @@ dirserv_set_node_flags_from_authoritative_status(node_t *node,
   node->strip_guard = (authstatus & RTR_STRIPGUARD) ? 1 : 0;
   node->strip_hsdir = (authstatus & RTR_STRIPHSDIR) ? 1 : 0;
   node->strip_v2dir = (authstatus & RTR_STRIPV2DIR) ? 1 : 0;
+  node->pin_hsdir = (authstatus & RTR_PINHSDIR) ? 1 : 0;
 }
 
 /** True iff <b>a</b> is more severe than <b>b</b>. */
@@ -999,6 +1002,11 @@ directory_remove_invalid(void)
       log_info(LD_DIRSERV, "Router '%s' is now %s v2 directory",
                description, (r & RTR_STRIPV2DIR) ? "stripped of" : "not");
       node->strip_v2dir = (r&RTR_STRIPV2DIR) ? 1: 0;
+    }
+    if (bool_neq((r & RTR_PINHSDIR), node->pin_hsdir)) {
+      log_info(LD_DIRSERV, "Router '%s' is now %s hidden service directory",
+               description, (r & RTR_PINHSDIR) ? "always a" : "not always a");
+      node->pin_hsdir = (r&RTR_PINHSDIR) ? 1: 0;
     }
   } SMARTLIST_FOREACH_END(node);
 

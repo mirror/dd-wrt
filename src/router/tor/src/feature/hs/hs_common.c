@@ -877,6 +877,12 @@ hs_address_is_valid(const char *address)
     goto invalid;
   }
 
+  if (version != HS_VERSION_THREE) {
+    log_warn(LD_REND, "Service address %s specifies surprising version %d.",
+             escaped_safe_str(address), version);
+    goto invalid;
+  }
+
   /* Validate that this pubkey does not have a torsion component. We need to do
    * this on the prop224 client-side so that attackers can't give equivalent
    * forms of an onion address to users. */

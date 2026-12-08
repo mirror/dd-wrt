@@ -247,7 +247,6 @@ noinst_PROGRAMS = $(am__EXEEXT_2) src/test/bench$(EXEEXT) \
 @USEPYTHON_TRUE@	src/test/test_ntor.sh \
 @USEPYTHON_TRUE@	src/test/test_hs_ntor.sh \
 @USEPYTHON_TRUE@	src/test/test_bt.sh \
-@USEPYTHON_TRUE@	scripts/maint/practracker/test_practracker.sh \
 @USEPYTHON_TRUE@	scripts/maint/run_check_subsystem_order.sh
 
 @USEPYTHON_TRUE@@WIN32_FALSE@am__append_74 = src/test/test_cbt_mvp.sh
@@ -5194,10 +5193,8 @@ DOXYGEN_WARN_ON_MISSING = @DOXYGEN_WARN_ON_MISSING@
 ECHO_C = @ECHO_C@
 ECHO_N = @ECHO_N@
 ECHO_T = @ECHO_T@
-EGREP = @EGREP@
 EXEEXT = @EXEEXT@
 F_OMIT_FRAME_POINTER = @F_OMIT_FRAME_POINTER@
-GREP = @GREP@
 HASHX_SIZE = @HASHX_SIZE@
 INSTALL = @INSTALL@
 INSTALL_DATA = @INSTALL_DATA@
@@ -5319,6 +5316,7 @@ pprint_tput = @pprint_tput@
 prefix = @prefix@
 program_transform_name = @program_transform_name@
 psdir = @psdir@
+runstatedir = @runstatedir@
 sbindir = @sbindir@
 sharedstatedir = @sharedstatedir@
 srcdir = @srcdir@
@@ -5422,29 +5420,7 @@ EXTRA_DIST = src/ext/ext.md src/ext/timeouts/bench/bench-add.lua \
 	scripts/maint/checkspace_tests/good_guard.h \
 	scripts/maint/checkspace_tests/same_guard.h \
 	scripts/maint/checkspace_tests/subdir/dubious.c \
-	scripts/maint/checkShellScripts.sh \
-	scripts/maint/practracker/README \
-	scripts/maint/practracker/exceptions.txt \
-	scripts/maint/practracker/includes.py \
-	scripts/maint/practracker/metrics.py \
-	scripts/maint/practracker/practracker.py \
-	scripts/maint/practracker/practracker_tests.py \
-	scripts/maint/practracker/problem.py \
-	scripts/maint/practracker/testdata/.may_include \
-	scripts/maint/practracker/testdata/a.c \
-	scripts/maint/practracker/testdata/b.c \
-	scripts/maint/practracker/testdata/ex0-expected.txt \
-	scripts/maint/practracker/testdata/ex0.txt \
-	scripts/maint/practracker/testdata/ex1-expected.txt \
-	scripts/maint/practracker/testdata/ex1.txt \
-	scripts/maint/practracker/testdata/ex1-overbroad-expected.txt \
-	scripts/maint/practracker/testdata/ex1-regen-expected.txt \
-	scripts/maint/practracker/testdata/ex1-regen-overbroad-expected.txt \
-	scripts/maint/practracker/testdata/ex.txt \
-	scripts/maint/practracker/testdata/header.h \
-	scripts/maint/practracker/testdata/not_c_file \
-	scripts/maint/practracker/test_practracker.sh \
-	scripts/maint/practracker/util.py scripts/coccinelle/apply.sh \
+	scripts/maint/checkShellScripts.sh scripts/coccinelle/apply.sh \
 	scripts/coccinelle/check_cocci_parse.sh \
 	scripts/coccinelle/exceptions.txt \
 	scripts/coccinelle/test-operator-cleanup \
@@ -24015,13 +23991,6 @@ src/test/test_bt.sh.log: src/test/test_bt.sh
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
 	"$$tst" $(AM_TESTS_FD_REDIRECT)
-scripts/maint/practracker/test_practracker.sh.log: scripts/maint/practracker/test_practracker.sh
-	@p='scripts/maint/practracker/test_practracker.sh'; \
-	b='scripts/maint/practracker/test_practracker.sh'; \
-	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
-	--log-file $$b.log --trs-file $$b.trs \
-	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
-	"$$tst" $(AM_TESTS_FD_REDIRECT)
 scripts/maint/run_check_subsystem_order.sh.log: scripts/maint/run_check_subsystem_order.sh
 	@p='scripts/maint/run_check_subsystem_order.sh'; \
 	b='scripts/maint/run_check_subsystem_order.sh'; \
@@ -27054,16 +27023,10 @@ check-spaces:
 @USE_PERL_TRUE@		$(OWNED_TOR_C_FILES)
 
 check-includes:
-@USEPYTHON_TRUE@	$(PYTHON) $(top_srcdir)/scripts/maint/practracker/includes.py $(top_srcdir)
-
-check-best-practices:
-@USEPYTHON_TRUE@	@$(PYTHON) $(top_srcdir)/scripts/maint/practracker/practracker.py $(top_srcdir) $(TOR_PRACTRACKER_OPTIONS)
+@USEPYTHON_TRUE@	$(PYTHON) $(top_srcdir)/scripts/maint/checkIncludes.py $(top_srcdir)
 
 check-cocci:
 	VERBOSE=1 $(top_srcdir)/scripts/coccinelle/check_cocci_parse.sh $(OWNED_TOR_C_FILES)
-
-practracker-regen:
-	$(PYTHON) $(top_srcdir)/scripts/maint/practracker/practracker.py --regen $(top_srcdir)
 
 check-docs: all
 	$(PERL) $(top_builddir)/scripts/maint/checkOptionDocs.pl

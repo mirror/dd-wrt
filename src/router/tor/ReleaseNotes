@@ -2,6 +2,122 @@ This document summarizes new features and bugfixes in each stable
 release of Tor. If you want to see more detailed descriptions of the
 changes in each development snapshot, see the ChangeLog file.
 
+Changes in version 0.4.9.18 - 2026-12-02
+  This release once again includes several improvements to help withstand DDoS
+  attacks. We've strengthened the OOM handler and improved TCP connection
+  handling to reduce the likelihood of relays dropping out of consensus under
+  heavy load. Finally, the new "sekhmet" authority has been added, replacing
+  "bastet" (same operator, new computer).
+
+  o Directory authority changes (client, relay, service):
+    - Add sekhmet as a new directory authority. Closes ticket 41495.
+
+  o Major bugfixes (security):
+    - Mark the P-224 TLS key negotiation group as optional. In OpenSSL
+      4.x, this group is absent; but because we had not marked the group
+      as optional, OpenSSL 4.x was rejecting our entire group list, and
+      falling back to using its default group list. Fixes bug 41477;
+      bugfix on 0.4.8.17. Tracked as TROVE-2026-074.
+    - Require autoconf 2.70 or later to avoid an issue with detecting
+      compiler hardening options. Previously, if the autoconf script was
+      built with an earlier version of autoconf, the script would
+      sometimes misinterpret deprecated-syntax warnings as meaning that
+      compiler options were not supported, and would therefore not use
+      hardening options like `-fPIE`. Fixes bug 41482; bugfix on
+      0.2.3.17-beta. Tracked as TROVE-2026-076.
+
+  o Major bugfixes (relays):
+    - Fix a memory leak on a cpuworker error path that could be
+      triggered by a client. Fixes bug 41442; bugfix on 0.4.9.9.
+
+  o Minor features (security, TLS):
+    - When we are running with LibreSSL 4.4.0 (or later), support using
+      the ML-KEM768 for post-quantum key agreement. Patch written by @mw
+      during the recent Tor Community Gathering. Closes ticket 41300.
+
+  o Minor features (directory authority):
+    - Add the AuthDirHSDir option, a list of address patterns for relays
+      that an authority always votes the HSDir flag for regardless of
+      the usual requirements for that flag, as long as they are
+      directory caches. The new "!pinhsdir" status in the approved-
+      routers file does the same for a relay identity. Closes
+      ticket 41493.
+
+  o Minor features (fallbackdir):
+    - Regenerate fallback directories generated on December 02, 2026.
+
+  o Minor features (geoip data):
+    - Update the geoip files to match the IPFire Location Database, as
+      retrieved on 2026/12/02.
+
+  o Minor features (metrics port):
+    - New metrics on the MetricsPort with static build information such
+      as operating system name, tor version, and its git revision.
+      Feature proposed by Thomas Steen Rasmussen during the Tor
+      Community Gathering. Closes ticket 41492.
+
+  o Minor features (relay):
+    - Accept multiple inbound connections per listener read event
+      instead of one so that a busy relay drains the kernel accept queue
+      in a batch rather than letting it overflow and silently drop
+      completed inbound connections. The batch size is controlled by a
+      new consensus parameter "mainloop_max_accepts" that default to
+      1024. Closes ticket 41489.
+
+  o Minor features (relay, OOM handler):
+    - Account for the memory used by relay circuits themselves in the
+      out-of-memory handler and not only the cell queue. Closes
+      ticket 41494.
+
+  o Minor bugfixes (logging, security):
+    - Avoid logging invalid contents from misformed hsv3 authentication
+      key files when SafeLogging is set. Doing so could inadvertantly
+      copy key fragments into the logs, depending on why the contents
+      were invalid. Fixes bug 41321; bugfix on 0.3.5.1-alpha.
+
+  o Minor bugfixes (DoS mitigation):
+    - Clear connection tracking for all IPv6 addresses sharing a client
+      history entry when that entry is evicted. It prevent old
+      connections from decrementing a replacement entry's connection
+      count leading to a loud harmless BUG() trace in the logs. Fixes
+      bug 41488; bugfix on 0.4.9.17.
+
+  o Minor bugfixes (memory hygiene):
+    - Wipe the stack copy of a client's freshly derived per-hop relay
+      key material in circuit_finish_handshake() after it has been
+      installed. Fixes bug 41505; bugfix on 0.2.4.8-alpha.
+
+  o Minor bugfixes (onion handshake, memory):
+    - Stop leaking a small amount of memory when the client side of an
+      ntor v3 handshake fails because the relay's onion key is
+      malformed. Fixes bug 41507; bugfix on 0.4.7.4-alpha.
+
+  o Minor bugfixes (onion service clients):
+    - Enforce that v3 onion addresses actually specify a version of 3.
+      Otherwise we open ourselves up to cross-application attacks where
+      somebody gives out dozens of variations on the same address, each
+      claiming a different version, and uses them to distinguish users
+      in the future. Fixes bug 41497; bugfix on 0.3.2.1-alpha.
+
+  o Minor bugfixes (relay crypto, memory hygiene):
+    - Wipe the stack copies of the CGO PRF subkey and tweak hash after
+      each use, so that key material the UIV ratchet has retired does
+      not linger on the stack. Fixes bug 41508; bugfix on 0.4.9.3-alpha.
+
+  o Minor bugfixes (relay):
+    - Give bandwidth-blocked OR handshakes one early read attempt and
+      one early write attempt per bandwidth retry on public relays, to
+      help bandwidth-limited relays complete incoming handshakes under
+      load. Rotate each slot across inbound and outbound handshakes,
+      allowing a bounded write-token borrow with normal bandwidth
+      accounting. Fixes bug 41515; bugfix on 0.2.3.6-alpha.
+
+  o Removed features (developer tooling):
+    - Remove the practracker tool along with the "check-best-practices"
+      and "practracker-regen" make targets. The include checker used by
+      "make check-includes" moved to scripts/maint/checkIncludes.py.
+
+
 Changes in version 0.4.9.17 - 2026-11-13
   This is yet another emergency release affecting mostly relays with an
   important fix related to the DoS defenses IPv6 handling. Also, "maatuska"

@@ -169,6 +169,18 @@ struct circuit_t {
   /** Temporary field used during circuits_handle_oom. */
   uint32_t age_tmp;
 
+  /** Last time this circuit had data.
+   *
+   * When the last cell was flushed out of its cell queues, leaving all of
+   * them empty, or when it was created if that never happened.
+   *
+   * With queued cells, the age of the oldest one tells how idle the circuit
+   * is. This covers the rest of the time when nothing is queued.
+   *
+   * This is a coarse monotonic timestamp like the inserted_timestamp of a
+   * queued cell so we can compare the two. */
+  uint32_t last_data_timestamp;
+
   /** For storage while n_chan is pending (state CIRCUIT_STATE_CHAN_WAIT). */
   struct create_cell_t *n_chan_create_cell;
 

@@ -7279,6 +7279,17 @@ test_dir_dirserv_router_get_status(void *arg)
   tt_int_op(ret, OP_EQ, RTR_REJECT);
   RESET_FP_LIST(list);
 
+  /* Try a router pinned as HSDir by identity ("!pinhsdir") */
+  add_rsa_fingerprint_to_dir(fp, list, RTR_PINHSDIR);
+  ret = dirserv_router_get_status(ri, &msg, LOG_INFO);
+  tt_int_op(ret, OP_EQ, RTR_PINHSDIR);
+  RESET_FP_LIST(list);
+
+  add_ed25519_to_dir(&kp1.pubkey, list, RTR_PINHSDIR);
+  ret = dirserv_router_get_status(ri, &msg, LOG_INFO);
+  tt_int_op(ret, OP_EQ, RTR_PINHSDIR);
+  RESET_FP_LIST(list);
+
  done:
   dirserv_free_fingerprint_list();
   routerinfo_free(ri);

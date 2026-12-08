@@ -62,6 +62,9 @@ static smartlist_t *authdir_badexit_policy = NULL;
 /** Policy that addresses for incoming router descriptors must <b>not</b>
  * match in order to not be marked as MiddleOnly. */
 static smartlist_t *authdir_middleonly_policy = NULL;
+/** Policy that addresses for incoming router descriptors must <b>not</b>
+ * match in order to not be unconditionally voted HSDir. */
+static smartlist_t *authdir_hsdir_policy = NULL;
 
 /** Parsed addr_policy_t describing which addresses we believe we can start
  * circuits at. */
@@ -1133,6 +1136,15 @@ authdir_policy_middleonly_address(const tor_addr_t *addr, uint16_t port)
   return addr_is_in_cc_list(addr, get_options()->AuthDirMiddleOnlyCCs);
 }
 
+/** Return 1 if <b>addr</b>:<b>port</b> should always be voted HSDir,
+ * based on <b>authdir_hsdir_policy</b>. Else return 0.
+ */
+int
+authdir_policy_hsdir_address(const tor_addr_t *addr, uint16_t port)
+{
+  return !addr_policy_permits_tor_addr(addr, port, authdir_hsdir_policy);
+}
+
 #define REJECT(arg) \
   STMT_BEGIN *msg = tor_strdup(arg); goto err; STMT_END
 
@@ -1190,6 +1202,9 @@ validate_addr_policies(const or_options_t *options, char **msg)
   if (parse_addr_policy(options->AuthDirMiddleOnly, &addr_policy,
                         ADDR_POLICY_REJECT))
     REJECT("Error in AuthDirMiddleOnly entry.");
+  if (parse_addr_policy(options->AuthDirHSDir, &addr_policy,
+                        ADDR_POLICY_REJECT))
+    REJECT("Error in AuthDirHSDir entry.");
 
   if (parse_addr_policy(options->ReachableAddresses, &addr_policy,
                         ADDR_POLICY_ACCEPT))
@@ -1285,6 +1300,9 @@ policies_parse_from_options(const or_options_t *options)
     ret = -1;
   if (load_policy_from_option(options->AuthDirMiddleOnly, "AuthDirMiddleOnly",
                          &authdir_middleonly_policy, ADDR_POLICY_REJECT) < 0)
+    ret = -1;
+  if (load_policy_from_option(options->AuthDirHSDir, "AuthDirHSDir",
+                              &authdir_hsdir_policy, ADDR_POLICY_REJECT) < 0)
     ret = -1;
   if (parse_metrics_port_policy(options) < 0) {
     ret = -1;
@@ -3136,6 +3154,8 @@ policies_free_all(void)
   authdir_badexit_policy = NULL;
   addr_policy_list_free(authdir_middleonly_policy);
   authdir_middleonly_policy = NULL;
+  addr_policy_list_free(authdir_hsdir_policy);
+  authdir_hsdir_policy = NULL;
 
   if (!HT_EMPTY(&policy_root)) {
     policy_map_ent_t **ent;

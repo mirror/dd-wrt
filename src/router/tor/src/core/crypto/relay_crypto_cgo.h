@@ -14,6 +14,9 @@
 
 #include "lib/testsupport/testsupport.h"
 
+/** Static overestimate in bytes of the memory used by one cgo_crypt_t. */
+extern const size_t cgo_crypt_reserve_size;
+
 /**
  * State to implement forward _or_ reverse crypto between a client and a single
  * hop on a circuit.

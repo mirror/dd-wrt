@@ -77,6 +77,10 @@ struct node_t {
   unsigned int strip_guard:1; /**< True iff we should strip the Guard flag. */
   unsigned int strip_hsdir:1; /**< True iff we should strip the HSDir flag. */
   unsigned int strip_v2dir:1; /**< True iff we should strip the V2Dir flag. */
+  /** True iff this identity is pinned as HSDir by "!pinhsdir" in
+   * approved-routers. Address pins are checked when voting.
+   * Only applies to directory caches. MiddleOnly and strip_hsdir win. */
+  unsigned int pin_hsdir:1;
 
   /* Local info: warning state. */
 

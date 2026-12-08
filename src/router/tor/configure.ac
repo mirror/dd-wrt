@@ -3,8 +3,8 @@ dnl Copyright (c) 2004-2006, Roger Dingledine, Nick Mathewson
 dnl Copyright (c) 2007-2019, The Tor Project, Inc.
 dnl See LICENSE for licensing information
 
-AC_PREREQ([2.63])
-AC_INIT([tor],[0.4.9.17])
+AC_PREREQ([2.70])
+AC_INIT([tor],[0.4.9.18])
 AC_CONFIG_SRCDIR([src/app/main/tor_main.c])
 AC_CONFIG_MACRO_DIR([m4])
 
@@ -18,7 +18,7 @@ AC_DEFINE_UNQUOTED([CONFIG_FLAGS], ["$configure_flags"], [Flags passed to config
 # version number changes.  Tor uses it to make sure that it
 # only shuts down for missing "required protocols" when those protocols
 # are listed as required by a consensus after this date.
-AC_DEFINE(APPROX_RELEASE_DATE, ["2026-11-13"], # for 0.4.9.17
+AC_DEFINE(APPROX_RELEASE_DATE, ["2026-12-02"], # for 0.4.9.18
           [Approximate date when this software was released. (Updated when the version changes.)])
 
 # "foreign" means we don't follow GNU package layout standards
@@ -492,6 +492,17 @@ dnl Before autoconf 2.70, AC_PROG_CC_C99 is supposedly necessary for some
 dnl compilers if you want C99 support. Starting with 2.70, it is obsolete and
 dnl forbidden.
 m4_version_prereq([2.70], [:], [AC_PROG_CC_C99])
+
+# Check whether our TOR_COMPILE_WITH_CFLAGS test actually works.
+# Do this by trying it with no flags at all.
+#
+# If it doesn't, then there is a compatibility error, likely causing
+# a return of #41482.
+AC_MSG_CHECKING([whether our cflag compatibility tester works])
+TOR_TRY_COMPILE_WITH_CFLAGS([], [], [AC_MSG_RESULT(yes)],
+      [AC_MSG_RESULT(no)
+      tor_incr_n_warnings
+      AC_MSG_WARN(We cannot test for C flag compatibility: This will prevent us from enabling important options, including hardening.)])
 
 AC_CACHE_CHECK([for Python 3], [tor_cv_PYTHON],
    [AC_PATH_PROGS_FEATURE_CHECK([PYTHON], [ \

@@ -1697,8 +1697,11 @@ connection_or_close_for_error,(or_connection_t *orconn, int flush))
 /** Begin the tls handshake with <b>conn</b>. <b>receiving</b> is 0 if
  * we initiated the connection, else it's 1.
  *
- * Assign a new tls object to conn->tls, begin reading on <b>conn</b>, and
- * pass <b>conn</b> to connection_tls_continue_handshake().
+ * Assign a new tls object to conn->tls and begin reading on <b>conn</b>. If
+ * we initiated the connection also pass <b>conn</b> to
+ * connection_tls_continue_handshake() else skip it because that will happen
+ * once the connection becomes readable. This allows us to keep the accept()
+ * path fast and low CPU load.
  *
  * Return -1 if <b>conn</b> is broken, else return 0.
  */
@@ -1736,8 +1739,19 @@ connection_tls_start_handshake,(or_connection_t *conn, int receiving))
   log_debug(LD_HANDSHAKE,"starting TLS handshake on fd "TOR_SOCKET_T_FORMAT,
             conn->base_.s);
 
-  if (connection_tls_continue_handshake(conn) < 0)
-    return -1;
+  /* As the receiving side we have nothing to send first, so leave the
+   * handshake to the connection's own read event. This keeps the TLS work out
+   * of the listener's accept loop.
+   *
+   * Once the first TLS bytes will be available to read, the
+   * connection_handle_read() mainloop event will be scheduled and it calls
+   * connection_buf_read_from_socket() which will call
+   * connection_tls_continue_handshake(). */
+  if (!receiving) {
+    if (connection_tls_continue_handshake(conn) < 0) {
+      return -1;
+    }
+  }
 
   return 0;
 }

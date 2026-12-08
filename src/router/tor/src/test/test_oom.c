@@ -20,6 +20,8 @@
 
 #include "core/or/cell_st.h"
 #include "core/or/entry_connection_st.h"
+#include "core/or/extend_info_st.h"
+#include "core/or/onion.h"
 #include "core/or/or_circuit_st.h"
 #include "core/or/origin_circuit_st.h"
 
@@ -63,6 +65,14 @@ dummy_or_circuit_new(int n_p_cells, int n_n_cells)
 
   TO_CIRCUIT(circ)->purpose = CIRCUIT_PURPOSE_OR;
   return TO_CIRCUIT(circ);
+}
+
+/** Set MaxMemInQueues so that <b>queue_bytes</b> are allowed on top of what
+ * the relay circuits that currently exist are accounted for. */
+static void
+set_max_mem_in_queues(or_options_t *options, size_t queue_bytes)
+{
+  options->MaxMemInQueues = queue_bytes + or_circuit_get_total_allocation();
 }
 
 static void
@@ -112,6 +122,12 @@ dummy_edge_conn_new(circuit_t *circ,
   return conn;
 }
 
+#define ts_is_approx(ts, val) do {                                   \
+    uint32_t x_ = (uint32_t) monotime_coarse_stamp_units_to_approx_msec(ts); \
+    tt_int_op(x_, OP_GE, val - 5);                                      \
+    tt_int_op(x_, OP_LE, val + 5);                                      \
+  } while (0)
+
 /** Run unit tests for buffers.c */
 static void
 test_oom_circbuf(void *arg)
@@ -137,7 +153,10 @@ test_oom_circbuf(void *arg)
   /* Now we're going to fake up some circuits and get them added to the global
      circuit list. */
   monotime_coarse_set_mock_time_nsec(now_ns);
-  c1 = dummy_origin_circuit_new(30);
+  /* This origin circuit has to hold enough to bring us back under the limit
+   * by itself: the relay circuits are part of what is over it, and killing
+   * an origin circuit recovers none of that. */
+  c1 = dummy_origin_circuit_new(60);
 
   now_ns += 10 * 1000000;
   monotime_coarse_set_mock_time_nsec(now_ns);
@@ -146,12 +165,14 @@ test_oom_circbuf(void *arg)
   tt_int_op(packed_cell_mem_cost(), OP_EQ,
             sizeof(packed_cell_t));
   tt_int_op(cell_queues_get_total_allocation(), OP_EQ,
-            packed_cell_mem_cost() * 70);
+            packed_cell_mem_cost() * 100);
+  set_max_mem_in_queues(options, 256*packed_cell_mem_cost());
   tt_int_op(cell_queues_check_size(), OP_EQ, 0); /* We are still not OOM */
 
   now_ns += 10 * 1000000;
   monotime_coarse_set_mock_time_nsec(now_ns);
-  c3 = dummy_or_circuit_new(100, 85);
+  c3 = dummy_or_circuit_new(100, 55);
+  set_max_mem_in_queues(options, 256*packed_cell_mem_cost());
   tt_int_op(cell_queues_check_size(), OP_EQ, 0); /* We are still not OOM */
   tt_int_op(cell_queues_get_total_allocation(), OP_EQ,
             packed_cell_mem_cost() * 255);
@@ -165,6 +186,7 @@ test_oom_circbuf(void *arg)
   tt_int_op(cell_queues_get_total_allocation(), OP_EQ,
             packed_cell_mem_cost() * 257);
 
+  set_max_mem_in_queues(options, 256*packed_cell_mem_cost());
   tt_int_op(cell_queues_check_size(), OP_EQ, 1); /* We are now OOM */
   tt_assert(mainloop_must_free_memory);
   cell_queues_reclaim_memory();
@@ -176,7 +198,7 @@ test_oom_circbuf(void *arg)
   tt_assert(! c4->marked_for_close);
 
   tt_int_op(cell_queues_get_total_allocation(), OP_EQ,
-            packed_cell_mem_cost() * (257 - 30));
+            packed_cell_mem_cost() * (257 - 60));
 
   circuit_free(c1);
 
@@ -186,6 +208,7 @@ test_oom_circbuf(void *arg)
   now_ns += 10 * 1000000;
   monotime_coarse_set_mock_time_nsec(now_ns);
 
+  set_max_mem_in_queues(options, 256*packed_cell_mem_cost());
   tt_int_op(cell_queues_check_size(), OP_EQ, 1); /* We are now OOM */
   cell_queues_reclaim_memory();
 
@@ -195,7 +218,7 @@ test_oom_circbuf(void *arg)
   tt_assert(! c4->marked_for_close);
 
   tt_int_op(cell_queues_get_total_allocation(), OP_EQ,
-            packed_cell_mem_cost() * (257 - 30));
+            packed_cell_mem_cost() * (257 - 60));
 
  done:
   circuit_free(c1);
@@ -283,12 +306,6 @@ test_oom_streambuf(void *arg)
   monotime_coarse_set_mock_time_nsec(now_ns);
   tvts = monotime_coarse_get_stamp();
 
-#define ts_is_approx(ts, val) do {                                   \
-    uint32_t x_ = (uint32_t) monotime_coarse_stamp_units_to_approx_msec(ts); \
-    tt_int_op(x_, OP_GE, val - 5);                                      \
-    tt_int_op(x_, OP_LE, val + 5);                                      \
-  } while (0)
-
   ts_is_approx(circuit_max_queued_cell_age(c1, tvts), 500);
   ts_is_approx(circuit_max_queued_cell_age(c2, tvts), 490);
   ts_is_approx(circuit_max_queued_cell_age(c3, tvts), 480);
@@ -320,6 +337,7 @@ test_oom_streambuf(void *arg)
   tt_int_op(buf_get_total_allocation(), OP_EQ, 4096*17*2);
   ts_is_approx(circuit_max_queued_item_age(c4, tvts), 1000);
 
+  set_max_mem_in_queues(options, 81*packed_cell_mem_cost() + 4096 * 34);
   tt_int_op(cell_queues_check_size(), OP_EQ, 0);
   tt_assert(! mainloop_must_free_memory);
 
@@ -332,6 +350,7 @@ test_oom_streambuf(void *arg)
             packed_cell_mem_cost() * 85);
   tt_int_op(buf_get_total_allocation(), OP_EQ, 4096*17*2);
 
+  set_max_mem_in_queues(options, 81*packed_cell_mem_cost() + 4096 * 34);
   tt_int_op(cell_queues_check_size(), OP_EQ, 1); /* We are now OOM */
   tt_assert(mainloop_must_free_memory);
   cell_queues_reclaim_memory();
@@ -363,8 +382,95 @@ test_oom_streambuf(void *arg)
   monotime_disable_test_mocking();
 }
 
+/** Relay circuits are accounted for by themselves, and one with nothing
+ * queued is as old as the time it has been idle: idle and active circuits are
+ * ordered together and the oldest is killed first. */
+static void
+test_oom_idle_circuits(void *arg)
+{
+  or_options_t *options = get_options_mutable();
+  circuit_t *c1 = NULL, *c2 = NULL, *c3 = NULL, *c4 = NULL;
+  const uint64_t start_ns = 1389631048 * (uint64_t)1000000000;
+  const uint64_t sec_ns = 1000000000;
+  uint32_t now_ts;
+
+  (void) arg;
+
+  monotime_enable_test_mocking();
+  MOCK(circuit_mark_for_close_, circuit_mark_for_close_dummy_);
+
+  options->CellStatistics = 0;
+
+  /* An idle relay circuit, the oldest of all. */
+  monotime_coarse_set_mock_time_nsec(start_ns);
+  c1 = dummy_or_circuit_new(0, 0);
+  /* An active relay circuit: its cells have been queued for 3 seconds. */
+  monotime_coarse_set_mock_time_nsec(start_ns + 1 * sec_ns);
+  c2 = dummy_or_circuit_new(5, 0);
+  /* An idle relay circuit, younger than the cells of the active one. */
+  monotime_coarse_set_mock_time_nsec(start_ns + 2 * sec_ns);
+  c3 = dummy_or_circuit_new(0, 0);
+  /* An idle origin circuit. */
+  monotime_coarse_set_mock_time_nsec(start_ns + 3 * sec_ns);
+  c4 = dummy_origin_circuit_new(0);
+
+  monotime_coarse_set_mock_time_nsec(start_ns + 4 * sec_ns);
+  now_ts = monotime_coarse_get_stamp();
+
+  ts_is_approx(circuit_max_queued_item_age(c1, now_ts), 4000);
+  ts_is_approx(circuit_max_queued_item_age(c2, now_ts), 3000);
+  ts_is_approx(circuit_max_queued_item_age(c3, now_ts), 2000);
+  tt_uint_op(circuit_max_queued_item_age(c4, now_ts), OP_EQ, 0);
+
+  /* The three relay circuits are accounted for, the origin one is not. */
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ,
+            3 * OR_CIRC_RESERVE_SIZE);
+
+  /* With room for the cells and for the relay circuits we are not OOM. */
+  set_max_mem_in_queues(options, 6 * packed_cell_mem_cost());
+  tt_int_op(cell_queues_check_size(), OP_EQ, 0);
+
+  /* No room left: we are OOM and a tenth of what is accounted for has to
+   * go, which is less than one relay circuit. */
+  set_max_mem_in_queues(options, 5 * packed_cell_mem_cost());
+  tt_int_op(cell_queues_check_size(), OP_EQ, 1);
+  tt_assert(mainloop_must_free_memory);
+  cell_queues_reclaim_memory();
+
+  /* The oldest one is killed, and it is an idle circuit. */
+  tt_assert(c1->marked_for_close);
+  tt_assert(! c2->marked_for_close);
+  tt_assert(! c3->marked_for_close);
+  tt_assert(! c4->marked_for_close);
+
+  /* c1 is marked but not freed so it is still accounted for and we are still
+   * OOM. It must not be counted as recovered a second time: the next oldest
+   * one is killed, and this time it is the active circuit because its cells
+   * are older than the other idle circuit. */
+  tt_u64_op(or_circuit_get_total_allocation(), OP_EQ,
+            3 * OR_CIRC_RESERVE_SIZE);
+  tt_int_op(cell_queues_check_size(), OP_EQ, 1);
+  cell_queues_reclaim_memory();
+
+  tt_assert(c1->marked_for_close);
+  tt_assert(c2->marked_for_close);
+  tt_assert(! c3->marked_for_close);
+  tt_assert(! c4->marked_for_close);
+  tt_int_op(cell_queues_get_total_allocation(), OP_EQ, 0);
+
+ done:
+  circuit_free(c1);
+  circuit_free(c2);
+  circuit_free(c3);
+  circuit_free(c4);
+
+  UNMOCK(circuit_mark_for_close_);
+  monotime_disable_test_mocking();
+}
+
 struct testcase_t oom_tests[] = {
   { "circbuf", test_oom_circbuf, TT_FORK, NULL, NULL },
   { "streambuf", test_oom_streambuf, TT_FORK, NULL, NULL },
+  { "idle_circuits", test_oom_idle_circuits, TT_FORK, NULL, NULL },
   END_OF_TESTCASES
 };

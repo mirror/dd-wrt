@@ -5837,6 +5837,20 @@ on the public Tor network.</p></div>
 </p>
 </dd>
 <dt class="hdlist1">
+<a id="AuthDirHSDir"></a> <strong>AuthDirHSDir</strong> <em>AddressPattern&#8230;</em>
+</dt>
+<dd>
+<p>
+    Authoritative directories only. A set of address patterns for relays that
+    this authority always votes the HSDir flag for, whether or not they meet
+    the usual requirements for it, as long as they are directory caches
+    (<strong>DirCache</strong>). A <strong>!striphsdir</strong> entry in the <strong>approved-routers</strong> file
+    or MiddleOnly still takes precedence. Only the relay&#8217;s IPv4 address is
+    matched. To select relays by identity instead of by address, use
+    <strong>!pinhsdir</strong> in the <strong>approved-routers</strong> file.
+</p>
+</dd>
+<dt class="hdlist1">
 <a id="AuthDirFastGuarantee"></a> <strong>AuthDirFastGuarantee</strong> <em>N</em> <strong>bytes</strong>|<strong>KBytes</strong>|<strong>MBytes</strong>|<strong>GBytes</strong>|<strong>TBytes</strong>|<strong>KBits</strong>|<strong>MBits</strong>|<strong>GBits</strong>|<strong>TBits</strong>
 </dt>
 <dd>
@@ -7362,7 +7376,9 @@ a short history of bandwidth usage, as produced in the server
     If it is <strong>!badexit</strong>, then the authority will vote for it to receive a
     BadExit flag, indicating that it shouldn&#8217;t be used for traffic leaving
     the Tor network.  If it is <strong>!middleonly</strong>, then the authority will
-    vote for it to only be used in the middle of circuits.
+    vote for it to only be used in the middle of circuits. If it is
+    <strong>!pinhsdir</strong>, then the authority will always vote for it to receive the
+    HSDir flag, as with <strong>AuthDirHSDir</strong>.
     (Neither rejected nor invalid relays are included in the consensus.)
 </p>
 </dd>
