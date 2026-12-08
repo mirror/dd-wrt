@@ -78,7 +78,6 @@ $(call allow-override,AR,$(CROSS_COMPILE)ar)
 $(call allow-override,LD,$(CROSS_COMPILE)ld)
 $(call allow-override,CXX,$(CROSS_COMPILE)g++)
 $(call allow-override,STRIP,$(CROSS_COMPILE)strip)
-
 # Host versions aren't prefixed
 $(call allow-override,HOSTAR,ar)
 $(call allow-override,HOSTCC,gcc)
@@ -90,8 +89,8 @@ $(call allow-override,LLC,llc)
 $(call allow-override,LLVM_CONFIG,llvm-config)
 $(call allow-override,LLVM_OBJCOPY,llvm-objcopy)
 $(call allow-override,LLVM_STRIP,llvm-strip)
-
 endif
+
 
 CC_NO_CLANG := $(shell $(CC) -dM -E -x c /dev/null | grep -Fq "__clang__"; echo $$?)
 HOSTCC_NO_CLANG := $(shell $(HOSTCC) -dM -E -x c /dev/null | grep -Fq "__clang__"; echo $$?)
