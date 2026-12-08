@@ -318,9 +318,9 @@ reload:
 
 	ret = -EMSGSIZE;
 	if (call->tx_total_len != -1) {
-		if (len - copied > call->tx_total_len)
+		if (len > call->tx_total_len)
 			goto maybe_error;
-		if (!more && len - copied != call->tx_total_len)
+		if (!more && len != call->tx_total_len)
 			goto maybe_error;
 	}
 
@@ -343,7 +343,7 @@ reload:
 			 * the security header is going to be in the padded
 			 * region (enc blocksize), but the trailer is not.
 			 */
-			remain = more ? INT_MAX : msg_data_left(msg);
+			remain = more ? INT_MAX : len;
 			ret = call->conn->security->how_much_data(call, remain,
 								  &bufsize, &chunk, &offset);
 			if (ret < 0)
@@ -387,9 +387,11 @@ reload:
 		sp = rxrpc_skb(skb);
 
 		/* append next segment of data to the current buffer */
-		if (msg_data_left(msg) > 0) {
+		if (len > 0) {
 			int copy = skb_tailroom(skb);
 			ASSERTCMP(copy, >, 0);
+			if (copy > len)
+				copy = len;
 			if (copy > msg_data_left(msg))
 				copy = msg_data_left(msg);
 			if (copy > sp->remain)
@@ -403,6 +405,7 @@ reload:
 			sp->remain -= copy;
 			skb->mark += copy;
 			copied += copy;
+			len -= copy;
 			if (call->tx_total_len != -1)
 				call->tx_total_len -= copy;
 		}
@@ -414,7 +417,7 @@ reload:
 
 		/* add the packet to the send queue if it's now full */
 		if (sp->remain <= 0 ||
-		    (msg_data_left(msg) == 0 && !more)) {
+		    (len == 0 && !more)) {
 			struct rxrpc_connection *conn = call->conn;
 			uint32_t seq;
 
@@ -424,7 +427,7 @@ reload:
 			sp->hdr._rsvd	= 0;
 			sp->hdr.flags	= conn->out_clientflag;
 
-			if (msg_data_left(msg) == 0 && !more)
+			if (len == 0 && !more)
 				sp->hdr.flags |= RXRPC_LAST_PACKET;
 			else if (call->tx_top - call->tx_hard_ack <
 				 call->tx_winsize)
@@ -435,12 +438,12 @@ reload:
 				goto out_unlock;
 
 			ret = rxrpc_queue_packet(rx, call, skb,
-						 !msg_data_left(msg) && !more,
+						 len == 0 && !more,
 						 notify_end_tx);
 			/* Should check for failure here */
 			call->tx_pending = NULL;
 		}
-	} while (msg_data_left(msg) > 0);
+	} while (len > 0 && msg_data_left(msg) > 0);
 
 success:
 	ret = copied;
@@ -781,7 +784,6 @@ error_release_sock:
  * @sock: The socket the call is on
  * @call: The call to send data through
  * @msg: The data to send
- * @len: The amount of data to send
  * @notify_end_tx: Notification that the last packet is queued.
  *
  * Allow a kernel service to send data on a call.  The call must be in an state
@@ -790,8 +792,7 @@ error_release_sock:
  * more data to come, otherwise this data will end the transmission phase.
  */
 int rxrpc_kernel_send_data(struct socket *sock, struct rxrpc_call *call,
-			   struct msghdr *msg, size_t len,
-			   rxrpc_notify_end_tx_t notify_end_tx)
+			   struct msghdr *msg, rxrpc_notify_end_tx_t notify_end_tx)
 {
 	int ret;
 
@@ -800,31 +801,47 @@ int rxrpc_kernel_send_data(struct socket *sock, struct rxrpc_call *call,
 	ASSERTCMP(msg->msg_name, ==, NULL);
 	ASSERTCMP(msg->msg_control, ==, NULL);
 
-	mutex_lock(&call->user_mutex);
+	for (;;) {
+		mutex_lock(&call->user_mutex);
 
-	_debug("CALL %d USR %lx ST %d on CONN %p",
-	       call->debug_id, call->user_call_ID, call->state, call->conn);
+		_debug("CALL %d USR %lx ST %d on CONN %p",
+		       call->debug_id, call->user_call_ID, call->state, call->conn);
 
-	switch (READ_ONCE(call->state)) {
-	case RXRPC_CALL_CLIENT_SEND_REQUEST:
-	case RXRPC_CALL_SERVER_ACK_REQUEST:
-	case RXRPC_CALL_SERVER_SEND_REPLY:
-		ret = rxrpc_send_data(rxrpc_sk(sock->sk), call, msg, len,
-				      notify_end_tx);
-		goto out;
-	case RXRPC_CALL_COMPLETE:
-		read_lock_bh(&call->state_lock);
-		ret = call->error;
-		read_unlock_bh(&call->state_lock);
-		break;
-	default:
-		/* Request phase complete for this client call */
-		trace_rxrpc_rx_eproto(call, 0, tracepoint_string("late_send"));
-		ret = -EPROTO;
+		switch (READ_ONCE(call->state)) {
+		case RXRPC_CALL_CLIENT_SEND_REQUEST:
+		case RXRPC_CALL_SERVER_ACK_REQUEST:
+		case RXRPC_CALL_SERVER_SEND_REPLY:
+			ret = rxrpc_send_data(rxrpc_sk(sock->sk), call, msg,
+					      msg_data_left(msg), notify_end_tx);
+			if (ret < 0)
+				goto out;
+			if (msg_data_left(msg) == 0) {
+				ret = 0;
+				goto out;
+			}
+			if (ret == 0) {
+				ret = -EIO;
+				goto out;
+			}
+			continue;
+		case RXRPC_CALL_COMPLETE:
+			read_lock_bh(&call->state_lock);
+			ret = call->error;
+			read_unlock_bh(&call->state_lock);
+			if (!ret && msg_data_left(msg))
+				ret = -EIO;
+			break;
+		default:
+			/* Request phase complete for this client call */
+			trace_rxrpc_rx_eproto(call, 0, tracepoint_string("late_send"));
+			ret = -EPROTO;
+			break;
+		}
+
+		mutex_unlock(&call->user_mutex);
 		break;
 	}
 
-	mutex_unlock(&call->user_mutex);
 out:
 	_leave(" = %d", ret);
 	return ret;

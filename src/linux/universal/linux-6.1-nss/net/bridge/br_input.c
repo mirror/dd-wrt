@@ -264,10 +264,10 @@ static int br_handle_local_finish(struct net *net, struct sock *sk, struct sk_bu
 	struct net_bridge_port *p = br_port_get_rcu(skb->dev);
 
 	if (p->state != BR_STATE_DISABLED)
-	__br_handle_local_finish(skb);
+		__br_handle_local_finish(skb);
+	kfree_skb(skb);
 
-	/* return 1 to signal the okfn() was called so it's ok to use the skb */
-	return 1;
+	return 0;
 }
 
 static int nf_hook_bridge_pre(struct sk_buff *skb, struct sk_buff **pskb)
@@ -355,6 +355,7 @@ static rx_handler_result_t br_handle_frame(struct sk_buff **pskb)
 	struct net_bridge_port *p;
 	struct sk_buff *skb = *pskb;
 	const unsigned char *dest = eth_hdr(skb)->h_dest;
+	struct brnf_net *brnet;
 
 	if (unlikely(skb->pkt_type == PACKET_LOOPBACK))
 		return RX_HANDLER_PASS;
@@ -427,7 +428,9 @@ static rx_handler_result_t br_handle_frame(struct sk_buff **pskb)
 		 *   - returns = 0 (stolen/nf_queue)
 		 * Thus return 1 from the okfn() to signal the skb is ok to pass
 		 */
-		if (BR_HOOK(NFPROTO_BRIDGE, NF_BR_LOCAL_IN,
+		brnet = net_generic(dev_net(skb->dev), brnf_net_id);
+
+		if (!br_netfilter_run_hooks(brnet) || BR_HOOK(NFPROTO_BRIDGE, NF_BR_LOCAL_IN,
 			    dev_net(skb->dev), NULL, skb, skb->dev, NULL,
 			    br_handle_local_finish) == 1) {
 			return RX_HANDLER_PASS;
