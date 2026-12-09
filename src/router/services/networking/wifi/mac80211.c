@@ -2773,6 +2773,7 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 	const int istls = nvhas(akm, "tls");
 	const int isttls = nvhas(akm, "ttls");
 	const int ismesh = nvram_nmatch("mesh", "%s_mode", prefix) || nvram_nmatch("mesh_sta", "%s_mode", prefix);
+	const int ismesh_sta = nvram_nmatch("mesh_sta", "%s_mode", prefix);
 	if (ispsk)
 		nvram_nseti(1, "%s_psk", prefix);
 	if (ispsk2)
@@ -2792,12 +2793,10 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 			led_control(LED_SEC1, LED_ON);
 		sprintf(fstr, "/tmp/wifi/%s_wpa_supplicant.conf", prefix);
 		FILE *fp = fopencreate(fstr, "wb");
-		if (!ismesh) {
-			if (isadhoc)
-				fprintf(fp, "ap_scan=2\n");
-			else if (!ismesh)
-				fprintf(fp, "ap_scan=1\n");
-		}
+		if (isadhoc)
+			fprintf(fp, "ap_scan=2\n");
+		else if (!ismesh || ismesh_sta)
+			fprintf(fp, "ap_scan=1\n");
 		fprintf(fp, "ctrl_interface=/var/run/wpa_supplicant\n");
 		fprintf(fp, "fast_reauth=1\n");
 		fprintf(fp, "eapol_version=%s\n", nvram_default_get(eapol, "1"));
@@ -2864,6 +2863,8 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 		fprintf(fp, "\tssid=\"%s\"\n", ssidoverride);
 		if (isadhoc || ismesh) {
 			supplicant_common_mesh(fp, prefix, ssidoverride, isadhoc, ismesh);
+			if (ismesh_sta)
+				fprintf(fp, "\tscan_ssid=1\n");
 		} else {
 			addbssid(fp, prefix);
 			fprintf(fp, "\tscan_ssid=1\n");
@@ -2927,7 +2928,7 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 			fprintf(fp, "\tieee80211w=0\n");
 	#endif
 		if (!is_morse_micro(prefix)) {
-			if (ismesh)
+			if (ismesh && !ismesh_sta)
 				fprintf(fp, "\tnoscan=1\n");
 		}
 		if (!*pwstring) {
@@ -3043,12 +3044,10 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 		sprintf(fstr, "/tmp/wifi/%s_wpa_supplicant.conf", prefix);
 		FILE *fp = fopencreate(fstr, "wb");
 		fprintf(fp, "ctrl_interface=/var/run/wpa_supplicant\n");
-		if (!ismesh) {
-			if (isadhoc)
-				fprintf(fp, "ap_scan=2\n");
-			else if (!ismesh)
-				fprintf(fp, "ap_scan=1\n");
-		}
+		if (isadhoc)
+			fprintf(fp, "ap_scan=2\n");
+		else if (!ismesh || ismesh_sta)
+			fprintf(fp, "ap_scan=1\n");
 		char *netmode = nvram_nget("%s_net_mode", prefix);
 		char *channelbw = nvram_nget("%s_channelbw", prefix);
 		fprintf(fp, "network={\n");
@@ -3106,6 +3105,8 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 	#endif
 		if (ismesh || isadhoc) {
 			supplicant_common_mesh(fp, prefix, ssidoverride, isadhoc, ismesh);
+			if (ismesh_sta)
+				fprintf(fp, "\tscan_ssid=1\n");
 		} else {
 			addbssid(fp, prefix);
 			fprintf(fp, "\tscan_ssid=1\n");
@@ -3325,8 +3326,8 @@ skip:;
 				if (nvram_match(wmode, "sta") || nvram_match(wmode, "wdssta") ||
 				    nvram_match(wmode, "wdssta_mtik") || wet || nvram_match(wmode, "infra") ||
 				    nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta")) {
-					if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") ||
-					     nvram_match(wmode, "wdsta_mtik") || wet) &&
+					if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") ||
+					     nvram_match(wmode, "mesh_sta") || nvram_match(wmode, "wdsta_mtik") || wet) &&
 					    nvram_matchi(bridged, 1)) {
 						log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P",
 							 pid, "-b", getBridge(dev, tmp), background, "-Dnl80211", subinterface,
@@ -3411,7 +3412,8 @@ void post_hostapd_actions(int count)
 					goto skip;
 				sprintf(ctrliface, "/var/run/hostapd/%s.%d", dev, ctrl);
 				sprintf(fstr, "/tmp/wifi/%s_wpa_supplicant.conf", dev);
-				if (!nvram_match(wmode, "mesh") && !nvram_match(wmode, "mesh_sta") && !nvram_match(wmode, "infra")) {
+				if (!nvram_match(wmode, "mesh") && !nvram_match(wmode, "mesh_sta") &&
+				    !nvram_match(wmode, "infra")) {
 					if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "wdsta_mtik") || wet) &&
 					    nvram_matchi(bridged, 1))
 						log_eval(is_morse_micro(dev) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid,
