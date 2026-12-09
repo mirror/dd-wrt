@@ -301,14 +301,13 @@ static void otto_l2_838x_fill_entry(u32 r[], struct otto_l2_entry *e)
 				e->vid = e->rvid;
 			}
 			e->age = (r[0] >> 17) & 0x3;
-			e->valid = true;
 
-			/* A valid entry has one of multi-cast, aging, sa/da-blocking,
-			 * next-hop or static entry bit set
+			/* With no valid bit, a unicast entry is in use if it ages,
+			 * blocks, is static or is a next hop (Realtek GPL SDK, dal_maple_l2.c)
 			 */
-			if (!(r[0] & 0x007c0000) && !(r[1] & 0xd0000000))
-				e->valid = false;
-			else
+			e->valid = e->age || e->block_sa || e->block_da ||
+				   e->is_static || e->next_hop;
+			if (e->valid)
 				e->type = L2_UNICAST;
 		} else { /* L2 multicast */
 			pr_debug("Got L2 MC entry: %08x %08x %08x\n", r[0], r[1], r[2]);
@@ -348,7 +347,7 @@ static void otto_l2_838x_fill_row(u32 r[], struct otto_l2_entry *e)
 		/* Is it a unicast entry? check multicast bit */
 		if (!(e->mac[0] & 1)) {
 			r[0] |= e->is_static ? BIT(19) : 0;
-			r[0] |= (e->port & 0x3f) << 12;
+			r[0] |= (e->port & 0x1f) << 12;
 			r[0] |= e->vid;
 			r[1] |= e->block_da ? BIT(30) : 0;
 			r[1] |= e->block_sa ? BIT(31) : 0;
@@ -882,7 +881,8 @@ int otto_l2_839x_fast_age(struct otto_dsa_priv *priv, int port, int vid)
 	u32 val;
 	int err;
 
-	val = BIT(28) | BIT(25) | (port << 6);
+	/* STS, PORT_CMP and ENTRY_TYPE: only dynamic unicast entries of the port */
+	val = BIT(28) | BIT(25) | BIT(24) | (port << 6);
 	if (vid >= 0)
 		val |= BIT(26) | (vid << 12);
 
@@ -1325,6 +1325,7 @@ int otto_l2_930x_fast_age(struct otto_dsa_priv *priv, int port, int vid)
 
 	val = 0;
 	val |= BIT(26); /* compare port id */
+	val |= BIT(24); /* entry type: dynamic only */
 	val |= BIT(30); /* status - trigger flush */
 	if (vid >= 0) {
 		val |= BIT(28); /* compare VID */
@@ -1766,6 +1767,7 @@ int otto_l2_931x_fast_age(struct otto_dsa_priv *priv, int port, int vid)
 	val = 0;
 	val |= port << 11;
 	val |= BIT(24); /* compare port id */
+	val |= BIT(22); /* entry type: dynamic only */
 	val |= BIT(28); /* status - trigger flush */
 	if (vid >= 0) {
 		err = regmap_write(priv->map, RTL931X_L2_TBL_FLUSH_CTRL + 4, vid << 20);
