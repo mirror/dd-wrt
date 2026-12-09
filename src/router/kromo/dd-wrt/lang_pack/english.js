@@ -3251,6 +3251,7 @@ wl_basic.wdsap="AP (WDS)";
 wl_basic.wdsap_mtik="AP (Mikrotik WDS)";
 wl_basic.apup="AP (WDS + APuP)";
 wl_basic.mesh="Mesh / 802.11s";
+wl_basic.mesh_client="Mesh / 802.11s (Client)";
 wl_basic.fw_type="Firmware Type";
 wl_basic.tdma="TDMA";
 wl_basic.mixed="Mixed";
