@@ -490,7 +490,8 @@ static int can_not_scan(char *prefix)
 		*p = 0;
 	if (nvram_nmatch("sta", "%s_mode", base) || nvram_nmatch("wdssta", "%s_mode", base) ||
 	    nvram_nmatch("wet", "%s_mode", base) || nvram_nmatch("mesh", "%s_mode", base) ||
-	    nvram_nmatch("infra", "%s_mode", base) || nvram_nmatch("wdssta_mtik", "%s_mode", base)) {
+	    nvram_nmatch("mesh_sta", "%s_mode", base) || nvram_nmatch("infra", "%s_mode", base) ||
+	    nvram_nmatch("wdssta_mtik", "%s_mode", base)) {
 		return 0;
 	}
 	if (is_wil6210(prefix)) {

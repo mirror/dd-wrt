@@ -135,14 +135,14 @@ int is_supplicant(const char *prefix)
 {
 	char sta[16];
 	sprintf(sta, "%s_mode", prefix);
-	return is_station(prefix) || nvram_match(sta, "mesh");
+	return is_station(prefix) || nvram_match(sta, "mesh") || nvram_match(sta, "mesh_sta");
 }
 
 int is_mesh(const char *prefix)
 {
 	char sta[16];
 	sprintf(sta, "%s_mode", prefix);
-	return nvram_match(sta, "mesh");
+	return nvram_match(sta, "mesh") || nvram_match(sta, "mesh_sta");
 }
 
 EJ_VISIBLE void ej_show_routing(webs_t wp, int argc, char_t **argv)
@@ -794,7 +794,7 @@ static void show_security_prefix(webs_t wp, int argc, char_t **argv, char *prefi
 			websWrite(wp, "<option value=\"radius\" %s>%s</option>\n", selmatch(var, "radius", "selected=\"selected\""),
 				  wpa_enc_label(buf, sizeof(buf), "radius"));
 		}
-		if (!nvram_match(sta, "mesh") && cantkip(prefix) && !has_6ghz(prefix))
+		if (!nvram_match(sta, "mesh") && !nvram_match(sta, "mesh_sta") && cantkip(prefix) && !has_6ghz(prefix))
 			websWrite(wp, "<option value=\"wep\" %s>%s</option>\n", selmatch(var, "wep", "selected=\"selected\""),
 				  wpa_enc_label(buf, sizeof(buf), "wep"));
 	}
@@ -1131,7 +1131,7 @@ static void show_channel(webs_t wp, char *dev, char *prefix, int type)
 	sprintf(wl_net_mode, "%s_net_mode", prefix);
 	if (nvram_match(wl_net_mode, "disabled"))
 		return;
-	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh")) {
+	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh") || nvram_match(wl_mode, "mesh_sta")) {
 		char wl_channel[16];
 		char wl_channel2[16];
 		char wl_wchannel[16];
@@ -1233,7 +1233,8 @@ static void show_channel(webs_t wp, char *dev, char *prefix, int type)
 			int offset = get_freqoffset(prefix);
 			int poffset = wifi_gettxpoweroffset(prefix);
 			// int cnt = getchannelcount ();
-			if (!nvram_nmatch("mesh", "%s_mode", prefix) && !nvram_nmatch("infra", "%s_mode", prefix))
+			if (!nvram_nmatch("mesh", "%s_mode", prefix) && !nvram_nmatch("mesh_sta", "%s_mode", prefix) &&
+			    !nvram_nmatch("infra", "%s_mode", prefix))
 				websWrite(wp, "document.write(\"<option value=\\\"0\\\" %s>\" + share.auto + \"</option>\");\n",
 					  !strcmp(wlc, "0") ? "selected=\\\"selected\\\"" : "");
 			int i = 0;
@@ -2652,7 +2653,8 @@ static int show_virtualssid(webs_t wp, char *prefix)
 #endif
 #ifdef HAVE_MADWIFI
 
-		if (is_ap(var) || nvram_nmatch("mesh", "%s_mode", var) || nvram_nmatch("infra", "%s_mode", var)) {
+		if (is_ap(var) || nvram_nmatch("mesh", "%s_mode", var) || nvram_nmatch("mesh_sta", "%s_mode", var) ||
+		    nvram_nmatch("infra", "%s_mode", var)) {
 			sprintf(power, "%s_maxassoc", var);
 			websWrite(wp, "<div class=\"setting\">\n");
 			show_caption(wp, "label", "wl_adv.label10", NULL);
@@ -2775,7 +2777,8 @@ static int show_virtualssid(webs_t wp, char *prefix)
 			sprintf(ssid, "%s_ap_isolate", var);
 			showRadio(wp, "wl_adv.label11", ssid);
 	#ifdef HAVE_MADWIFI
-			if (is_ap(var) || nvram_nmatch("mesh", "%s_mode", var) || nvram_nmatch("infra", "%s_mode", var)) {
+			if (is_ap(var) || nvram_nmatch("mesh", "%s_mode", var) || nvram_nmatch("mesh_sta", "%s_mode", var) ||
+			    nvram_nmatch("infra", "%s_mode", var)) {
 				sprintf(power, "%s_maxassoc", var);
 				websWrite(wp, "<div class=\"setting\">\n");
 				show_caption(wp, "label", "wl_adv.label10", NULL);
@@ -3340,6 +3343,10 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 				websWrite(wp,
 					  "document.write(\"<option value=\\\"mesh\\\" %s >\" + wl_basic.mesh + \"</option>\");\n",
 					  nvram_match(wl_mode, "mesh") ? "selected=\\\"selected\\\"" : "");
+				websWrite(
+					wp,
+					"document.write(\"<option value=\\\"mesh_sta\\\" %s >\" + wl_basic.mesh_sta + \"</option>\");\n",
+					nvram_match(wl_mode, "mesh_sta") ? "selected=\\\"selected\\\"" : "");
 			}
 			websWrite(wp, "//]]>\n</script>\n");
 			websWrite(wp, "</select>\n");
@@ -3927,7 +3934,7 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 	#endif
 	#if defined(HAVE_RT2880) && !defined(HAVE_MT76)
 	#else
-	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh"))
+	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh") || nvram_match(wl_mode, "mesh_sta"))
 	#endif
 	{
 		if (has_mimo(prefix) &&
@@ -4316,7 +4323,8 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 		websWrite(wp, "</div>\n");
 	}
 	#ifdef HAVE_MADWIFI
-	if (is_ap(prefix) || nvram_nmatch("infra", "%s_mode", prefix) || nvram_nmatch("mesh", "%s_mode", prefix)) {
+	if (is_ap(prefix) || nvram_nmatch("infra", "%s_mode", prefix) || nvram_nmatch("mesh", "%s_mode", prefix) ||
+	    nvram_nmatch("mesh_sta", "%s_mode", prefix)) {
 		sprintf(power, "%s_maxassoc", prefix);
 		websWrite(wp, "<div class=\"setting\">\n");
 		show_caption(wp, "label", "wl_adv.label10", NULL);
@@ -4451,6 +4459,10 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 				websWrite(wp,
 					  "document.write(\"<option value=\\\"mesh\\\" %s >\" + wl_basic.mesh + \"</option>\");\n",
 					  nvram_match(wl_mode, "mesh") ? "selected=\\\"selected\\\"" : "");
+				websWrite(
+					wp,
+					"document.write(\"<option value=\\\"mesh_sta\\\" %s >\" + wl_basic.mesh_sta + \"</option>\");\n",
+					nvram_match(wl_mode, "mesh_sta") ? "selected=\\\"selected\\\"" : "");
 			}
 	#endif
 	#ifndef HAVE_BUFFALO
@@ -4718,7 +4730,7 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 
 		#if defined(HAVE_RT2880) && !defined(HAVE_MT76)
 		#else
-	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh"))
+	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh") || nvram_match(wl_mode, "mesh_sta"))
 		#endif
 	{
 		if (has_mimo(prefix) &&
@@ -5054,7 +5066,7 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 		#if defined(HAVE_RT2880) && !defined(HAVE_MT76)
 	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "apsta") || nvram_match(wl_mode, "apstawet"))
 		#else
-	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh"))
+	if (is_ap(prefix) || nvram_match(wl_mode, "infra") || nvram_match(wl_mode, "mesh") || nvram_match(wl_mode, "mesh_sta"))
 		#endif
 	{
 		// ssid broadcast
@@ -5157,7 +5169,7 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 			#endif // ! HAVE MAKSAT
 
 	if (has_mesh(prefix)) {
-		if (nvram_nmatch("mesh", "%s_mode", prefix)) {
+		if (nvram_nmatch("mesh", "%s_mode", prefix) || nvram_nmatch("mesh_sta", "%s_mode", prefix)) {
 			websWrite(
 				wp,
 				"<fieldset><legend><script type=\"text/javascript\">Capture(wl_basic.mesh_settings)</script></legend>");
@@ -5727,7 +5739,8 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 		websWrite(wp, "</div>\n");
 	}
 	#ifdef HAVE_MADWIFI
-	if (is_ap(prefix) || nvram_nmatch("infra", "%s_mode", prefix) || nvram_nmatch("mesh", "%s_mode", prefix)) {
+	if (is_ap(prefix) || nvram_nmatch("infra", "%s_mode", prefix) || nvram_nmatch("mesh", "%s_mode", prefix) ||
+	    nvram_nmatch("mesh_sta", "%s_mode", prefix)) {
 		sprintf(power, "%s_maxassoc", prefix);
 		websWrite(wp, "<div class=\"setting\">\n");
 		show_caption(wp, "label", "wl_adv.label10", NULL);
@@ -6005,7 +6018,7 @@ static int aponly(const char *prefix)
 
 static int nomesh(const char *prefix)
 {
-	return (!nvram_nmatch("mesh", "%s_mode", prefix));
+	return (!nvram_nmatch("mesh", "%s_mode", prefix) && !nvram_nmatch("mesh_sta", "%s_mode", prefix));
 }
 
 static int aponly_wpa3(const char *prefix)
