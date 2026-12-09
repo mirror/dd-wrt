@@ -820,7 +820,7 @@ void setupSupplicant(const char *prefix, char *ssidoverride)
 		fclose(fp);
 		sprintf(psk, "-i%s", prefix);
 	#ifdef HAVE_RELAYD
-		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "wdssta_mtik")) &&
+		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") || nvram_match(wmode, "wdssta_mtik")) &&
 		    nvram_matchi(bridged, 1))
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, "-b",
 				 getBridge(prefix, tmp), background, driver, psk, "-c", fstr);
@@ -828,7 +828,7 @@ void setupSupplicant(const char *prefix, char *ssidoverride)
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, background, driver,
 				 psk, "-c", fstr);
 	#else
-		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "wet") || nvram_match(wmode, "mesh") ||
+		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "wet") || nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") ||
 		     nvram_match(wmode, "wdssta_mtik")) &&
 		    nvram_matchi(bridged, 1))
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, "-b",
@@ -867,14 +867,14 @@ void setupSupplicant(const char *prefix, char *ssidoverride)
 		eval("iwpriv", prefix, "hostroaming", "2");
 	#ifdef HAVE_RELAYD
 		if (nvram_matchi(bridged, 1) &&
-		    (nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "wdssta_mtik")))
+		    (nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") || nvram_match(wmode, "wdssta_mtik")))
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, "-b",
 				 nvram_safe_get("lan_ifname"), background, driver, psk, "-c", fstr);
 		else
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, background, driver,
 				 psk, "-c", fstr);
 	#else
-		if (nvram_matchi(bridged, 1) && (nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") ||
+		if (nvram_matchi(bridged, 1) && (nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh")  || nvram_match(wmode, "mesh_sta") ||
 						 nvram_match(wmode, "wdssta_mtik") || nvram_match(wmode, "wet")))
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, "-b",
 				 nvram_safe_get("lan_ifname"), background, driver, psk, "-c", fstr);
@@ -936,7 +936,7 @@ void setupSupplicant(const char *prefix, char *ssidoverride)
 		fclose(fp);
 		sprintf(psk, "-i%s", prefix);
 	#ifdef HAVE_RELAYD
-		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "wdssta_mtik")) &&
+		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") || nvram_match(wmode, "wdssta_mtik")) &&
 		    nvram_matchi(bridged, 1))
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, "-b",
 				 getBridge(prefix, tmp), background, driver, psk, "-c", fstr);
@@ -944,7 +944,7 @@ void setupSupplicant(const char *prefix, char *ssidoverride)
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, background, driver,
 				 psk, "-c", fstr);
 	#else
-		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "wet") || nvram_match(wmode, "mesh") ||
+		if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "wet") || nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") ||
 		     nvram_match(wmode, "wdssta_mtik")) &&
 		    nvram_matchi(bridged, 1))
 			log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid, "-b",
@@ -1023,7 +1023,7 @@ static void checkhostapd(char *ifname, int force)
 	int sup = 0;
 	char fname[32];
 	FILE *fp = NULL;
-	if (nvram_nmatch("mesh", "%s_mode", ifname) || nvram_nmatch("sta", "%s_mode", ifname) ||
+	if (nvram_nmatch("mesh", "%s_mode", ifname) || nvram_nmatch("mesh_sta", "%s_mode", ifname) || nvram_nmatch("sta", "%s_mode", ifname) ||
 	    nvram_nmatch("wdssta", "%s_mode", ifname) || nvram_nmatch("wdssta_mtik", "%s_mode", ifname) ||
 	    nvram_nmatch("infra", "%s_mode", ifname))
 		sup = 1;

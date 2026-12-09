@@ -67,8 +67,8 @@ static int cur_iht;
 static char *cur_caps;
 void check_cryptomod(const char *prefix);
 
-void setupHostAP_ath9k(char *maininterface, int isfirst, int vapid, int aoss);
-static void setupSupplicant_ath9k(const char *prefix, char *ssidoverride, int isadhoc);
+void mac80211_setuphostap(char *maininterface, int isfirst, int vapid, int aoss);
+static void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadhoc);
 void setupHostAP_generic_ath9k(const char *prefix, FILE *fp, int isrepeater, int aoss);
 
 	#ifndef HAVE_SUPERCHANNEL
@@ -305,7 +305,7 @@ void mesh_params_main(int argc, char *argv[])
 		if (nvram_nmatch("disabled", "%s_mode", dev))
 			continue;
 		sleep(3);
-		if (nvram_nmatch("mesh", "%s_mode", dev))
+		if (nvram_nmatch("mesh", "%s_mode", dev) || nvram_nmatch("mesh_sta", "%s_mode", dev))
 			set_mesh_params(dev);
 		char vifs[32];
 		sprintf(vifs, "wlan%d_vifs", i);
@@ -313,7 +313,7 @@ void mesh_params_main(int argc, char *argv[])
 		foreach(var, vaps, next) {
 			if (nvram_nmatch("disabled", "%s_mode", var))
 				continue;
-			if (nvram_nmatch("mesh", "%s_mode", var))
+			if (nvram_nmatch("mesh", "%s_mode", var) || nvram_nmatch("mesh_sta", "%s_mode", var))
 				set_mesh_params(var);
 		}
 	}
@@ -495,7 +495,7 @@ void configure_single_mac80211(int count)
 	} else if (!strcmp(apm, "wdssta_mtik")) {
 		eval("iw", wif, "interface", "add", dev, "type", "managed", "4addr", "on", "mtikwds", "on");
 		strcpy(primary, dev);
-	} else if (!strcmp(apm, "mesh")) {
+	} else if (!strcmp(apm, "mesh") || !strcmp(apm, "mesh_sta")) {
 		char akm[32];
 		sprintf(akm, "%s_akm", dev);
 		nvram_default_get(akm, "disabled");
@@ -616,8 +616,8 @@ void configure_single_mac80211(int count)
 	// setup encryption
 	int isfirst = 1;
 	if (strcmp(apm, "sta") && strcmp(apm, "wdssta") && strcmp(apm, "wdssta_mtik") && strcmp(apm, "wet") &&
-	    strcmp(apm, "infra") && strcmp(apm, "mesh") && strcmp(apm, "tdma")) {
-		setupHostAP_ath9k(dev, isfirst, 0, 0);
+	    strcmp(apm, "infra") && strcmp(apm, "mesh") && strcmp(apm, "mesh_sta") && strcmp(apm, "tdma")) {
+		mac80211_setuphostap(dev, isfirst, 0, 0);
 		isfirst = 0;
 	} else {
 		char *clonename = "def_whwaddr";
@@ -630,7 +630,7 @@ void configure_single_mac80211(int count)
 		//              char akm[32];
 		//              sprintf(akm, "%s_akm", dev);
 		//              if (strcmp(apm, "infra") || nvhas(akm, "psk") || nvhas(akm, "psk2") || nvhas(akm, "psk3"))
-		setupSupplicant_ath9k(dev, NULL, isadhoc);
+		mac80211_setupsupplicant(dev, NULL, isadhoc);
 	}
 	char *vifs = nvram_safe_get(wifivifs);
 	int countvaps = 1;
@@ -651,10 +651,10 @@ void configure_single_mac80211(int count)
 				continue;
 			}
 			// create the first main hostapd interface when this is repeater mode
-			if (!nvram_nmatch("mesh", "%s_mode", var)) {
+			if (!nvram_nmatch("mesh", "%s_mode", var) && !nvram_nmatch("mesh_sta", "%s_mode", var)) {
 				if (isfirst)
 					eval("iw", wif, "interface", "add", var, "type", "managed");
-				setupHostAP_ath9k(dev, isfirst, counter, 0);
+				mac80211_setuphostap(dev, isfirst, counter, 0);
 			} else {
 				char akm[32];
 				sprintf(akm, "%s_akm", var);
@@ -663,7 +663,7 @@ void configure_single_mac80211(int count)
 				else
 					eval("iw", wif, "interface", "add", var, "type", "mp", "mesh_id",
 					     nvram_nget("%s_ssid", var));
-				setupSupplicant_ath9k(var, NULL, 0);
+				mac80211_setupsupplicant(var, NULL, 0);
 			}
 	#ifdef HAVE_IPQ6018
 			eval("tc", "qdisc", "replace", "dev", var, "root", "noqueue");
@@ -2026,7 +2026,7 @@ extern char *hostapd_eap_get_types(void);
 extern void addWPS(FILE *fp, const char *prefix, int configured);
 extern void setupHS20(FILE *fp, char *prefix);
 void setupHostAPPSK(FILE *fp, const char *prefix, int isfirst);
-void setupHostAP_ath9k(char *maininterface, int isfirst, int vapid, int aoss)
+void mac80211_setuphostap(char *maininterface, int isfirst, int vapid, int aoss)
 {
 	#ifdef HAVE_REGISTER
 	if (!isregistered())
@@ -2056,7 +2056,7 @@ void setupHostAP_ath9k(char *maininterface, int isfirst, int vapid, int aoss)
 		sprintf(ifname, "%s", maininterface);
 	} else {
 		sprintf(ifname, "%s.%d", maininterface, vapid);
-		if (!nvram_nmatch("mesh", "%s_mode", maininterface))
+		if (!nvram_nmatch("mesh", "%s_mode", maininterface) && !nvram_nmatch("mesh_sta", "%s_mode", maininterface))
 			isrepeater = 1;
 	}
 	#ifdef HAVE_WZRHPAG300NH
@@ -2744,7 +2744,7 @@ void addbssid(FILE *fp, const char *prefix);
 void eap_sta_key_mgmt(FILE *fp, const char *prefix);
 void eap_sta_config(FILE *fp, const char *prefix, char *ssidoverride, int addvht);
 
-void setupSupplicant_ath9k(const char *prefix, char *ssidoverride, int isadhoc)
+void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadhoc)
 {
 	#ifdef HAVE_REGISTER
 	if (!isregistered())
@@ -2772,7 +2772,7 @@ void setupSupplicant_ath9k(const char *prefix, char *ssidoverride, int isadhoc)
 	const int ispeap = nvhas(akm, "peap");
 	const int istls = nvhas(akm, "tls");
 	const int isttls = nvhas(akm, "ttls");
-	const int ismesh = nvram_nmatch("mesh", "%s_mode", prefix);
+	const int ismesh = nvram_nmatch("mesh", "%s_mode", prefix) || nvram_nmatch("mesh_sta", "%s_mode", prefix);
 	if (ispsk)
 		nvram_nseti(1, "%s_psk", prefix);
 	if (ispsk2)
@@ -3271,7 +3271,7 @@ void mac80211_start_supplicant(int count, char *prefix, char **configs, int *con
 		}
 
 		if (strcmp(apm, "sta") && strcmp(apm, "wdssta") && strcmp(apm, "wdssta_mtik") && strcmp(apm, "infra") &&
-		    strcmp(apm, "mesh") && strcmp(apm, "tdma") && strcmp(apm, "wet")) {
+		    strcmp(apm, "mesh") && strcmp(apm, "mesh_sta") && strcmp(apm, "tdma") && strcmp(apm, "wet")) {
 			sprintf(fstr, "/tmp/wifi/%s_hostap.conf", dev);
 			if (!is_morse_micro(dev)) {
 				configs[*configidx] = strdup(fstr);
@@ -3309,7 +3309,7 @@ void mac80211_start_supplicant(int count, char *prefix, char **configs, int *con
 				}
 				sprintf(ctrliface, "/var/run/hostapd/%s.%d", dev, ctrl);
 				sprintf(fstr, "/tmp/wifi/%s_wpa_supplicant.conf", dev);
-				if (nvram_match(wmode, "mesh") || nvram_match(wmode, "infra")) {
+				if (nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") || nvram_match(wmode, "infra")) {
 					/* for mesh mode we dont need ctrl interface since it has a static channel configuration */
 					if (nvram_matchi(bridged, 1))
 						log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P",
@@ -3324,8 +3324,8 @@ skip:;
 				sprintf(fstr, "/tmp/wifi/%s_wpa_supplicant.conf", dev);
 				if (nvram_match(wmode, "sta") || nvram_match(wmode, "wdssta") ||
 				    nvram_match(wmode, "wdssta_mtik") || wet || nvram_match(wmode, "infra") ||
-				    nvram_match(wmode, "mesh")) {
-					if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") ||
+				    nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta")) {
+					if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "mesh") || nvram_match(wmode, "mesh_sta") ||
 					     nvram_match(wmode, "wdsta_mtik") || wet) &&
 					    nvram_matchi(bridged, 1)) {
 						log_eval(is_morse_micro(prefix) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P",
@@ -3392,7 +3392,7 @@ void post_hostapd_actions(int count)
 			background = "-Bddds";
 
 		if ((!strcmp(apm, "sta") || !strcmp(apm, "wdssta") || !strcmp(apm, "wdssta_mtik") || !strcmp(apm, "infra") ||
-		     !strcmp(apm, "mesh") || !strcmp(apm, "tdma") || !strcmp(apm, "wet"))) {
+		     !strcmp(apm, "mesh") || !strcmp(apm, "mesh_sta") || !strcmp(apm, "tdma") || !strcmp(apm, "wet"))) {
 			if (*vifs) {
 				int ctrl = 0;
 				int last = 0;
@@ -3411,7 +3411,7 @@ void post_hostapd_actions(int count)
 					goto skip;
 				sprintf(ctrliface, "/var/run/hostapd/%s.%d", dev, ctrl);
 				sprintf(fstr, "/tmp/wifi/%s_wpa_supplicant.conf", dev);
-				if (!nvram_match(wmode, "mesh") && !nvram_match(wmode, "infra")) {
+				if (!nvram_match(wmode, "mesh") && !nvram_match(wmode, "mesh_sta") && !nvram_match(wmode, "infra")) {
 					if ((nvram_match(wmode, "wdssta") || nvram_match(wmode, "wdsta_mtik") || wet) &&
 					    nvram_matchi(bridged, 1))
 						log_eval(is_morse_micro(dev) ? "wpa_supplicant_s1g" : "wpa_supplicant", "-P", pid,
@@ -3464,7 +3464,7 @@ skip:;
 				char *m2 = nvram_safe_get(mode);
 				char bridged[32];
 				sprintf(bridged, "%s_bridged", var);
-				if (!strcmp(m2, "mesh") || !strcmp(m2, "infra")) {
+				if (!strcmp(m2, "mesh") || !strcmp(m2, "mesh_sta") || !strcmp(m2, "infra")) {
 					sprintf(fstr, "/tmp/wifi/%s_wpa_supplicant.conf", var);
 					sprintf(subinterface, "-i%s", var);
 					if (nvram_matchi(bridged, 1))
