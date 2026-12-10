@@ -570,6 +570,7 @@ void ssdk_uniphy_clock_rate_set(
 		}
 	}
 #endif
+	uniphy_port_clks[clock_type] = of_clk_get_by_name(clock_node, ppe_clk_ids[clock_type]);
 	uniphy_clk = uniphy_port_clks[clock_type];
 	if (!IS_ERR(uniphy_clk)) {
 		if (rate) {
