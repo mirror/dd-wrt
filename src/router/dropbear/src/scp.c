@@ -106,29 +106,6 @@ char *ssh_program = DROPBEAR_PATH_SSH_PROGRAM;
 /* This is used to store the pid of ssh_program */
 pid_t do_cmd_pid = -1;
 
-/* Operates in-place turning dirty text (untrusted potentially containing control
- * characters) into clean text.
- * Only ascii (7 bit) characters are allowed.
- * Set allow_whitespace to allow \n and \t. */
-static void cleantext(char* dirtytext, int allow_whitespace) {
-
-	unsigned int i, j;
-	unsigned char c;
-
-	j = 0;
-	for (i = 0; dirtytext[i] != '\0'; i++) {
-
-		c = (unsigned char)dirtytext[i];
-		/* We can ignore '\r's */
-		if ((c >= ' ' && c <= '~') || (allow_whitespace && (c == '\n' || c == '\t'))) {
-			dirtytext[j] = c;
-			j++;
-		}
-	}
-	/* Null terminate */
-	dirtytext[j] = '\0';
-}
-
 static void
 killchild(int signo)
 {

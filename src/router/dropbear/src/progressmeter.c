@@ -216,6 +216,8 @@ refresh_progress_meter(void)
 	last_update = now;
 }
 
+void cleantext(char* dirtytext, int allow_whitespace);
+
 static void
 update_progress_meter(int ignore)
 {
@@ -234,29 +236,6 @@ update_progress_meter(int ignore)
 	signal(SIGALRM, update_progress_meter);
 	alarm(UPDATE_INTERVAL);
 	errno = save_errno;
-}
-
-/* Operates in-place turning dirty text (untrusted potentially containing control
- * characters) into clean text.
- * Only ascii (7 bit) characters are allowed.
- * Set allow_whitespace to allow \n and \t. */
-static void cleantext(char* dirtytext, int allow_whitespace) {
-
-	unsigned int i, j;
-	unsigned char c;
-
-	j = 0;
-	for (i = 0; dirtytext[i] != '\0'; i++) {
-
-		c = (unsigned char)dirtytext[i];
-		/* We can ignore '\r's */
-		if ((c >= ' ' && c <= '~') || (allow_whitespace && (c == '\n' || c == '\t'))) {
-			dirtytext[j] = c;
-			j++;
-		}
-	}
-	/* Null terminate */
-	dirtytext[j] = '\0';
 }
 
 void
