@@ -128,15 +128,11 @@ static inline void sfe_vlan_undo_parse(struct sk_buff *skb, struct sfe_l2_info *
 	}
 
 	if ((sfe_l2_parse_flag_check(l2_info, SFE_L2_PARSE_FLAGS_VLAN_HW_TAG_SET))) {
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0))
-		skb->vlan_present = 1;
-#else
 		/*
 		 * We will be returning this packet to Linux.
 		 * Hence restore the original skb->vlan_tci and skb->tpid values.
 		 */
 		__vlan_hwaccel_put_tag(skb, htons(l2_info->vlan_hdr[0].tpid), l2_info->vlan_hdr[0].tci);
-#endif
 		return;
 	}
 
@@ -173,15 +169,11 @@ static inline bool sfe_vlan_dev_check_and_parse_tag(struct sk_buff *skb, struct 
 	while (is_vlan_dev(vlan_dev)) {
 		if (unlikely(l2_info_temp.vlan_hdr_cnt > SFE_MAX_VLAN_DEPTH)) {
 			if ((sfe_l2_parse_flag_check(l2_info, SFE_L2_PARSE_FLAGS_VLAN_HW_TAG_SET))) {
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0))
-				skb->vlan_present = 1;
-#else
 				/*
 				 * We will be returning this packet to Linux.
 				 * Hence restore the original skb->vlan_tci and skb->tpid values.
 				 */
 				__vlan_hwaccel_put_tag(skb, htons(l2_info->vlan_hdr[0].tpid), l2_info->vlan_hdr[0].tci);
-#endif
 			}
 			return false;
 		}
