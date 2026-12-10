@@ -312,21 +312,23 @@ algo_type sshkex[] = {
 #if DROPBEAR_MLKEM768
 	{"mlkem768x25519-sha256", 0, &kex_mlkem768, 1, NULL},
 #endif
+#if DROPBEAR_ECDH
+#if DROPBEAR_ECC_384
+	{"ecdh-sha2-nistp384", 0, &kex_ecdh_nistp384, 1, NULL},
+#endif
+#if DROPBEAR_ECC_521
+	{"ecdh-sha2-nistp521", 0, &kex_ecdh_nistp521, 1, NULL},
+#endif
+#endif /* DROPBEAR_ECDH */
 #if DROPBEAR_CURVE25519
 	{"curve25519-sha256", 0, &kex_curve25519, 1, NULL},
 	{"curve25519-sha256@libssh.org", 0, &kex_curve25519, 1, NULL},
 #endif
 #if DROPBEAR_ECDH
-#if DROPBEAR_ECC_521
-	{"ecdh-sha2-nistp521", 0, &kex_ecdh_nistp521, 1, NULL},
-#endif
-#if DROPBEAR_ECC_384
-	{"ecdh-sha2-nistp384", 0, &kex_ecdh_nistp384, 1, NULL},
-#endif
 #if DROPBEAR_ECC_256
 	{"ecdh-sha2-nistp256", 0, &kex_ecdh_nistp256, 1, NULL},
 #endif
-#endif
+#endif /* DROPBEAR_ECDH */
 #if DROPBEAR_DH_GROUP14_SHA256
 	{"diffie-hellman-group14-sha256", 0, &kex_dh_group14_sha256, 1, NULL},
 #endif
@@ -399,9 +401,6 @@ static void get_algolist(char* algolist, unsigned int algolist_len,
 
 	if (*ret_count == 0) {
 		return;
-	}
-	if (algolist_len > MAX_PROPOSED_ALGO*(MAX_NAME_LEN+1)) {
-		*ret_count = 0;
 	}
 
 	/* ret_list will contain a list of the strings parsed out.
@@ -610,8 +609,8 @@ check_user_algos(const char* user_algo_list, algo_type * algos,
 			} else {
 				dropbear_log(LOG_WARNING, "This Dropbear program does not support '%s' %s algorithm", start, algo_desc);
 			}
-			c++;
-			start = c;
+			/* c is incremented by the loop */
+			start = c + 1;
 		}
 		if (oc == '\0') {
 			break;

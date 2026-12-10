@@ -132,39 +132,6 @@ void svr_auth_pubkey(int valid_user) {
 	keytype = signkey_type_from_signature(sigtype);
 	keyalgo = signkey_name_from_type(keytype, &keyalgolen);
 
-#if DROPBEAR_PLUGIN
-    if (svr_ses.plugin_instance != NULL) {
-        char *options_buf;
-        if (svr_ses.plugin_instance->checkpubkey(
-                    svr_ses.plugin_instance,
-                    &ses.plugin_session,
-                    keyalgo,
-                    keyalgolen,
-                    keyblob,
-                    keybloblen,
-                    ses.authstate.username) == DROPBEAR_SUCCESS) {
-            /* Success */
-            auth_failure = 0;
-
-            /* Options provided? */
-            options_buf = ses.plugin_session->get_options(ses.plugin_session);
-            if (options_buf) {
-                struct buf temp_buf = {
-                    .data = (unsigned char *)options_buf,
-                    .len = strlen(options_buf),
-                    .pos = 0,
-                    .size = 0
-                };
-                pubkey_options = svr_parse_pubkey_options(&temp_buf, 0, "plugin");
-                if (pubkey_options == NULL) {
-                    /* Fail immediately as the plugin provided wrong options */
-                    send_msg_userauth_failure(0, 0);
-                    goto out;
-                }
-            }
-        }
-    }
-#endif
 	/* check if the key is valid */
 	if (auth_failure) {
 		int status = checkpubkey(keyalgo, keyalgolen, keyblob, keybloblen, &pubkey_options);
@@ -253,12 +220,6 @@ void svr_auth_pubkey(int valid_user) {
 					svr_ses.addrstring);
 			send_msg_userauth_success();
 		}
-#if DROPBEAR_PLUGIN
-		if ((ses.plugin_session != NULL) && (svr_ses.plugin_instance->auth_success != NULL)) {
-		    /* Was authenticated through the external plugin. tell plugin that signature verification was ok */
-		    svr_ses.plugin_instance->auth_success(ses.plugin_session);
-		}
-#endif
 	} else {
 		dropbear_log(LOG_WARNING,
 				"Pubkey auth bad signature for '%s' with key %s from %s",
@@ -577,27 +538,41 @@ out:
  * the home dir, otherwise it checks every path component. */
 static int checkpubkeyperms() {
 	char *path = authorized_keys_filepath(), *sep = NULL;
-	int ret = DROPBEAR_SUCCESS;
+	int ret = DROPBEAR_FAILURE;
 
 	TRACE(("enter checkpubkeyperms"))
 
 	/* Walk back up path checking permissions, stopping at either homedir,
 	 * or root if the path is outside of the homedir. */
-	while ((sep = strrchr(path, '/')) != NULL) {
-		if (sep == path) {	/* root directory */
-			sep++;
-		}
-		*sep = '\0';
-		if (checkfileperm(path) != DROPBEAR_SUCCESS) {
-			TRACE(("checkpubkeyperms: bad perm on %s", path))
-			ret = DROPBEAR_FAILURE;
-		}
-		if (strcmp(path, ses.authstate.pw_dir) == 0 || strcmp(path, "/") == 0) {
+	while (1) {
+		if (strlen(path) == 0) {
+			/* top */
+			ret = DROPBEAR_SUCCESS;
 			break;
 		}
+		if (checkfileperm(path) != DROPBEAR_SUCCESS) {
+			TRACE(("checkpubkeyperms: bad perm on %s", path))
+			break;
+		}
+
+		if (strcmp(path, ses.authstate.pw_dir) == 0) {
+			/* homedir */
+			TRACE(("homedir '%s'", path));
+			ret = DROPBEAR_SUCCESS;
+			break;
+		}
+
+		sep = strrchr(path, '/');
+		if (sep == NULL) {
+			/* top directory has been checked */
+			TRACE(("top"));
+			ret = DROPBEAR_SUCCESS;
+			break;
+		}
+		/* Drop the end path segment */
+		*sep = '\0';
 	}
 
-	/* all looks ok, return success */
 	m_free(path);
 
 	TRACE(("leave checkpubkeyperms"))
