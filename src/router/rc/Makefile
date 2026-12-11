@@ -1168,10 +1168,10 @@ vpath %.c $(TOP)/shared $(SRCBASE)/rts/src
 	@echo "[CC] $@"
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-all: rc init resetbutton wlanled wland et writetool ttraff process_monitor redial dump_blocklist radio_timer watchdog signal_watchdog hotplug servicemanager
+all: rc init resetbutton wlanled wland et writetool ttraff process_monitor redial dump_blocklist radio_timer watchdog signal_watchdog hotplug servicemanager bootconfig
 
 clean:
-	rm -f *.o rc init resetbutton wland et writetool
+	rm -f *.o rc init resetbutton wlanled wland et writetool ttraff process_monitor redial dump_blocklist radio_timer watchdog signal_watchdog hotplug servicemanager bootconfig
 	rm -f *.c~
 
 install: all
@@ -1186,6 +1186,9 @@ endif
 
 ifeq ($(CONFIG_UBNTM),y)
 	install wlanled $(INSTALLDIR)/sbin
+endif
+ifeq ($(CONFIG_IPQ95XX),y)
+	install bootconfig $(INSTALLDIR)/sbin
 endif
 ifeq ($(CONFIG_WA850RE),y)
 	install wlanled $(INSTALLDIR)/sbin
@@ -1412,6 +1415,10 @@ endif
 ttraff: ttraff.o
 	@echo "[LD] $@"
 	$(CC) $(CFLAGS) $(LDLTO) -o $@ $^ $(LDFLAGS) -lshutils
+
+bootconfig: bootconfig.o
+	@echo "[LD] $@"
+	$(CC) $(CFLAGS) $(LDLTO) -o $@ $^
 
 process_monitor: process_monitor.o
 	@echo "[LD] $@"

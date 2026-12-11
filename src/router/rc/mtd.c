@@ -298,36 +298,6 @@ struct etrx_header {
 #define WRITE_BLOCKSIZE 65536
 
 
-
-#define ALT_PART_NAME_LENGTH 16
-#define NUM_ALT_PARTITION 16
-struct per_part_info
-{
-	char name[ALT_PART_NAME_LENGTH];
-	unsigned int primaryboot;  // for 0:HLOS and 0:rootfs this must be set to 1 to boot from secondary 0:HLOS_1 partition
-};
-
-typedef struct
-{
-#define _SMEM_DUAL_BOOTINFO_MAGIC_START			0xA3A2A1A0
-#define _SMEM_DUAL_BOOTINFO_MAGIC_START_TRYMODE		0xA3A2A1A1
-#define _SMEM_DUAL_BOOTINFO_MAGIC_END			0xB3B2B1B0
-
-	/* Magic number for identification when reading from flash */
-	unsigned int magic_start;
-	/* upgradeinprogress indicates to attempting the upgrade */
-	unsigned int    age;
-	/* numaltpart indicate number of alt partitions */
-	unsigned int    numaltpart;
-
-	struct per_part_info per_part_entry[NUM_ALT_PARTITION];
-
-	unsigned int magic_end;
-
-} qca_smem_bootconfig_info_t;
-
-
-
 static int mmc_write_main(int argc, char *argv[])
 {
 	size_t erase_info_start;
