@@ -63,6 +63,10 @@ int main(int argc, char *argv[])
 	fread(&info, sizeof(info), 1, fp);
 	fclose(fp);
 
+	if (info.magic_start != _SMEM_DUAL_BOOTINFO_MAGIC_START || info.magic_end != _SMEM_DUAL_BOOTINFO_MAGIC_END) {
+		fprintf(stderr, "invalid magic. not a bootinfo partition\n");
+		exit(-2);
+	}
 	fprintf(stdout, "magic_start :%08X\n", info.magic_start);
 	fprintf(stdout, "magic_end   :%08X\n", info.magic_end);
 	fprintf(stdout, "age         :%d\n", info.age);
