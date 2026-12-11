@@ -56,6 +56,7 @@ int main(int argc, char *argv[])
 		fprintf(stderr, "you need to specify a bootconfig partition\n");
 		fprintf(stderr, "syntax:\n");
 		fprintf(stderr, "bootconfig partitionpath [bootindex]\n");
+		exit(-1);
 	}
 
 	fp = fopen(argv[1], "rb");
