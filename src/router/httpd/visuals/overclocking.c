@@ -113,6 +113,10 @@ EJ_VISIBLE void ej_show_clocks(webs_t wp, int argc, char_t **argv)
 		defclock = "1512000";
 		c = ipq9554_clocks;
 		break;
+	case ROUTER_LINKSYS_LN6001:
+		defclock = "1512000";
+		c = ipq9554_clocks;
+		break;
 	case ROUTER_8DEVICES_KIWI:
 		defclock = "2208000";
 		c = ipq9574_clocks;
