@@ -1604,7 +1604,7 @@ void start_sysinit(void)
 		writeproc("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "ondemand");
 		//		setscaling(1488000);
 		//		setscaling(1512000);
-		disableportlearn();
+		//disableportlearn();
 		break;
 	case ROUTER_GLINET_AX1800: // todo. check real cpu clock on device
 		setscaling(1512000);
