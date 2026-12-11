@@ -429,16 +429,25 @@ static int otto_dsa_port_vlan_protocol(struct dsa_switch *ds, int port, u16 prot
 	return -EINVAL;
 }
 
+/* Drop the learnt entries of @port, in VLAN @vid, or in all of them for -1 */
+int otto_dsa_fast_age(struct otto_dsa_priv *priv, int port, int vid)
+{
+	int err;
+
+	if (!priv->r->l2_fast_age)
+		return -EOPNOTSUPP;
+
+	scoped_guard(mutex, &priv->reg_mutex)
+		err = priv->r->l2_fast_age(priv, port, vid);
+
+	otto_l3_fast_aged(priv);
+
+	return err;
+}
+
 void rtldsa_port_fast_age(struct dsa_switch *ds, int port)
 {
-	struct otto_dsa_priv *priv = ds->priv;
-
-	if (!priv->r->fast_age)
-		return;
-
-	mutex_lock(&priv->reg_mutex);
-	priv->r->fast_age(priv, port, -1);
-	mutex_unlock(&priv->reg_mutex);
+	otto_dsa_fast_age(ds->priv, port, -1);
 }
 
 static int otto_dsa_port_pre_bridge_flags(struct dsa_switch *ds, int port,
@@ -1041,10 +1050,6 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 		/* TRAP 802.1X frames (EAPOL) to the CPU-Port, bypass STP and VLANs */
 		regmap_write(priv->map, priv->r->spcl_trap_eapol_ctrl, 7);
-
-		rtl838x_dbgfs_init(priv);
-	} else {
-		rtl930x_dbgfs_init(priv);
 	}
 
 	otto_fdb_dbgfs_init(priv);

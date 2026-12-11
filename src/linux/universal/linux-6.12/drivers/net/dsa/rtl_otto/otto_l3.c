@@ -2597,9 +2597,8 @@ int otto_l3_flow_nexthop_get(struct otto_dsa_priv *priv, struct otto_l3_nexthop 
 	 * neighbour on exactly the physical port selected by the flowtable.
 	 */
 	mutex_lock(ctrl->lock);
-	idx = otto_l2_find(priv, nh->l2_seed, &e);
-	if (idx != nh->l2_id || !e.next_hop || e.port != port || e.is_trunk ||
-	    e.stack_dev || e.block_da || e.suspended) {
+	if (!otto_l2_holds(priv, nh->l2_id, nh->l2_seed, &e) || !e.next_hop ||
+	    e.port != port || e.is_trunk || e.stack_dev || e.block_da || e.suspended) {
 		err = -EAGAIN;
 	} else {
 		err = ctrl->cfg->set_nexthop(ctrl, nh->id, nh->l2_id, nh->if_id);
@@ -4507,7 +4506,7 @@ static void otto_l3_930x_dump_print(struct seq_file *m, const struct otto_l3_930
  * safely: seq_read_iter() advances the position past a row and then skips
  * its show() whenever the output buffer fills, which loses that row for good
  * because the position no longer identifies it. single_open() renders the
- * whole dump in one pass, the way otto_debugfs.c dumps the larger L2 table.
+ * whole dump in one pass.
  */
 static int otto_l3_930x_dump_show(struct seq_file *m, void *v)
 {
@@ -4938,11 +4937,9 @@ static void otto_l3_dbgfs_remove(void *data)
 
 #define OTTO_L3_DBG_ROOT_DIR	"realtek_otto_l3"
 
-/* A debugfs tree of its own rather than a subtree of the "rtl838x" directory
- * otto_debugfs.c creates: otto_l3_probe() runs before the init there, so
- * priv->dbgfs_dir does not exist yet at this point. A second switch in one
- * system would find the name taken and log the warning below rather than
- * share the tree, since the directory is tied to @dev's devm lifetime.
+/* A second switch would find the name taken and log the warning below
+ * rather than share the tree, since the directory is tied to @dev's
+ * devm lifetime.
  */
 static struct dentry *otto_l3_dbgfs_root(struct otto_l3_ctrl *ctrl)
 {
@@ -5048,6 +5045,8 @@ void otto_l3_remove(struct otto_dsa_priv *priv)
 
 	/* A replay would register the FIB notifier again */
 	disable_delayed_work_sync(&ctrl->resync_work);
+	/* DSA fast ages the ports again as it takes them down */
+	disable_work_sync(&ctrl->fast_age_work);
 
 	if (ctrl->nd_nb.notifier_call) {
 		unregister_netdevice_notifier(&ctrl->nd_nb);
@@ -5159,6 +5158,42 @@ static void otto_l3_resync_work_do(struct work_struct *work)
 	mod_delayed_work(system_long_wq, &ctrl->resync_work, ctrl->resync_delay);
 }
 
+/* A fast age takes the next hops among the learnt entries of a port out of the
+ * table on RTL839x, while their routes go on naming the rows, and the switch
+ * may learn another address into one. Place such routes again, as an update of
+ * their neighbour would: one whose gateway is not learnt again yet traps until
+ * the next update. RTL930x keeps the rows, with no port, and still delivers
+ * through them.
+ */
+static void otto_l3_fast_age_work_do(struct work_struct *work)
+{
+	struct otto_l3_ctrl *ctrl = container_of(work, struct otto_l3_ctrl, fast_age_work);
+	struct otto_l3_route *r;
+
+	guard(mutex)(&ctrl->resource_lock);
+
+	list_for_each_entry(r, &ctrl->routes_list, list) {
+		if (r->attr.action != ROUTE_ACT_FORWARD ||
+		    otto_fdb_nexthop_present(ctrl->priv, &r->nh))
+			continue;
+
+		otto_l3_route_update_hw(ctrl, r, r->nh.mac);
+		otto_l3_fib6_flags_report(ctrl, r);
+	}
+}
+
+/* The switch has dropped learnt entries. DSA fast ages ports before
+ * otto_l3_probe() is done and after otto_l3_remove(), with the work off.
+ */
+void otto_l3_fast_aged(struct otto_dsa_priv *priv)
+{
+	/* Pairs with the release in otto_l3_probe() */
+	struct otto_l3_ctrl *ctrl = smp_load_acquire(&priv->l3_ctrl);
+
+	if (ctrl)
+		queue_work(priv->wq, &ctrl->fast_age_work);
+}
+
 int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 {
 	const struct of_device_id *match;
@@ -5168,7 +5203,6 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 	ctrl = devm_kzalloc(dev, sizeof(struct otto_l3_ctrl), GFP_KERNEL);
 	if (!ctrl)
 		return -ENOMEM;
-	priv->l3_ctrl = ctrl;
 	ctrl->priv = priv;
 	ctrl->dev = priv->dev;
 	/* For now share the register access lock with the DSA driver */
@@ -5177,6 +5211,11 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 	/* Until the FIB notifier is in place there is nothing to replay */
 	INIT_DELAYED_WORK(&ctrl->resync_work, otto_l3_resync_work_do);
 	disable_delayed_work(&ctrl->resync_work);
+	/* Nor any route a fast age could leave behind */
+	INIT_WORK(&ctrl->fast_age_work, otto_l3_fast_age_work_do);
+	disable_work(&ctrl->fast_age_work);
+	/* otto_l3_fast_aged() finds the controller, its work set up, from here on */
+	smp_store_release(&priv->l3_ctrl, ctrl);
 
 	match = of_match_node(otto_l3_of_ids, dev->of_node);
 	if (!match)
@@ -5208,6 +5247,9 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 
 	if (ctrl->cfg->use_l3_tables && otto_l3_add_catch_all(ctrl, ROUTE_TYPE_IP4UC))
 		dev_err(dev, "no row for the IPv4 catch-all, destinations without one will be dropped\n");
+
+	/* Before the first route can forward */
+	enable_work(&ctrl->fast_age_work);
 
 	/*
 	 * Register netevent notifier callback to catch notifications about neighboring changes

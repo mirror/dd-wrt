@@ -168,11 +168,13 @@ static void otto_fdb_nexthop_release(struct otto_dsa_priv *priv,
 		return;
 
 	/* The switch may have dropped the entry, and the row is not ours then */
-	if (otto_l2_find(priv, h->seed, &e) == nh->l2_id && e.next_hop) {
-		/* The bridge put this address here as well, so the entry
-		 * stays; it just stops being a next hop.
+	if (otto_l2_holds(priv, nh->l2_id, h->seed, &e) && e.next_hop) {
+		/* Unless the bridge holds the entry or the switch learnt it
+		 * on a port, it goes with its last route; otherwise it just
+		 * stops being a next hop.
 		 */
-		if (e.is_static && !h->fdb)
+		if (!h->fdb &&
+		    (e.is_static || e.port == priv->r->port_ignore))
 			e.valid = false;
 		e.next_hop = false;
 		/* A DMAC entry or a route id takes that field on the families
@@ -262,15 +264,30 @@ int otto_fdb_nexthop_add(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
 	return 0;
 }
 
+/* Whether the row of @nh still holds the entry it took, as a next hop */
+static bool otto_fdb_nexthop_entry(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh,
+				   struct otto_l2_entry *e)
+{
+	return otto_fdb_nexthop_hold(priv, nh) &&
+	       otto_l2_holds(priv, nh->l2_id, nh->l2_seed, e) && e->next_hop;
+}
+
+bool otto_fdb_nexthop_present(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
+{
+	struct otto_l2_entry e = {};
+
+	guard(mutex)(&priv->reg_mutex);
+
+	return otto_fdb_nexthop_entry(priv, nh, &e);
+}
+
 bool otto_fdb_nexthop_current(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
 {
 	struct otto_l2_entry e = {};
 
 	guard(mutex)(&priv->reg_mutex);
 
-	return otto_fdb_nexthop_hold(priv, nh) &&
-	       otto_l2_find(priv, nh->l2_seed, &e) == nh->l2_id &&
-	       e.next_hop && e.port == nh->port;
+	return otto_fdb_nexthop_entry(priv, nh, &e) && e.port == nh->port;
 }
 
 void otto_fdb_nexthop_del(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
@@ -378,11 +395,13 @@ int otto_fdb_port_del(struct dsa_switch *ds, int port,
 	if (idx == h->row && e.is_static) {
 		/* A route still forwarding through this address keeps it, as
 		 * the next hop it already is, reachable through no port of its
-		 * own.
+		 * own. It turns dynamic, as a flush of the port leaves it, so
+		 * that the switch learns the address again where it shows up.
 		 */
 		if (h->routes && e.next_hop) {
 			e.port = priv->r->port_ignore;
 			e.age = 0;
+			e.is_static = false;
 		} else {
 			e.valid = false;
 		}
