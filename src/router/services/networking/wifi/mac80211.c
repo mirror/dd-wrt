@@ -2672,6 +2672,8 @@ static void supplicant_common_mesh(FILE *fp, const char *prefix, char *ssidoverr
 	} else if (nvram_match(bw, "40") || nvram_match(bw, "2040") || nvram_match(bw, "80") || nvram_match(bw, "80+80") ||
 		   nvram_match(bw, "160")) {
 		const char *cht = get_channeloffset(prefix, &iht, &channeloffset);
+		if (!cht)
+		    cht = "HT20";
 		sprintf(ht, cht + 2);
 		fprintf(fp, "\tht40=1\n");
 	}
