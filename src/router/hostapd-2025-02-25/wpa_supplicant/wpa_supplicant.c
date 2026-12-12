@@ -3273,17 +3273,39 @@ static int ibss_get_center_320mhz(int channel)
 	int seg0;
 
 	if (channel >= 1 && channel <= 45)
-		seg0 = 31;
+		seg0 = 6105;
 	else if (channel >= 49 && channel <= 77)
-		seg0 = 63;
+		seg0 = 6265;
 	else if (channel >= 81 && channel <= 109)
-		seg0 = 95;
+		seg0 = 6425;
 	else if (channel >= 113 && channel <= 141)
-		seg0 = 127;
+		seg0 = 6585;
 	else if (channel >= 145 && channel <= 173)
-		seg0 = 159;
+		seg0 = 6745;
 	else
-		seg0 = 191;
+		seg0 = 6905;
+
+	return seg0;
+}
+
+static int ibss_get_center_160mhz(int chan)
+{
+	int seg0;
+
+	if (chan <= 29)
+		seg0=6025;
+	else if (chan <= 61)
+		seg0=6185;
+	else if (chan <= 93)
+		seg0=6345;
+	else if (chan <= 125)
+		seg0=6505;
+	else if (chan <= 157)
+		seg0=6665;
+	else if (chan <= 189)
+		seg0=6825;
+	else if (chan <= 221)
+		seg0=6985;
 
 	return seg0;
 }
@@ -3361,8 +3383,9 @@ static bool ibss_mesh_select_80_160mhz(struct wpa_supplicant *wpa_s,
 		for (j = 0; j < ARRAY_SIZE(bw160); j++) {
 			if (freq->freq == bw160[j]) {
 				chwidth = CONF_OPER_CHWIDTH_160MHZ;
-				seg0 = channel + 14;
-				break;
+//				seg0 = ibss_get_center_160mhz(freq->channel);
+				seg0 = freq->freq + (14 * 5);
+				goto skip_80mhz;
 			}
 		}
 	}
