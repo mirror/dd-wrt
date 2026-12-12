@@ -1786,7 +1786,7 @@ generic:;
 		return ROUTER_LINKSYS_MX8500;
 	}
 	if (!strcmp(modelstr, "Kiwi-DVK")) {
-		setRouter("8devices Kiwi-DVK");
+		setRouter("8devices Kiwi");
 		return ROUTER_8DEVICES_KIWI;
 	}
 	if (!strcmp(modelstr, "LN6001")) {
