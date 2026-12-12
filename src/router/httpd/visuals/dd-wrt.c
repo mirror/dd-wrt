@@ -3345,7 +3345,7 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 					  nvram_match(wl_mode, "mesh") ? "selected=\\\"selected\\\"" : "");
 				websWrite(
 					wp,
-					"document.write(\"<option value=\\\"mesh_sta\\\" %s >\" + wl_basic.mesh_sta + \"</option>\");\n",
+					"document.write(\"<option value=\\\"mesh_sta\\\" %s >\" + wl_basic.mesh_client + \"</option>\");\n",
 					nvram_match(wl_mode, "mesh_sta") ? "selected=\\\"selected\\\"" : "");
 			}
 			websWrite(wp, "//]]>\n</script>\n");
@@ -4461,7 +4461,7 @@ static void internal_ej_show_wireless_single(webs_t wp, char *prefix)
 					  nvram_match(wl_mode, "mesh") ? "selected=\\\"selected\\\"" : "");
 				websWrite(
 					wp,
-					"document.write(\"<option value=\\\"mesh_sta\\\" %s >\" + wl_basic.mesh_sta + \"</option>\");\n",
+					"document.write(\"<option value=\\\"mesh_sta\\\" %s >\" + wl_basic.mesh_client + \"</option>\");\n",
 					nvram_match(wl_mode, "mesh_sta") ? "selected=\\\"selected\\\"" : "");
 			}
 	#endif
