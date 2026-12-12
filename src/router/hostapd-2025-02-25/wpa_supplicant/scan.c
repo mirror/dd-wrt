@@ -794,9 +794,12 @@ static struct wpabuf * wpa_supplicant_extra_ies(struct wpa_supplicant *wpa_s)
 	}
 #endif /* CONFIG_P2P */
 
-	wpa_supplicant_mesh_add_scan_ie(wpa_s, &extra_ie);
 
 #endif /* CONFIG_WPS */
+
+#ifdef CONFIG_MESH
+	wpa_supplicant_mesh_add_scan_ie(wpa_s, &extra_ie);
+#endif
 
 #ifdef CONFIG_HS20
 	if (wpa_s->conf->hs20 && wpa_s->drv_max_probe_req_ie_len >= 9 &&

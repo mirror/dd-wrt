@@ -1449,7 +1449,7 @@ static bool wpa_scan_res_ok(struct wpa_supplicant *wpa_s, struct wpa_ssid *ssid,
 		if (debug_print)
 			wpa_dbg(wpa_s, MSG_DEBUG,
 				"   skip - SAE H2E required, but not supported by the AP");
-		return false;
+//		return false;
 	}
 #endif /* CONFIG_SAE */
 
