@@ -2580,7 +2580,7 @@ static char *makescanlist(const char *prefix, char *value)
 	return new;
 }
 
-static void supplicant_common_mesh(FILE *fp, const char *prefix, char *ssidoverride, int isadhoc, int ismesh)
+static void supplicant_common_mesh(FILE *fp, const char *prefix, char *ssidoverride, int isadhoc, int ismesh, int ismesh_sta)
 {
 	MAC80211DEBUG();
 	char nfreq[32];
@@ -2656,11 +2656,13 @@ static void supplicant_common_mesh(FILE *fp, const char *prefix, char *ssidoverr
 
 	} else
 		fprintf(fp, "\tmode=1\n");
-	fprintf(fp, "\tfixed_freq=1\n");
-	if (is_morse_micro(prefix)) {
-		fprintf(fp, "\tchannel=%d\n", ieee80211_mhz2ieee(prefix, morse_translate(freq)));
-	} else {
-		fprintf(fp, "\tfrequency=%d\n", freq);
+	if (!ismesh_sta) {
+		fprintf(fp, "\tfixed_freq=1\n");
+		if (is_morse_micro(prefix)) {
+			fprintf(fp, "\tchannel=%d\n", ieee80211_mhz2ieee(prefix, morse_translate(freq)));
+		} else {
+			fprintf(fp, "\tfrequency=%d\n", freq);
+		}
 	}
 	sprintf(bw, "%s_channelbw", prefix);
 	sprintf(ht, "20");
@@ -2865,7 +2867,7 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 			ssidoverride = nvram_nget("%s_ssid", prefix);
 		fprintf(fp, "\tssid=\"%s\"\n", ssidoverride);
 		if (isadhoc || ismesh) {
-			supplicant_common_mesh(fp, prefix, ssidoverride, isadhoc, ismesh);
+			supplicant_common_mesh(fp, prefix, ssidoverride, isadhoc, ismesh, ismesh_sta);
 			if (ismesh_sta)
 				fprintf(fp, "\tscan_ssid=1\n");
 		} else {
@@ -3107,7 +3109,7 @@ void mac80211_setupsupplicant(const char *prefix, char *ssidoverride, int isadho
 		fprintf(fp, "\tbgscan=\"simple:30:-45:300\"\n");
 	#endif
 		if (ismesh || isadhoc) {
-			supplicant_common_mesh(fp, prefix, ssidoverride, isadhoc, ismesh);
+			supplicant_common_mesh(fp, prefix, ssidoverride, isadhoc, ismesh, ismesh_sta);
 			if (ismesh_sta)
 				fprintf(fp, "\tscan_ssid=1\n");
 		} else {
