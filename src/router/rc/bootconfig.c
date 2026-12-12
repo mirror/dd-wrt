@@ -78,6 +78,7 @@ int main(int argc, char *argv[])
 	}
 
 	if (argc == 3) {
+		info.age++;
 		for (i = 0; i < info.numaltpart; i++) {
 			if (!strcmp(info.per_part_entry[i].name, "0:HLOS") || !strcmp(info.per_part_entry[i].name, "rootfs")) {
 				fprintf(stderr, "switch %s to %d\n", info.per_part_entry[i].name, atoi(argv[2]) ? 1 : 0);
