@@ -146,19 +146,19 @@ static const char *gethtmode(int freq, const char *prefix)
 				ht = "HT40+";
 			break;
 		case 80:
-			ht = "80MHz";
+			ht = "80";
 			break;
 		case 8080:
-			ht = "80+80MHz";
+			ht = "80+80";
 			break;
 		case 160:
-			ht = "160MHz";
+			ht = "160";
 			break;
 		case 320:
 			if (freq >= 5925)
-				ht = "320MHz";
+				ht = "320";
 			else
-				ht = "160MHz";
+				ht = "160";
 			break;
 		case 20:
 		case 10:
