@@ -3383,8 +3383,8 @@ static bool ibss_mesh_select_80_160mhz(struct wpa_supplicant *wpa_s,
 		for (j = 0; j < ARRAY_SIZE(bw160); j++) {
 			if (freq->freq == bw160[j]) {
 				chwidth = CONF_OPER_CHWIDTH_160MHZ;
-//				seg0 = ibss_get_center_160mhz(freq->channel);
-				seg0 = freq->freq + (14 * 5);
+				seg0 = ibss_get_center_160mhz(freq->channel);
+//				seg0 = freq->freq + (14 * 5);
 				goto skip_80mhz;
 			}
 		}
