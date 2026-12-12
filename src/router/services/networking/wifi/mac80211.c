@@ -2722,6 +2722,9 @@ static void supplicant_common_mesh(FILE *fp, const char *prefix, char *ssidoverr
 		fprintf(fp, "\tmax_oper_chwidth=2\n");
 		fprintf(fp, "\tvht_center_freq1=%d\n", freq + (channeloffset * 5));
 	}
+	if (nvram_match(bw, "320")) {
+		fprintf(fp, "\tmax_oper_chwidth=9\n");
+	}
 	if (isadhoc) {
 		char *cellid = nvram_nget("%s_cellid", prefix);
 		if (*cellid) {
