@@ -470,6 +470,24 @@ static int rtl8214fc_get_features(struct phy_device *phydev)
 	return 0;
 }
 
+/* Crossover state of a copper port, known only with link */
+static int rtl821x_read_mdix(struct phy_device *phydev)
+{
+	int ret;
+
+	phydev->mdix = ETH_TP_MDI_INVALID;
+	if (!phydev->link)
+		return 0;
+
+	ret = phy_read_paged(phydev, RTL821X_PAGE_MAC, RTL_PHYSR);
+	if (ret < 0)
+		return ret;
+
+	phydev->mdix = ret & RTL_PHYSR_MDI ? ETH_TP_MDI : ETH_TP_MDI_X;
+
+	return 0;
+}
+
 static int rtl8214fc_read_status(struct phy_device *phydev)
 {
 	struct rtl8214fc_priv *priv = phydev->priv;
@@ -483,13 +501,8 @@ static int rtl8214fc_read_status(struct phy_device *phydev)
 	} else {
 		phydev->port = PORT_TP;
 		ret = genphy_read_status(phydev);
-		if (!ret && phydev->link) {
-			ret = phy_read_paged(phydev, RTL821X_PAGE_MAC, RTL_PHYSR);
-			if (ret >= 0) {
-				phydev->mdix = ret & RTL_PHYSR_MDI ? ETH_TP_MDI : ETH_TP_MDI_X;
-				ret = 0;
-			}
-		}
+		if (!ret)
+			ret = rtl821x_read_mdix(phydev);
 	}
 
 	/* Report a latched drop consumed by the recovery worker. */
@@ -915,7 +928,7 @@ static int rtl8214qf_read_status(struct phy_device *phydev)
 }
 
 /* Returns 1 if the crossover mode of the copper side changed, 0 if not, or an error */
-static int rtl8214fc_config_mdix(struct phy_device *phydev)
+static int rtl821x_config_mdix(struct phy_device *phydev)
 {
 	u16 val;
 
@@ -937,23 +950,28 @@ static int rtl8214fc_config_mdix(struct phy_device *phydev)
 					RTL821X_PHYCR1_MDI_MANUAL | RTL821X_PHYCR1_MDI, val);
 }
 
-static int rtl8214fc_config_aneg(struct phy_device *phydev)
+static int rtl821x_config_aneg(struct phy_device *phydev)
 {
 	int ret;
 
+	ret = rtl821x_config_mdix(phydev);
+	if (ret < 0)
+		return ret;
+
+	return __genphy_config_aneg(phydev, ret);
+}
+
+static int rtl8214fc_config_aneg(struct phy_device *phydev)
+{
 	if (rtl8214fc_media_is_fibre(phydev)) {
 		if (linkmode_test_bit(ETHTOOL_LINK_MODE_100baseT_Full_BIT, phydev->advertising)) {
 			linkmode_clear_bit(ETHTOOL_LINK_MODE_100baseT_Full_BIT, phydev->advertising);
 			linkmode_set_bit(ETHTOOL_LINK_MODE_100baseFX_Full_BIT, phydev->advertising);
 		}
-		ret = genphy_c37_config_aneg(phydev);
-	} else {
-		ret = rtl8214fc_config_mdix(phydev);
-		if (ret >= 0)
-			ret = __genphy_config_aneg(phydev, ret);
+		return genphy_c37_config_aneg(phydev);
 	}
 
-	return ret;
+	return rtl821x_config_aneg(phydev);
 }
 
 /*
@@ -1145,6 +1163,13 @@ static int rtl8214c_phy_probe(struct phy_device *phydev)
 static int rtl8218x_phy_probe(struct phy_device *phydev)
 {
 	return rtl821x_package_join(phydev, 8, false);
+}
+
+static int rtl8218b_phy_probe(struct phy_device *phydev)
+{
+	phydev->mdix_ctrl = ETH_TP_MDI_AUTO;
+
+	return rtl8218x_phy_probe(phydev);
 }
 
 static int rtl821x_config_init(struct phy_device *phydev)
@@ -1459,6 +1484,17 @@ static int rtlgen_read_status(struct phy_device *phydev)
 	return 0;
 }
 
+static int rtl821x_read_status(struct phy_device *phydev)
+{
+	int ret;
+
+	ret = rtlgen_read_status(phydev);
+	if (ret)
+		return ret;
+
+	return rtl821x_read_mdix(phydev);
+}
+
 /*
  * Cable test (RTCT) of the RTL8218B family, as in the vendor SDK. It only runs with the link down,
  * so the PHY is forced to 1000/Full without autonegotiation first; phylib restarts
@@ -1670,13 +1706,14 @@ static struct phy_driver rtl83xx_phy_driver[] = {
 		.name		= "Realtek RTL8218B (internal)",
 		.cable_test_get_status = rtl8218b_int_cable_test_get_status,
 		.cable_test_start = rtl821x_cable_test_start,
+		.config_aneg	= rtl821x_config_aneg,
 		.config_init	= rtl821x_config_init,
 		.features	= PHY_GBIT_FEATURES,
 		.flags		= PHY_POLL_CABLE_TEST,
-		.probe		= rtl8218x_phy_probe,
+		.probe		= rtl8218b_phy_probe,
 		.read_mmd	= rtl821x_read_mmd,
 		.read_page	= rtl821x_read_page,
-		.read_status	= rtlgen_read_status,
+		.read_status	= rtl821x_read_status,
 		.resume		= genphy_resume,
 		.suspend	= genphy_suspend,
 		.write_mmd	= rtl821x_write_mmd,

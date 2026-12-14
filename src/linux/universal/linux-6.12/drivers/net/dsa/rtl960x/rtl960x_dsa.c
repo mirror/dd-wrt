@@ -8,9 +8,11 @@
 
 #include <linux/bitfield.h>
 #include <linux/if_bridge.h>
+#include <linux/if_vlan.h>
 #include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
+#include <linux/of_mdio.h>
 #include <linux/phy.h>
 #include <linux/phylink.h>
 #include <linux/platform_device.h>
@@ -21,6 +23,11 @@
 #include "rtl960x_dsa.h"
 #include "rtl960x_l2.h"
 #include "rtl960x_vlan.h"
+
+/* Family-specific data and limits */
+#define RTL960X_PHYADDRMAX		3
+#define RTL9607C_NUM_PHYREGS		32
+#define RTL9607C_PHYREGMAX		(RTL9607C_NUM_PHYREGS - 1)
 
 /* Forced MAC ability of a port, used to force the CPU ports' link up */
 #define RTL960X_FORCE_P_ABLTY_REG(_port)	(0x1cc + (_port) * 4)
@@ -40,6 +47,25 @@
  * second HSGMII SerDes, so keep GMAC0 on port 9 as the default.
  */
 #define RTL960X_DEFAULT_CPU_PORT		9
+
+/* PHY indirect access registers */
+#define RTL960X_GPHY_INDIRECT_WRITE_DATA_REG		0x0
+#define RTL960X_GPHY_INDIRECT_COMMAND_REG		0x4
+#define   RTL960X_INDIRECT_COMMAND_RW_MASK		BIT(22)
+#define     RTL960X_INDIRECT_COMMAND_RW_READ		0
+#define     RTL960X_INDIRECT_COMMAND_RW_WRITE		1
+#define   RTL960X_INDIRECT_COMMAND_RUN			BIT(21)
+#define   RTL960X_INDIRECT_COMMAND_PHYID_MASK		GENMASK(20, 16)
+#define   RTL960X_INDIRECT_COMMAND_OCP_ADDR_MASK	GENMASK(15, 0)
+#define RTL960X_GPHY_INDIRECT_READ_DATA_REG		0x8
+#define   RTL960X_GPHY_STATUS_BUSY			BIT(16)
+#define   RTL960X_GPHY_READ_DATA_MASK			GENMASK(15, 0)
+
+#define RTL960X_WRAP_GPHY_MISC			0x114
+#define   RTL960X_PHY_PATCH_DONE		BIT(0)
+
+/* The PHY OCP addresses of PHY registers 0~16, 24~31 start here */
+#define RTL960X_PHY_OCP_ADDR_PHYREG_BASE	0xa400
 
 /*
  * Port isolation registers - one egress portmask per port. Bits 28:11 are
@@ -66,6 +92,18 @@
 #define RTL960X_LUT_LEARN_OVER_CTRL_REG		0x1c010
 #define   RTL960X_LUT_LEARN_OVER_ACT_MASK(_port)	(0x3 << ((_port) * 2))
 #define   RTL960X_LUT_LEARN_OVER_ACT_FORWARD	0	/* forward, do not learn */
+
+/* Broadcast flooding port mask */
+#define RTL960X_UNKNOWN_BROADCAST_FLOOD	  0x1c028
+
+/* Unknown multicast DA flooding port mask */
+#define RTL960X_UNKNOWN_MULTICAST_FLOOD	  0x1c02c
+
+/* Unknown unicast DA flooding port mask */
+#define RTL960X_UNKNOWN_UNICAST_FLOOD	0x1c030
+
+#define RTL960X_SUPPORTED_BRIDGE_FLAGS \
+		(BR_LEARNING | BR_FLOOD | BR_BCAST_FLOOD)
 
 /* Per port MIB statistics */
 #define RTL960X_STAT_PORT_MIB_BASE		(0x32000)
@@ -128,7 +166,11 @@
 #define RTL960X_STAT_RESET_CONFIG	0x3401c
 #define   STAT_RESET_CMD		BIT(5)
 
+#define RTL960X_ACCEPT_MAX_LEN(x)	(0x11028 + (x) * 4)
+#define   RTL960X_ACCEPT_MAX_LEN_MASK	GENMASK(13, 0)
 #define RTL960X_MAX_PACKET_LENGTH	0x3fff
+/* Ethernet header, two stacked VLAN tags (802.1ad QinQ) and FCS */
+#define RTL960X_FRAME_OVERHEAD		(ETH_HLEN + 2 * VLAN_HLEN + ETH_FCS_LEN)
 
 struct rtl960x_mib_counter {
 	u32 offset;
@@ -221,6 +263,197 @@ static int rtl960x_port_remove_isolation(struct rtl960x_dsa *priv, int port,
 {
 	return regmap_clear_bits(priv->map, RTL960X_PORT_ISOLATION_REG(port),
 				 mask);
+}
+
+static int rtl960x_phy_poll_busy(struct rtl960x_dsa *priv)
+{
+	u32 val;
+
+	return regmap_read_poll_timeout(priv->map,
+					RTL960X_GPHY_INDIRECT_READ_DATA_REG,
+					val, !(val & RTL960X_GPHY_STATUS_BUSY),
+					10, 1000);
+}
+
+static int rtl960x_phy_ocp_run_cmd(struct rtl960x_dsa *priv, int phy,
+				   u32 ocp_addr, u32 cmd_type)
+{
+	u32 val;
+	int ret;
+
+	val = RTL960X_INDIRECT_COMMAND_RUN;
+	val |= FIELD_PREP(RTL960X_INDIRECT_COMMAND_RW_MASK, cmd_type);
+	val |= FIELD_PREP(RTL960X_INDIRECT_COMMAND_PHYID_MASK, phy);
+	val |= FIELD_PREP(RTL960X_INDIRECT_COMMAND_OCP_ADDR_MASK, ocp_addr);
+	ret = regmap_write(priv->map, RTL960X_GPHY_INDIRECT_COMMAND_REG, val);
+	if (ret)
+		return ret;
+
+	return rtl960x_phy_poll_busy(priv);
+}
+
+static int rtl960x_phy_ocp_read(struct rtl960x_dsa *priv, int phy,
+				  u32 ocp_addr, u16 *data)
+{
+	u32 val;
+	int ret;
+
+	mutex_lock(&priv->map_lock);
+
+	ret = rtl960x_phy_poll_busy(priv);
+	if (ret)
+		goto out;
+
+	ret = rtl960x_phy_ocp_run_cmd(priv, phy, ocp_addr,
+				      RTL960X_INDIRECT_COMMAND_RW_READ);
+	if (ret)
+		goto out;
+
+	/* Get PHY register data */
+	ret = regmap_read(priv->map, RTL960X_GPHY_INDIRECT_READ_DATA_REG, &val);
+	if (ret)
+		goto out;
+
+	*data = val & RTL960X_GPHY_READ_DATA_MASK;
+
+out:
+	mutex_unlock(&priv->map_lock);
+
+	return ret;
+}
+
+static int rtl960x_phy_ocp_write(struct rtl960x_dsa *priv, int phy,
+				 u32 ocp_addr, u16 data)
+{
+	int ret;
+
+	mutex_lock(&priv->map_lock);
+
+	ret = rtl960x_phy_poll_busy(priv);
+	if (ret)
+		goto out;
+
+	/* Set PHY register data */
+	ret = regmap_write(priv->map, RTL960X_GPHY_INDIRECT_WRITE_DATA_REG, data);
+	if (ret)
+		goto out;
+
+	ret = rtl960x_phy_ocp_run_cmd(priv, phy, ocp_addr,
+				      RTL960X_INDIRECT_COMMAND_RW_WRITE);
+	if (ret)
+		goto out;
+
+	ret = rtl960x_phy_poll_busy(priv);
+	if (ret)
+		goto out;
+
+out:
+	mutex_unlock(&priv->map_lock);
+
+	return ret;
+}
+
+static int rtl960x_user_mdio_read(struct mii_bus *bus, int phy, int regnum)
+{
+	struct rtl960x_dsa *priv = bus->priv;
+	u32 ocp_addr;
+	u16 val;
+	int ret;
+
+	if (phy > RTL960X_PHYADDRMAX)
+		return -EINVAL;
+
+	if (regnum > RTL9607C_PHYREGMAX)
+		return -EINVAL;
+
+	ocp_addr = RTL960X_PHY_OCP_ADDR_PHYREG_BASE + regnum * 2;
+
+	ret = rtl960x_phy_ocp_read(priv, phy, ocp_addr, &val);
+	if (ret) {
+		dev_err(priv->dev,
+			"failed to read PHY%d reg %02x @ %04x, ret %pe\n", phy,
+			regnum, ocp_addr, ERR_PTR(ret));
+		return ret;
+	}
+
+	dev_dbg(priv->dev, "read PHY%d register 0x%02x @ %04x, val <- %04x\n",
+		phy, regnum, ocp_addr, val);
+
+	return val;
+}
+
+static int rtl960x_user_mdio_write(struct mii_bus *bus, int phy, int regnum,
+				   u16 val)
+{
+	struct rtl960x_dsa *priv = bus->priv;
+	u32 ocp_addr;
+	int ret;
+
+	if (phy > RTL960X_PHYADDRMAX)
+		return -EINVAL;
+
+	if (regnum > RTL9607C_PHYREGMAX)
+		return -EINVAL;
+
+	ocp_addr = RTL960X_PHY_OCP_ADDR_PHYREG_BASE + regnum * 2;
+
+	ret = rtl960x_phy_ocp_write(priv, phy, ocp_addr, val);
+	if (ret) {
+		dev_err(priv->dev,
+			"failed to write PHY%d reg %02x @ %04x, ret %pe\n", phy,
+			regnum, ocp_addr, ERR_PTR(ret));
+		return ret;
+	}
+
+	dev_dbg(priv->dev, "write PHY%d register 0x%02x @ %04x, val -> %04x\n",
+		phy, regnum, ocp_addr, val);
+
+	return 0;
+}
+
+static int rtl960x_user_mdio_read_c45(struct mii_bus *bus, int phy, int devad,
+				      int regnum)
+{
+	struct rtl960x_dsa *priv = bus->priv;
+	u16 val;
+	int ret;
+
+	if (phy > RTL960X_PHYADDRMAX)
+		return -EINVAL;
+
+	if (devad != MDIO_MMD_VEND2 || regnum <= MDIO_STAT2)
+		return 0;
+
+	ret = rtl960x_phy_ocp_read(priv, phy, regnum, &val);
+	if (ret) {
+		dev_err(priv->dev, "failed to read PHY%d OCP %04x, ret %d\n",
+			phy, regnum, ret);
+		return ret;
+	}
+
+	return val;
+}
+
+static int rtl960x_user_mdio_write_c45(struct mii_bus *bus, int phy,
+				       int devad, int regnum, u16 val)
+{
+	struct rtl960x_dsa *priv = bus->priv;
+	int ret;
+
+	if (phy > RTL960X_PHYADDRMAX)
+		return -EINVAL;
+
+	if (devad != MDIO_MMD_VEND2 || regnum <= MDIO_STAT2)
+		return -ENODEV;
+
+	ret = rtl960x_phy_ocp_write(priv, phy, regnum, val);
+	if (ret) {
+		dev_err(priv->dev, "failed to write PHY%d OCP %04x, ret %d\n",
+			phy, regnum, ret);
+		return ret;
+	}
+
+	return 0;
 }
 
 static int rtl960x_port_mib_reset(struct rtl960x_dsa *priv, u32 pmask)
@@ -542,6 +775,56 @@ static int rtl960x_port_set_learning(struct rtl960x_dsa *priv, int port,
 				  RTL960X_LUT_LRN_LIMITNO_MASK(port), enable);
 }
 
+static int rtl960x_port_set_ucast_flood(struct rtl960x_dsa *priv, int port,
+					bool enable)
+{
+	/* Frames with unknown unicast DA will be flooded to a programmable
+	 * port mask that by default includes all ports. Add or remove
+	 * the specified port from this port mask accordingly.
+	 */
+	return regmap_assign_bits(priv->map, RTL960X_UNKNOWN_UNICAST_FLOOD,
+				  BIT(port), enable);
+}
+
+static int rtl960x_port_set_mcast_flood(struct rtl960x_dsa *priv, int port,
+					bool enable)
+{
+	return regmap_assign_bits(priv->map, RTL960X_UNKNOWN_MULTICAST_FLOOD,
+				  BIT(port), enable);
+}
+
+static int rtl960x_port_set_bcast_flood(struct rtl960x_dsa *priv, int port,
+					bool enable)
+{
+	return regmap_assign_bits(priv->map, RTL960X_UNKNOWN_BROADCAST_FLOOD,
+				  BIT(port), enable);
+}
+
+/**
+ * rtl960x_setup_port_flood_control() - setup default flood control for a port
+ * @priv: rtl960x_dsa pointer
+ * @port: port index
+ *
+ * This function enables flooding for a given port.
+ *
+ * Context: Can sleep.
+ * Return: 0 on success, negative value for failure.
+ */
+static int rtl960x_setup_port_flood_control(struct rtl960x_dsa *priv, int port)
+{
+	int ret;
+
+	ret = rtl960x_port_set_ucast_flood(priv, port, true);
+	if (ret)
+		return ret;
+
+	ret = rtl960x_port_set_mcast_flood(priv, port, true);
+	if (ret)
+		return ret;
+
+	return rtl960x_port_set_bcast_flood(priv, port, true);
+}
+
 static void rtl960x_port_fast_age(struct dsa_switch *ds, int port)
 {
 	struct rtl960x_dsa *priv = ds->priv;
@@ -598,6 +881,57 @@ static enum dsa_tag_protocol rtl960x_dsa_get_tag_protocol(struct dsa_switch *ds,
 	return DSA_TAG_PROTO_RTL8_4AP;
 }
 
+/**
+ * rtl960x_setup_user_mdio() - register the user mii bus driver
+ * @ds: DSA switch associated with this user_mii_bus
+ *
+ * Registers the MDIO bus for built-in Ethernet PHYs, and associates it with
+ * the mandatory 'mdio' child OF node of the switch.
+ *
+ * Context: Can sleep.
+ * Return: 0 on success, negative value for failure.
+ */
+static int rtl960x_setup_user_mdio(struct dsa_switch *ds)
+{
+	struct rtl960x_dsa *priv = ds->priv;
+	struct device_node *mdio_np;
+	struct mii_bus *bus;
+	int ret = 0;
+
+	mdio_np = of_get_child_by_name(priv->dev->of_node, "mdio");
+	if (!mdio_np) {
+		dev_err(priv->dev, "no MDIO bus node\n");
+		return -ENODEV;
+	}
+
+	bus = devm_mdiobus_alloc(priv->dev);
+	if (!bus) {
+		ret = -ENOMEM;
+		goto err_put_node;
+	}
+
+	bus->priv = priv;
+	bus->name = "Realtek user MII";
+	bus->read = rtl960x_user_mdio_read;
+	bus->write = rtl960x_user_mdio_write;
+	bus->read_c45 = rtl960x_user_mdio_read_c45;
+	bus->write_c45 = rtl960x_user_mdio_write_c45;
+	snprintf(bus->id, MII_BUS_ID_SIZE, "%s:user_mii", dev_name(priv->dev));
+	bus->parent = priv->dev;
+
+	ret = devm_of_mdiobus_register(priv->dev, bus, mdio_np);
+	if (ret) {
+		dev_err(priv->dev, "unable to register MDIO bus %s\n",
+			bus->id);
+		goto err_put_node;
+	}
+
+err_put_node:
+	of_node_put(mdio_np);
+
+	return ret;
+}
+
 static int rtl960x_dsa_setup(struct dsa_switch *ds)
 {
 	struct rtl960x_dsa *priv = ds->priv;
@@ -620,6 +954,11 @@ static int rtl960x_dsa_setup(struct dsa_switch *ds)
 			return ret;
 
 		ret = rtl960x_port_set_learning(priv, dp->index, false);
+		if (ret)
+			return ret;
+
+		/* Enable all types of flooding */
+		ret = rtl960x_setup_port_flood_control(priv, dp->index);
 		if (ret)
 			return ret;
 
@@ -657,7 +996,20 @@ static int rtl960x_dsa_setup(struct dsa_switch *ds)
 		return ret;
 
 	/* Every user port starts standalone (see rtl960x_vlan_setup). */
-	return rtl960x_vlan_setup(ds);
+	ret = rtl960x_vlan_setup(ds);
+	if (ret)
+		return ret;
+
+	/*
+	 * PHY_PATCH_DONE enables PHY control via SoC. This is required for PHY
+	 * access, including patching and must be set before the PHYs are probed.
+	 */
+	ret = regmap_set_bits(priv->map, RTL960X_WRAP_GPHY_MISC,
+			      RTL960X_PHY_PATCH_DONE);
+	if (ret)
+		return ret;
+
+	return rtl960x_setup_user_mdio(ds);
 }
 
 static int rtl960x_port_bridge_join(struct dsa_switch *ds, int port,
@@ -778,8 +1130,12 @@ static int rtl960x_port_pre_bridge_flags(struct dsa_switch *ds, int port,
 					 struct switchdev_brport_flags flags,
 					 struct netlink_ext_ack *extack)
 {
-	/* Flooding follows the hardware defaults (everything is flooded). */
-	if (flags.mask & ~BR_LEARNING)
+	struct rtl960x_dsa *priv = ds->priv;
+
+	dev_dbg(priv->dev, "pre_bridge_flags port:%d flags:%lx supported:%lx\n",
+		port, flags.mask, RTL960X_SUPPORTED_BRIDGE_FLAGS);
+
+	if (flags.mask & ~RTL960X_SUPPORTED_BRIDGE_FLAGS)
 		return -EINVAL;
 
 	return 0;
@@ -790,10 +1146,29 @@ static int rtl960x_port_bridge_flags(struct dsa_switch *ds, int port,
 				     struct netlink_ext_ack *extack)
 {
 	struct rtl960x_dsa *priv = ds->priv;
+	bool enable;
+	int ret;
 
-	if (flags.mask & BR_LEARNING)
-		return rtl960x_port_set_learning(priv, port,
-						 !!(flags.val & BR_LEARNING));
+	if (flags.mask & BR_LEARNING) {
+		enable = !!(flags.val & BR_LEARNING);
+		ret = rtl960x_port_set_learning(priv, port, enable);
+		if (ret)
+			return ret;
+	}
+
+	if (flags.mask & BR_FLOOD) {
+		enable = !!(flags.val & BR_FLOOD);
+		ret = rtl960x_port_set_ucast_flood(priv, port, enable);
+		if (ret)
+			return ret;
+	}
+
+	if (flags.mask & BR_BCAST_FLOOD) {
+		enable = !!(flags.val & BR_BCAST_FLOOD);
+		ret = rtl960x_port_set_bcast_flood(priv, port, enable);
+		if (ret)
+			return ret;
+	}
 
 	return 0;
 }
@@ -850,6 +1225,28 @@ rtl960x_dsa_preferred_default_local_cpu_port(struct dsa_switch *ds)
 		return cpu_dp;
 
 	return NULL;
+}
+
+static int rtl960x_port_change_mtu(struct dsa_switch *ds, int port,
+				   int new_mtu)
+{
+	struct rtl960x_dsa *priv = ds->priv;
+	int frame_size;
+
+	frame_size = new_mtu + RTL960X_FRAME_OVERHEAD;
+
+	dev_dbg(priv->dev, "port %d changing mtu to %d (frame size: %d)\n",
+		port, new_mtu, frame_size);
+
+	return regmap_update_bits(priv->map, RTL960X_ACCEPT_MAX_LEN(port),
+				  RTL960X_ACCEPT_MAX_LEN_MASK,
+				  FIELD_PREP(RTL960X_ACCEPT_MAX_LEN_MASK,
+					     frame_size));
+}
+
+static int rtl960x_port_max_mtu(struct dsa_switch *ds, int port)
+{
+	return RTL960X_MAX_PACKET_LENGTH - RTL960X_FRAME_OVERHEAD;
 }
 
 static void rtl960x_dsa_mac_config(struct phylink_config *config,
@@ -910,6 +1307,8 @@ static const struct dsa_switch_ops rtl960x_dsa_ops = {
 	.get_rmon_stats		= rtl960x_get_rmon_stats,
 	.get_stats64		= rtl960x_get_stats64,
 	.get_pause_stats	= rtl960x_get_pause_stats,
+	.port_change_mtu	= rtl960x_port_change_mtu,
+	.port_max_mtu		= rtl960x_port_max_mtu,
 };
 
 static int rtl960x_dsa_probe(struct platform_device *pdev)
@@ -935,6 +1334,10 @@ static int rtl960x_dsa_probe(struct platform_device *pdev)
 	priv->ds = ds;
 
 	ret = devm_mutex_init(dev, &priv->l2_lock);
+	if (ret)
+		return ret;
+
+	ret = devm_mutex_init(dev, &priv->map_lock);
 	if (ret)
 		return ret;
 
