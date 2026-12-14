@@ -12,6 +12,7 @@
 #include <ctime>
 #include <deque>
 #include <iterator>
+#include <list>
 #include <memory> // std::unique_ptr
 #include <optional>
 #include <queue>
@@ -19,7 +20,6 @@
 #include <string>
 #include <string_view>
 #include <tuple>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -222,8 +222,9 @@ struct tr_incoming
 
     struct incoming_piece_data
     {
-        explicit incoming_piece_data(uint32_t block_size)
-            : buf{ std::make_unique<Cache::BlockData>(block_size) }
+        incoming_piece_data(tr_block_index_t block_in, uint32_t block_size)
+            : block{ block_in }
+            , buf{ std::make_unique<Cache::BlockData>(block_size) }
             , block_size_{ block_size }
         {
         }
@@ -248,6 +249,7 @@ struct tr_incoming
             return have_.count() >= block_size_;
         }
 
+        tr_block_index_t const block;
         std::unique_ptr<Cache::BlockData> buf;
 
     private:
@@ -255,7 +257,12 @@ struct tr_incoming
         uint32_t const block_size_;
     };
 
-    std::unordered_map<tr_block_index_t, incoming_piece_data> blocks;
+    // Blocks arriving in more than one Piece message, oldest first.
+    // A peer sends a block's parts back to back, so one that still waits
+    // for parts while newer blocks arrive was most likely abandoned.
+    // Starting one more than MaxPartialBlocks drops the oldest.
+    static constexpr auto MaxPartialBlocks = size_t{ 8U };
+    std::list<incoming_piece_data> blocks;
 };
 
 #define myLogMacro(msgs, level, text) \
@@ -1488,7 +1495,13 @@ ReadResult tr_peerMsgsImpl::process_peer_message(uint8_t id, MessageReader& payl
         ui32 = payload.to_uint32();
         logtrace(this, fmt::format("got Have: {:d}", ui32));
 
-        if (tor_.has_metainfo() && ui32 >= tor_.piece_count())
+        // Without the metainfo there is no piece count to check the index against.
+        if (!tor_.has_metainfo())
+        {
+            break;
+        }
+
+        if (ui32 >= tor_.piece_count())
         {
             publish(tr_peer_event::GotError(ERANGE));
             return { ReadState::Err, {} };
@@ -1686,6 +1699,13 @@ ReadResult tr_peerMsgsImpl::read_piece_data(MessageReader& payload)
 
     logtrace(this, fmt::format("got {:d} bytes for req {:d}:{:d}->{:d}", len, piece, offset, len));
 
+    // Not a block of this torrent, which has none until its metainfo arrives.
+    if (loc.byte >= tor_.total_size())
+    {
+        logwarn(this, fmt::format("got a block past the end of the torrent ({:d}:{:d}->{:d})", piece, offset, len));
+        return { ReadState::Err, len };
+    }
+
     if (loc.block_offset + len > block_size)
     {
         logwarn(this, fmt::format("got unaligned block {:d} ({:d}:{:d}->{:d})", block, piece, offset, len));
@@ -1721,7 +1741,18 @@ ReadResult tr_peerMsgsImpl::read_piece_data(MessageReader& payload)
     }
 
     auto& blocks = incoming_.blocks;
-    auto& incoming_block = blocks.try_emplace(block, block_size).first->second;
+    auto iter = std::find_if(std::begin(blocks), std::end(blocks), [block](auto const& item) { return item.block == block; });
+    if (iter == std::end(blocks))
+    {
+        if (std::size(blocks) >= tr_incoming::MaxPartialBlocks)
+        {
+            blocks.pop_front();
+        }
+
+        iter = blocks.emplace(std::end(blocks), block, block_size);
+    }
+
+    auto& incoming_block = *iter;
     payload.to_buf(std::data(*incoming_block.buf) + loc.block_offset, len);
 
     if (!incoming_block.add_span(loc.block_offset, loc.block_offset + len))
@@ -1735,7 +1766,7 @@ ReadResult tr_peerMsgsImpl::read_piece_data(MessageReader& payload)
     }
 
     auto block_buf = std::move(incoming_block.buf);
-    blocks.erase(block); // note: invalidates `incoming_block` local
+    blocks.erase(iter); // note: invalidates `incoming_block` local
     auto const ok = client_got_block(std::move(block_buf), block) == 0;
     return { ok ? ReadState::Now : ReadState::Err, len };
 }
@@ -2076,7 +2107,7 @@ bool tr_peerMsgsImpl::is_valid_request(peer_request const& req) const
     {
         err = 2;
     }
-    else if (req.offset + req.length > tor_.piece_size(req.index))
+    else if (uint64_t{ req.offset } + req.length > tor_.piece_size(req.index))
     {
         err = 3;
     }

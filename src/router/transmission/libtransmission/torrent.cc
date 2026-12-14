@@ -1411,6 +1411,36 @@ tr_stat const* tr_torrentStat(tr_torrent* const tor)
     return &tor->stats_;
 }
 
+void tr_torrentStatAsync(tr_session* const session, tr_torrent_stats_func callback)
+{
+    tr_return_if_fail(session != nullptr);
+    tr_return_if_fail(callback != nullptr);
+
+    session->queue_session_thread(
+        [session, callback = std::move(callback)]()
+        {
+            auto snapshots = std::vector<tr_stat_snapshot>{};
+
+            {
+                auto const lock = session->unique_lock();
+                auto const torrents = session->torrents().get_all();
+
+                snapshots.reserve(std::size(torrents));
+                for (auto const* const tor : torrents)
+                {
+                    auto& snapshot = snapshots.emplace_back();
+                    snapshot.stat = tor->stats();
+
+                    // errorString points into the torrent, which can change it once the lock is released
+                    snapshot.error_string = snapshot.stat.errorString;
+                    snapshot.stat.errorString = nullptr;
+                }
+            }
+
+            callback(std::move(snapshots));
+        });
+}
+
 // ---
 
 tr_file_view tr_torrentFile(tr_torrent const* tor, tr_file_index_t file)
@@ -1513,6 +1543,32 @@ tr_peer_stat* tr_torrentPeers(tr_torrent const* tor, size_t* peer_count)
 void tr_torrentPeersFree(tr_peer_stat* peer_stats, size_t /*peer_count*/)
 {
     delete[] peer_stats;
+}
+
+void tr_torrentPeersAsync(tr_torrent const* const tor, tr_torrent_peers_func callback)
+{
+    tr_return_if_fail(tr_isTorrent(tor));
+    tr_return_if_fail(callback != nullptr);
+
+    tor->session->queue_session_thread(
+        [session = tor->session, tor_id = tor->id(), callback = std::move(callback)]()
+        {
+            auto peers = std::vector<tr_peer_stat>{};
+
+            {
+                // other threads add torrents under the session lock
+                auto const lock = session->unique_lock();
+                if (auto const* const torrent = session->torrents().get(tor_id); torrent != nullptr)
+                {
+                    auto n_peers = size_t{};
+                    auto* const stats = tr_torrentPeers(torrent, &n_peers);
+                    peers.assign(stats, stats + n_peers);
+                    tr_torrentPeersFree(stats, n_peers);
+                }
+            }
+
+            callback(std::move(peers));
+        });
 }
 
 void tr_torrentAvailability(tr_torrent const* tor, int8_t* tab, int size)
@@ -2010,27 +2066,26 @@ bool tr_torrent::set_announce_list(tr_announce_list announce_list)
 {
     auto const lock = unique_lock();
 
-    auto& tgt = metainfo_.announce_list();
-
-    tgt = std::move(announce_list);
+    metainfo_.announce_list() = std::move(announce_list);
 
     // save the changes
     auto save_error = tr_error{};
     auto filename = std::string{};
+    auto saved = false;
     if (has_metainfo())
     {
         filename = torrent_file();
-        tgt.save(filename, &save_error);
+        saved = metainfo_.save_announce_list(filename, &save_error);
     }
     else
     {
         filename = magnet_file();
-        tr_file_save(filename, magnet(), &save_error);
+        saved = tr_file_save(filename, magnet(), &save_error);
     }
 
     on_announce_list_changed();
 
-    if (save_error.has_value())
+    if (!saved)
     {
         error().set_local_error(
             fmt::format(
@@ -2214,6 +2269,12 @@ void tr_torrent::on_piece_failed(tr_piece_index_t const piece)
 void tr_torrent::on_block_received(tr_block_index_t const block)
 {
     TR_ASSERT(session->am_in_session_thread());
+
+    // Not one of this torrent's blocks.
+    if (block >= block_count())
+    {
+        return;
+    }
 
     if (has_block(block))
     {

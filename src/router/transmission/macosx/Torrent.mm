@@ -3,6 +3,9 @@
 // License text can be found in the licenses/ folder.
 
 #include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <fmt/format.h>
@@ -25,9 +28,13 @@ static int const kETAIdleDisplaySec = 2 * 60;
 
 static dispatch_queue_t timeMachineExcludeQueue;
 
+// main thread only; bumped by every synchronous stat
+static uint64_t currentStatGeneration = 0;
+
 @interface Torrent ()
 
 @property(nonatomic, readonly) tr_torrent* fHandle;
+@property(nonatomic, readonly) tr_torrent_id_t fTorrentId;
 @property(nonatomic) tr_stat const* fStat;
 
 @property(nonatomic, readonly) NSUserDefaults* fDefaults;
@@ -47,6 +54,8 @@ static dispatch_queue_t timeMachineExcludeQueue;
 
 @property(nonatomic) BOOL fResumeOnWake;
 @property(nonatomic, copy, readwrite) NSString* hashString;
+
+@property(nonatomic, copy) NSArray<NSDictionary*>* peers;
 
 - (BOOL)canChangeDownloadChecks;
 
@@ -109,6 +118,11 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
 }
 
 @implementation Torrent
+{
+    tr_stat _fStatStorage;
+    std::string _fErrorString; // what _fStatStorage.errorString points at
+    uint64_t _fStatGeneration; // currentStatGeneration at this torrent's last synchronous stat
+}
 
 + (void)initialize
 {
@@ -258,17 +272,88 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
     //get previous stalled value before update
     BOOL const wasTransmitting = self.fStat != NULL && self.transmitting;
 
-    self.fStat = tr_torrentStat(self.fHandle);
+    [self refreshStat];
 
     //make sure the "active" filter is updated when transmitting changes
     if (wasTransmitting != self.transmitting)
     {
-        //posting asynchronously with coalescing to prevent stack overflow on lots of torrents changing state at the same time
-        [NSNotificationQueue.defaultQueue enqueueNotification:[NSNotification notificationWithName:@"UpdateTorrentsState" object:nil]
-                                                 postingStyle:NSPostASAP
-                                                 coalesceMask:NSNotificationCoalescingOnName
-                                                     forModes:nil];
+        [Torrent postTorrentsStateChange];
     }
+}
+
++ (uint64_t)statGeneration
+{
+    return currentStatGeneration;
+}
+
++ (void)updateTorrents:(NSArray<Torrent*>*)torrents
+         fromSnapshots:(std::vector<tr_stat_snapshot>)snapshots
+            generation:(uint64_t)generation
+{
+    auto torrents_by_id = std::unordered_map<tr_torrent_id_t, Torrent*>{};
+    torrents_by_id.reserve(torrents.count);
+    for (Torrent* torrent in torrents)
+    {
+        torrents_by_id.try_emplace(torrent.fTorrentId, torrent);
+    }
+
+    BOOL transmittingChanged = NO;
+    for (auto& snapshot : snapshots)
+    {
+        auto const iter = torrents_by_id.find(snapshot.stat.id);
+        if (iter == torrents_by_id.end())
+        {
+            continue;
+        }
+
+        Torrent* const torrent = iter->second;
+        if (torrent->_fStatGeneration > generation)
+        {
+            continue; // a synchronous stat ran after these snapshots were requested
+        }
+
+        BOOL const wasTransmitting = torrent.fStat != NULL && torrent.transmitting;
+        [torrent storeStat:snapshot.stat errorString:std::move(snapshot.error_string)];
+        transmittingChanged |= wasTransmitting != torrent.transmitting;
+    }
+
+    //make sure the "active" filter is updated when transmitting changes
+    if (transmittingChanged)
+    {
+        [Torrent postTorrentsStateChange];
+    }
+}
+
+// posting asynchronously with coalescing to prevent stack overflow on lots of torrents changing state at the same time
++ (void)postTorrentsStateChange
+{
+    [NSNotificationQueue.defaultQueue enqueueNotification:[NSNotification notificationWithName:@"UpdateTorrentsState" object:nil]
+                                             postingStyle:NSPostASAP
+                                             coalesceMask:NSNotificationCoalescingOnName
+                                                 forModes:nil];
+}
+
+// Every stat is stored here, in storage this Torrent owns, so what `fStat` points at stays valid until the next store.
+// (A synchronous stat's error text is copied after its lock is released, so that copy can still race a change to the error.)
+- (void)storeStat:(tr_stat const&)stat errorString:(std::string)errorString
+{
+    _fStatStorage = stat;
+    _fErrorString = std::move(errorString);
+    _fStatStorage.errorString = _fErrorString.c_str();
+    self.fStat = &_fStatStorage;
+}
+
+// Stats this torrent synchronously, which waits for libtransmission's lock.
+- (void)refreshStat
+{
+    tr_stat const* const stat = tr_torrentStat(self.fHandle);
+    if (stat == nullptr)
+    {
+        return;
+    }
+
+    [self storeStat:*stat errorString:stat->errorString];
+    _fStatGeneration = ++currentStatGeneration;
 }
 
 - (void)startTransferIgnoringQueue:(BOOL)ignoreQueue
@@ -276,7 +361,6 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
     if ([self alertForRemainingDiskSpace])
     {
         ignoreQueue ? tr_torrentStartNow(self.fHandle) : tr_torrentStart(self.fHandle);
-        [self update];
 
         //capture, specifically, stop-seeding settings changing to unlimited
         [NSNotificationCenter.defaultCenter postNotificationName:@"UpdateOptions" object:nil];
@@ -298,7 +382,6 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
     if ([self alertForRemainingDiskSpace])
     {
         tr_torrentStart(self.fHandle);
-        [self update];
 
         //capture, specifically, stop-seeding settings changing to unlimited
         [NSNotificationCenter.defaultCenter postNotificationName:@"UpdateOptions" object:nil];
@@ -308,7 +391,6 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
 - (void)stopTransfer
 {
     tr_torrentStop(self.fHandle);
-    [self update];
 }
 
 - (void)sleep
@@ -351,7 +433,6 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
 - (void)resetCache
 {
     tr_torrentVerify(self.fHandle);
-    [self update];
 }
 
 - (BOOL)isMagnet
@@ -991,44 +1072,67 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
     return error;
 }
 
-- (NSArray<NSDictionary*>*)peers
+[[nodiscard]]
+static NSArray<NSDictionary*>* peerDicts(std::vector<tr_peer_stat> const& peers, NSString* const name)
 {
-    size_t totalPeers;
-    tr_peer_stat* peers = tr_torrentPeers(self.fHandle, &totalPeers);
+    NSMutableArray* dicts = [NSMutableArray arrayWithCapacity:peers.size()];
 
-    NSMutableArray* peerDicts = [NSMutableArray arrayWithCapacity:totalPeers];
-
-    for (size_t i = 0; i < totalPeers; i++)
+    for (auto const& peer : peers)
     {
-        tr_peer_stat* peer = &peers[i];
         NSMutableDictionary* dict = [NSMutableDictionary dictionaryWithCapacity:12];
 
-        dict[@"Name"] = self.name;
-        dict[@"From"] = @(peer->from);
-        dict[@"IP"] = @(peer->addr);
-        dict[@"Port"] = @(peer->port);
-        dict[@"Progress"] = @(peer->progress);
-        dict[@"Seed"] = @(peer->isSeed);
-        dict[@"Encryption"] = @(peer->isEncrypted);
-        dict[@"uTP"] = @(peer->isUTP);
-        dict[@"Client"] = @(peer->client);
-        dict[@"Flags"] = @(peer->flagStr);
+        dict[@"Name"] = name;
+        dict[@"From"] = @(peer.from);
+        dict[@"IP"] = @(peer.addr);
+        dict[@"Port"] = @(peer.port);
+        dict[@"Progress"] = @(peer.progress);
+        dict[@"Seed"] = @(peer.isSeed);
+        dict[@"Encryption"] = @(peer.isEncrypted);
+        dict[@"uTP"] = @(peer.isUTP);
+        dict[@"Client"] = @(peer.client);
+        dict[@"Flags"] = @(peer.flagStr);
 
-        if (peer->isUploadingTo)
+        if (peer.isUploadingTo)
         {
-            dict[@"UL To Rate"] = @(peer->rateToPeer_KBps);
+            dict[@"UL To Rate"] = @(peer.rateToPeer_KBps);
         }
-        if (peer->isDownloadingFrom)
+        if (peer.isDownloadingFrom)
         {
-            dict[@"DL From Rate"] = @(peer->rateToClient_KBps);
+            dict[@"DL From Rate"] = @(peer.rateToClient_KBps);
         }
 
-        [peerDicts addObject:dict];
+        [dicts addObject:dict];
     }
 
-    tr_torrentPeersFree(peers, totalPeers);
+    return dicts;
+}
 
-    return peerDicts;
+- (void)refreshPeers
+{
+    if (self.fHandle == nullptr)
+    {
+        return; // a safeguard: closeRemoveTorrent: clears the handle, after the inspector has dropped this torrent
+    }
+
+    NSString* const name = self.name;
+    tr_torrentPeersAsync(
+        self.fHandle,
+        [torrent = self, name](std::vector<tr_peer_stat> peers)
+        {
+            // Not dispatch_async: GCD doesn't service the main queue in a run loop nested inside a main-queue block,
+            // so during a runModal started from one each tick's arrival would pile up until it's dismissed.
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+                torrent.peers = peerDicts(peers, name);
+
+                // coalescing: N selected torrents bring N arrivals per update, and each reload re-sorts all their peers
+                [NSNotificationQueue.defaultQueue enqueueNotification:[NSNotification notificationWithName:@"TorrentPeersChange"
+                                                                                                    object:nil]
+                                                         postingStyle:NSPostASAP
+                                                         coalesceMask:NSNotificationCoalescingOnName
+                                                             forModes:nil];
+            });
+            CFRunLoopWakeUp(CFRunLoopGetMain());
+        });
 }
 
 - (NSUInteger)webSeedCount
@@ -1869,7 +1973,9 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
     }
 
     _fResumeOnWake = NO;
+    _peers = @[];
     _hashString = @(tr_torrentView(self.fHandle).hash_string);
+    _fTorrentId = tr_torrentId(self.fHandle);
 
     //don't do after this point - it messes with auto-group functionality
     if (!self.magnet)
@@ -2027,7 +2133,7 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
 
 - (void)completenessChange:(tr_completeness)status wasRunning:(BOOL)wasRunning
 {
-    self.fStat = tr_torrentStat(self.fHandle); //don't call update yet to avoid auto-stop
+    [self refreshStat];
 
     switch (status)
     {
@@ -2055,27 +2161,26 @@ static bool trashDataFile(char const* filename, void* /*user_data*/, tr_error* e
         break;
     }
 
-    [self update];
     [self updateTimeMachineExclude];
 }
 
 - (void)ratioLimitHit
 {
-    self.fStat = tr_torrentStat(self.fHandle);
+    [self refreshStat];
 
     [NSNotificationCenter.defaultCenter postNotificationName:@"TorrentFinishedSeeding" object:self];
 }
 
 - (void)idleLimitHit
 {
-    self.fStat = tr_torrentStat(self.fHandle);
+    [self refreshStat];
 
     [NSNotificationCenter.defaultCenter postNotificationName:@"TorrentFinishedSeeding" object:self];
 }
 
 - (void)metadataRetrieved
 {
-    self.fStat = tr_torrentStat(self.fHandle);
+    [self refreshStat];
 
     [self createFileList];
 

@@ -831,7 +831,7 @@ namespace make_torrent_field_helpers
     case TR_KEY_group:
         return tr_variant::unmanaged_string(tor.bandwidth_group().sv());
     case TR_KEY_hash_string:
-        return tr_variant::unmanaged_string(tor.info_hash_string().sv());
+        return tor.info_hash_string().sv();
     case TR_KEY_have_unchecked:
         return st.haveUnchecked;
     case TR_KEY_have_valid:
@@ -1193,7 +1193,11 @@ namespace make_torrent_field_helpers
         return { Error::SET_ANNOUNCE_LIST, {} };
     }
 
-    tor->set_announce_list(std::move(ann));
+    if (!tor->set_announce_list(std::move(ann)))
+    {
+        return { Error::SYSTEM_ERROR, tor->error().errmsg() };
+    }
+
     return { Error::SUCCESS, {} };
 }
 
@@ -1220,7 +1224,11 @@ namespace make_torrent_field_helpers
         return { Error::SET_ANNOUNCE_LIST, {} };
     }
 
-    tor->set_announce_list(std::move(ann));
+    if (!tor->set_announce_list(std::move(ann)))
+    {
+        return { Error::SYSTEM_ERROR, tor->error().errmsg() };
+    }
+
     return { Error::SUCCESS, {} };
 }
 
@@ -1244,7 +1252,11 @@ namespace make_torrent_field_helpers
         return { Error::SET_ANNOUNCE_LIST, {} };
     }
 
-    tor->set_announce_list(std::move(ann));
+    if (!tor->set_announce_list(std::move(ann)))
+    {
+        return { Error::SYSTEM_ERROR, tor->error().errmsg() };
+    }
+
     return { Error::SUCCESS, {} };
 }
 

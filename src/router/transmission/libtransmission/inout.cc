@@ -172,6 +172,16 @@ void read_or_write_bytes(
     }
 }
 
+// Whether all `len` bytes starting at `loc` are inside the torrent.
+[[nodiscard]] constexpr bool is_in_torrent(
+    tr_torrent const& tor,
+    tr_block_info::Location const& loc,
+    uint64_t const len) noexcept
+{
+    auto const total_size = tor.total_size();
+    return loc.byte < total_size && len <= total_size - loc.byte;
+}
+
 void read_or_write_piece(
     tr_torrent const& tor,
     bool const writable,
@@ -180,7 +190,7 @@ void read_or_write_piece(
     uint64_t buflen,
     tr_error& error)
 {
-    if (loc.piece >= tor.piece_count())
+    if (!is_in_torrent(tor, loc, buflen))
     {
         error.set_from_errno(EINVAL);
         return;
@@ -258,8 +268,9 @@ int tr_ioWrite(tr_torrent& tor, tr_block_info::Location const& loc, size_t const
     auto error = tr_error{};
     read_or_write_piece(tor, true /*writable*/, loc, const_cast<uint8_t*>(writeme), len, error);
 
-    // if IO failed, set torrent's error if not already set
-    if (error && tor.error().error_type() != TR_STAT_LOCAL_ERROR)
+    // If IO failed, flag and stop the torrent unless it's already flagged and stopped.
+    // This can't recurse: stop_now() clears is_running() before it flushes the cache.
+    if (error && (tor.error().error_type() != TR_STAT_LOCAL_ERROR || tor.is_running()))
     {
         tor.error().set_local_error(error.message());
         tr_torrentStop(&tor);
