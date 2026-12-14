@@ -1,0 +1,85 @@
+Index: stmmac/enh_desc.c
+===================================================================
+--- stmmac/enh_desc.c	(revision 66771)
++++ stmmac/enh_desc.c	(working copy)
+@@ -221,9 +221,6 @@ static int enh_desc_get_rx_status(struct stmmac_ex
+ 		if (unlikely(rdes0 & RDES0_OVERFLOW_ERROR))
+ 			x->rx_gmac_overflow++;
+ 
+-		if (unlikely(rdes0 & RDES0_IPC_CSUM_ERROR))
+-			pr_err("\tIPC Csum Error/Giant frame\n");
+-
+ 		if (unlikely(rdes0 & RDES0_COLLISION))
+ 			x->rx_collision++;
+ 		if (unlikely(rdes0 & RDES0_RECEIVE_WATCHDOG))
+@@ -235,7 +232,10 @@ static int enh_desc_get_rx_status(struct stmmac_ex
+ 		if (unlikely(rdes0 & RDES0_CRC_ERROR)) {
+ 			x->rx_crc_errors++;
+ 		}
+-		ret = discard_frame;
++		if (rdes0 & (RDES0_DESCRIPTOR_ERROR | RDES0_OVERFLOW_ERROR |
++			     RDES0_COLLISION | RDES0_RECEIVE_WATCHDOG |
++			     RDES0_MII_ERROR | RDES0_CRC_ERROR))
++			ret = discard_frame;
+ 	}
+ 
+ 	/* After a payload csum error, the ES bit is set.
+Index: stmmac/stmmac_main.c
+===================================================================
+--- stmmac/stmmac_main.c	(revision 66771)
++++ stmmac/stmmac_main.c	(working copy)
+@@ -5003,7 +5003,7 @@ static struct sk_buff *stmmac_construct_skb_zc(str
+ 
+ static void stmmac_dispatch_skb_zc(struct stmmac_priv *priv, u32 queue,
+ 				   struct dma_desc *p, struct dma_desc *np,
+-				   struct xdp_buff *xdp)
++				   struct xdp_buff *xdp, int status)
+ {
+ 	struct stmmac_rxq_stats *rxq_stats = &priv->xstats.rxq_stats[queue];
+ 	struct stmmac_channel *ch = &priv->channel[queue];
+@@ -5023,7 +5023,8 @@ static void stmmac_dispatch_skb_zc(struct stmmac_p
+ 	stmmac_rx_vlan(priv->dev, skb);
+ 	skb->protocol = eth_type_trans(skb, priv->dev);
+ 
+-	if (unlikely(!coe) || !stmmac_has_ip_ethertype(skb))
++	if (unlikely(!coe) || !stmmac_has_ip_ethertype(skb) ||
++	    (status & csum_none))
+ 		skb_checksum_none_assert(skb);
+ 	else
+ 		skb->ip_summed = CHECKSUM_UNNECESSARY;
+@@ -5238,7 +5239,8 @@ read_again:
+ 
+ 		switch (res) {
+ 		case STMMAC_XDP_PASS:
+-			stmmac_dispatch_skb_zc(priv, queue, p, np, buf->xdp);
++			stmmac_dispatch_skb_zc(priv, queue, p, np, buf->xdp,
++					       status);
+ 			xsk_buff_free(buf->xdp);
+ 			break;
+ 		case STMMAC_XDP_CONSUMED:
+Index: stmmac/dwmac1000_dma.c
+===================================================================
+--- stmmac/dwmac1000_dma.c	(revision 66771)
++++ stmmac/dwmac1000_dma.c	(working copy)
+@@ -15,6 +15,7 @@
+ #include <asm/io.h>
+ #include "dwmac1000.h"
+ #include "dwmac_dma.h"
++#include "stmmac.h"
+ 
+ static void dwmac1000_dma_axi(void __iomem *ioaddr, struct stmmac_axi *axi)
+ {
+@@ -155,6 +156,13 @@ static void dwmac1000_dma_operation_mode_rx(struct
+ {
+ 	u32 csr6 = readl(ioaddr + DMA_CONTROL);
+ 
++	/* Deliver checksum-error frames only with enhanced
++	 * descriptors, because the normal descriptor parser does not
++	 * report a checksum-only error.
++	 */
++	if (priv->plat->enh_desc)
++		csr6 |= DMA_CONTROL_DT;
++
+ 	if (mode == SF_DMA_MODE) {
+ 		pr_debug("GMAC: enable RX store and forward mode\n");
+ 		csr6 |= DMA_CONTROL_RSF;
