@@ -2269,7 +2269,10 @@ iroute-ipv6 ipv6addr/bits
 <tr><td class="option-group" colspan="2">
 <kbd><span class="option">--max-clients <var>n</var></span></kbd></td>
 </tr>
-<tr><td>&nbsp;</td><td>Limit server to a maximum of <tt class="docutils literal">n</tt> concurrent clients. Defaults to 1024.</td></tr>
+<tr><td>&nbsp;</td><td><p class="first">Limit server to a maximum of <tt class="docutils literal">n</tt> concurrent clients. Defaults to 1024.</p>
+<p class="last">With a TCP listener, the soft limit on open files is raised up to the hard
+limit if needed to accept <tt class="docutils literal">n</tt> clients (not on Windows and macOS).</p>
+</td></tr>
 <tr><td class="option-group" colspan="2">
 <kbd><span class="option">--max-routes-per-client <var>n</var></span></kbd></td>
 </tr>
@@ -6215,7 +6218,7 @@ pushed DNS servers.</td></tr>
 <kbd><span class="option">--route-method <var>m</var></span></kbd></td>
 </tr>
 <tr><td>&nbsp;</td><td><p class="first">Which method <tt class="docutils literal">m</tt> to use for adding routes on Windows?</p>
-<dl class="last docutils">
+<dl class="docutils">
 <dt><code>adaptive</code> (default)</dt>
 <dd>Try IP helper API first. If that fails, fall back to the route.exe
 shell command.</dd>
@@ -6224,6 +6227,9 @@ shell command.</dd>
 <dt><code>exe</code></dt>
 <dd>Call the route.exe shell command.</dd>
 </dl>
+<p class="last">When OpenVPN is started by the interactive service, the service adds
+the routes and a <tt class="docutils literal"><span class="pre">--route-method</span></tt> given in the configuration is
+ignored.</p>
 </td></tr>
 <tr><td class="option-group">
 <kbd><span class="option">--service <var>args</var></span></kbd></td>

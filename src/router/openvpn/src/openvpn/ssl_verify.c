@@ -699,6 +699,13 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
                 goto cleanup;
         }
 
+        if (BLEN(&cert_fp) == 0)
+        {
+            msg(D_TLS_ERRORS, "TLS Error: cannot compute the certificate fingerprint for "
+                              "--verify-hash/--peer-fingerprint");
+            goto cleanup;
+        }
+
         struct verify_hash_list *current_hash = opt->verify_hash;
 
         while (current_hash)
@@ -1344,7 +1351,7 @@ verify_user_pass_script(struct tls_session *session, struct tls_multi *multi,
             "could not create deferred auth control file",
             __func__);
         retval = OPENVPN_PLUGIN_FUNC_ERROR;
-        goto error;
+        goto done;
     }
 
     /* call command */
@@ -1387,7 +1394,6 @@ done:
         platform_unlink(tmp_file);
     }
 
-error:
     if (!session->opt->auth_user_pass_verify_script_via_file)
     {
         setenv_del(session->opt->es, "password");
@@ -1459,6 +1465,10 @@ verify_crresponse_script(struct tls_multi *multi, const char *cr_response)
         tls_deauthenticate(multi);
     }
 done:
+    if (tmp_file)
+    {
+        platform_unlink(tmp_file);
+    }
     argv_free(&argv);
     gc_free(&gc);
 }
@@ -1655,7 +1665,7 @@ verify_user_pass(struct user_pass *up, struct tls_multi *multi, struct tls_sessi
          * using the same session ID and initial timestamp in new tokens */
         if (!multi->auth_token_initial && (ks->auth_token_state_flags & AUTH_TOKEN_HMAC_OK))
         {
-            multi->auth_token_initial = strdup(up->password);
+            multi->auth_token_initial = string_alloc(up->password, NULL);
         }
 
         if (session->opt->auth_token_call_auth)
@@ -1774,7 +1784,7 @@ verify_user_pass(struct user_pass *up, struct tls_multi *multi, struct tls_sessi
             if (!multi->auth_token && (ks->auth_token_state_flags & AUTH_TOKEN_HMAC_OK)
                 && !(ks->auth_token_state_flags & AUTH_TOKEN_EXPIRED))
             {
-                multi->auth_token = strdup(up->password);
+                multi->auth_token = string_alloc(up->password, NULL);
             }
 
             /*

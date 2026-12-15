@@ -52,7 +52,7 @@ extern "C" {
  */
 #define OPENVPN_VERSION_MAJOR 2
 #define OPENVPN_VERSION_MINOR 7
-#define OPENVPN_VERSION_PATCH ".9"
+#define OPENVPN_VERSION_PATCH ".10"
 
 /*
  * Plug-in types.  These types correspond to the set of script callbacks

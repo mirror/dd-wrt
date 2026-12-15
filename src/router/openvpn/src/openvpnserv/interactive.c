@@ -354,6 +354,22 @@ ReturnLastError(HANDLE pipe, LPCWSTR func)
     ReturnError(pipe, GetLastError(), func, 1, &exit_event);
 }
 
+/**
+ * Check whether the user options start with a non-option
+ *
+ * openvpn.exe takes non-options after the --msg-channel handle the service
+ * prepends as its extra parameters, not as the config file.
+ *
+ * @param  options  user options from the startup data
+ *
+ * @return BOOL to indicate if the first user argument is not an option
+ */
+static BOOL
+StartsWithNonOption(const WCHAR *options)
+{
+    return !IsOption(options + wcsspn(options, L" \t"));
+}
+
 /*
  * Validate options against a white list. Also check the config_file is
  * inside the config_dir. The white list is defined in validate.c
@@ -393,20 +409,6 @@ ValidateOptions(HANDLE pipe, const WCHAR *workdir, const WCHAR *cmdline, WCHAR *
     if (argc <= first) /* no options */
     {
         ret = TRUE;
-        goto out;
-    }
-
-    /*
-     * If only one argument, it is the config file
-     */
-    if (argc == first + 1)
-    {
-        WCHAR *argv_tmp[2] = { L"--config", argv[first] };
-
-        if (!CheckOption(workdir, 2, argv_tmp, &settings))
-        {
-            swprintf(errmsg, capacity, msg1, argv[first], workdir, settings.ovpn_admin_group);
-        }
         goto out;
     }
 
@@ -460,7 +462,7 @@ GetStartupData(HANDLE pipe, STARTUP_DATA *sud)
     size = bytes / sizeof(*data);
     if ((size == 0) || (size > 4096)) /* our startup data is 1024 wchars at the moment */
     {
-        MsgToEventLog(M_SYSERR, L"malformed startup data: %lu bytes received", size);
+        MsgToEventLog(M_SYSERR, L"malformed startup data: %zu bytes received", size);
         ReturnError(pipe, ERROR_STARTUP_DATA, L"GetStartupData", 1, &exit_event);
         goto err;
     }
@@ -1755,10 +1757,10 @@ UndoDnsSearchDomains(dns_domains_undo_data_t *undo_data)
         RemoveDnsSearchDomains(dns_searchlist_key, undo_data->domains);
         RegCloseKey(dns_searchlist_key);
         ApplyDnsSettings(gpol);
-
-        free(undo_data->domains);
-        undo_data->domains = NULL;
     }
+
+    free(undo_data->domains);
+    undo_data->domains = NULL;
 }
 
 /**
@@ -1824,13 +1826,19 @@ SetDnsSearchDomains(PCSTR itf_name, PCSTR domains, PBOOL gpol, undo_lists_t *lis
         strncpy_s(undo_data->itf_name, sizeof(undo_data->itf_name), itf_name, _TRUNCATE);
         undo_data->domains = wide_domains;
 
-        if (AddDnsSearchDomains(list_key, have_list, wide_domains) == FALSE
-            || AddListItem(&(*lists)[undo_domains], undo_data) != NO_ERROR)
+        /* Add undo information first in case there's no heap left */
+        if (AddListItem(&(*lists)[undo_domains], undo_data) != NO_ERROR)
         {
-            RemoveDnsSearchDomains(list_key, wide_domains);
             free(wide_domains);
             free(undo_data);
-            undo_data = NULL;
+            goto out;
+        }
+
+        if (!AddDnsSearchDomains(list_key, have_list, wide_domains))
+        {
+            RemoveListItem(&(*lists)[undo_domains], CmpAny, NULL);
+            free(wide_domains);
+            free(undo_data);
             goto out;
         }
     }
@@ -2129,6 +2137,24 @@ SetNameServerAddresses(PWSTR itf_id, const nrpt_address_t *addresses)
 }
 
 /**
+ * Remove trailing delimiters from a name server list
+ *
+ * @param  addrs      NUL-terminated list of addresses
+ *
+ * @return the size of the list in bytes, including the terminating NUL
+ */
+static DWORD
+TrimNameServers(PSTR addrs)
+{
+    size_t len = strlen(addrs);
+    while (len && (addrs[len - 1] == ',' || addrs[len - 1] == ' '))
+    {
+        addrs[--len] = '\0';
+    }
+    return (DWORD)len + 1;
+}
+
+/**
  * Get DNS server IPv4 addresses of an interface
  *
  * @param  itf_key    registry key of the IPv4 interface data
@@ -2141,7 +2167,7 @@ SetNameServerAddresses(PWSTR itf_id, const nrpt_address_t *addresses)
 static LSTATUS
 GetItfDnsServersV4(HKEY itf_key, PSTR addrs, PDWORD size)
 {
-    addrs[*size - 1] = '\0';
+    ZeroMemory(addrs, *size);
 
     LSTATUS err;
     DWORD s = *size;
@@ -2166,7 +2192,7 @@ GetItfDnsServersV4(HKEY itf_key, PSTR addrs, PDWORD size)
 
     if (strchr(addrs, '.'))
     {
-        *size = s;
+        *size = TrimNameServers(addrs);
         return NO_ERROR;
     }
 
@@ -2179,14 +2205,15 @@ GetItfDnsServersV4(HKEY itf_key, PSTR addrs, PDWORD size)
  *
  * @param  itf_key    registry key of the IPv6 interface data
  * @param  addrs      pointer to the buffer addresses are returned in
- * @param  size       pointer to the size of the buffer
+ * @param  size       pointer to the size of the buffer, contains the
+ *                    size of the addresses on return
  *
  * @return LSTATUS NO_ERROR on success, a Windows error code otherwise
  */
 static LSTATUS
 GetItfDnsServersV6(HKEY itf_key, PSTR addrs, PDWORD size)
 {
-    addrs[*size - 1] = '\0';
+    ZeroMemory(addrs, *size);
 
     LSTATUS err;
     DWORD s = *size;
@@ -2217,7 +2244,12 @@ GetItfDnsServersV6(HKEY itf_key, PSTR addrs, PDWORD size)
         {
             if (i != 0)
             {
-                /* Add separator */
+                /* Add separator, if there is room for more than the terminator */
+                if (s < 2)
+                {
+                    *size = 0;
+                    return ERROR_MORE_DATA;
+                }
                 *pos++ = ',';
                 s--;
             }
@@ -2232,12 +2264,11 @@ GetItfDnsServersV6(HKEY itf_key, PSTR addrs, PDWORD size)
             pos += addr_len;
             s -= (DWORD)addr_len;
         }
-        s = (DWORD)strlen(addrs) + 1;
     }
 
     if (strchr(addrs, ':'))
     {
-        *size = s;
+        *size = TrimNameServers(addrs);
         return NO_ERROR;
     }
 
@@ -2483,13 +2514,13 @@ GetNrptExcludeData(PCWSTR search_domains, nrpt_exclude_data_t *data, size_t data
 {
     HKEY v4_itfs = INVALID_HANDLE_VALUE;
     HKEY v6_itfs = INVALID_HANDLE_VALUE;
+    size_t i = 0;
 
     if (!GetInterfacesKey(AF_INET, &v4_itfs) || !GetInterfacesKey(AF_INET6, &v6_itfs))
     {
         goto out;
     }
 
-    size_t i = 0;
     DWORD enum_index = 0;
     while (i < data_size)
     {
@@ -2537,11 +2568,15 @@ GetNrptExcludeData(PCWSTR search_domains, nrpt_exclude_data_t *data, size_t data
         /* Get the IPv4 DNS servers */
         DWORD v4_addrs_size = sizeof(data[0].addresses);
         err = GetItfDnsServersV4(v4_itf, data[i].addresses, &v4_addrs_size);
-        if (err && err != ERROR_FILE_NOT_FOUND)
+        if (err)
         {
-            MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v4 name servers (%ld)",
-                          __func__, itf_guid, err);
-            goto next_itf;
+            if (err != ERROR_FILE_NOT_FOUND)
+            {
+                MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v4 name servers (%ld)",
+                              __func__, itf_guid, err);
+            }
+            data[i].addresses[0] = '\0';
+            v4_addrs_size = 0;
         }
 
         /* Get the IPv6 DNS servers, if there's space left */
@@ -2550,19 +2585,26 @@ GetNrptExcludeData(PCWSTR search_domains, nrpt_exclude_data_t *data, size_t data
         if (v6_addrs_size > NRPT_ADDR_SIZE)
         {
             HKEY v6_itf;
-            if (RegOpenKeyExW(v6_itfs, itf_guid, 0, KEY_READ, &v6_itf) != NO_ERROR)
+            err = RegOpenKeyExW(v6_itfs, itf_guid, 0, KEY_READ, &v6_itf);
+            if (!err)
             {
-                MsgToEventLog(M_SYSERR, L"%S: could not open interface %s v6 registry key",
-                              __func__, itf_guid);
-                goto next_itf;
+                err = GetItfDnsServersV6(v6_itf, v6_addrs, &v6_addrs_size);
+                RegCloseKey(v6_itf);
             }
-            err = GetItfDnsServersV6(v6_itf, v6_addrs, &v6_addrs_size);
-            RegCloseKey(v6_itf);
-            if (err && err != ERROR_FILE_NOT_FOUND)
+            if (err)
             {
-                MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v6 name servers (%ld)",
-                              __func__, itf_guid, err);
-                goto next_itf;
+                if (err != ERROR_FILE_NOT_FOUND)
+                {
+                    MsgToEventLog(M_SYSERR, L"%S: could not read interface %s v6 name servers (%ld)",
+                                  __func__, itf_guid, err);
+                }
+                v6_addrs[0] = '\0';
+                v6_addrs_size = 0;
+            }
+            if (v4_addrs_size && v6_addrs_size)
+            {
+                /* Join the lists: replace the v4 terminating NUL with a delimiter */
+                data[i].addresses[v4_addrs_size - 1] = ',';
             }
         }
 
@@ -2584,6 +2626,11 @@ next_itf:
     }
 
 out:
+    /* Clear data left by an interface that was not usable */
+    if (i < data_size)
+    {
+        ZeroMemory(&data[i], sizeof(data[i]));
+    }
     RegCloseKey(v6_itfs);
     RegCloseKey(v4_itfs);
 }
@@ -3015,7 +3062,7 @@ HandleDNSConfigNrptMessage(const nrpt_dns_cfg_message_t *msg, DWORD ovpn_pid, un
     LSTATUS err = OpenNrptBaseKey(&key, &gpol_nrpt);
     if (err)
     {
-        goto out;
+        return err;
     }
 
     /* Add undo information first in case there's no heap left */
@@ -3066,6 +3113,7 @@ HandleDNSConfigNrptMessage(const nrpt_dns_cfg_message_t *msg, DWORD ovpn_pid, un
     ApplyDnsSettings(gpol_nrpt || gpol_list);
 
 out:
+    RegCloseKey(key);
     return err;
 }
 
@@ -3592,6 +3640,14 @@ RunOpenvpn(LPVOID p)
     if (!GetStartupData(pipe, &sud))
     {
         flush_pipe = FALSE; /* client did not provide startup data */
+        goto out;
+    }
+
+    if (StartsWithNonOption(sud.options))
+    {
+        ReturnError(pipe, ERROR_STARTUP_DATA,
+                    L"Options must start with an option, pass the config file with --config", 1,
+                    &exit_event);
         goto out;
     }
 

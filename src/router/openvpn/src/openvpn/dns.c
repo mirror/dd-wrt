@@ -475,7 +475,7 @@ run_up_down_service(bool add, const struct options *o, const struct tuntap *tt)
     send_msg_iservice(o->msg_channel, &nrpt, sizeof(nrpt), &ack, "DNS");
 }
 
-#else  /* ifdef _WIN32 */
+#else /* ifdef _WIN32 */
 
 static void
 setenv_dns_option(struct env_set *es, const char *format, int i, int j, const char *value)
@@ -568,23 +568,272 @@ updown_env_set(bool up, const struct dns_options *o, const struct tuntap *tt, st
     setenv_dns_options(o, es);
 }
 
-static int
-do_run_up_down_command(bool up, const char *vars_file, const struct dns_options *o,
-                       const struct tuntap *tt)
+/** Maximum size in bytes of the dns vars sent to the updown runner */
+#define DNS_VARS_MAX_SIZE (64 * 1024)
+
+/**
+ * Check if a dns var name equals a given name
+ *
+ * @param  name     variable name, not NUL terminated
+ * @param  size     size of the name in bytes
+ * @param  expected NUL terminated name to compare with
+ *
+ * @return bool to indicate if the names are equal
+ */
+static bool
+dns_var_name_is(const char *name, size_t size, const char *expected)
 {
-    struct gc_arena gc = gc_new();
+    return size == strlen(expected) && memcmp(name, expected, size) == 0;
+}
+
+/**
+ * Check if a dns var name is allowed
+ *
+ * Besides dev and script_type, only names starting with dns_ and made of
+ * lowercase letters, digits and underscores are allowed. dns_vars_file is
+ * rejected, since older dns-updown scripts source the file it names.
+ *
+ * @param  name     variable name, not NUL terminated
+ * @param  size     size of the name in bytes
+ *
+ * @return bool to indicate if the name is valid
+ */
+static bool
+dns_var_name_valid(const char *name, size_t size)
+{
+    const char prefix[] = "dns_";
+
+    if (dns_var_name_is(name, size, "dev") || dns_var_name_is(name, size, "script_type"))
+    {
+        return true;
+    }
+
+    if (dns_var_name_is(name, size, "dns_vars_file"))
+    {
+        return false;
+    }
+
+    if (size < sizeof(prefix) || strncmp(name, prefix, sizeof(prefix) - 1) != 0)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < size; ++i)
+    {
+        const char c = name[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Check if a dns var value contains only allowed characters
+ *
+ * Values are domain names, IP addresses, port numbers or keywords, so
+ * domain name characters and colons are allowed. A value must not start
+ * with a dash, so that it cannot be taken for an option.
+ *
+ * @param  value    variable value, not NUL terminated
+ * @param  size     size of the value in bytes
+ *
+ * @return bool to indicate if the value is valid
+ */
+static bool
+dns_var_value_valid(const char *value, size_t size)
+{
+    if (size > 0 && value[0] == '-')
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < size; ++i)
+    {
+        const unsigned char c = (unsigned char)value[i];
+        if (!is_allowed_domain_ascii(c) && c != ':')
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Check if a dev value contains only allowed characters
+ *
+ * Interface names may contain more than domain name characters, so a few
+ * characters without special meaning to the shell are allowed as well. A
+ * slash is only allowed on Haiku, where interface names look like tun/0,
+ * since it would turn the name into a path elsewhere. A name must not start
+ * with a dash or a dot, so that it cannot be taken for an option, a hidden
+ * file or a parent directory.
+ *
+ * @param  value    interface name, not NUL terminated
+ * @param  size     size of the name in bytes
+ *
+ * @return bool to indicate if the value is valid
+ */
+static bool
+dns_var_dev_valid(const char *value, size_t size)
+{
+#if defined(TARGET_HAIKU)
+    const char extra[] = "+@%,=/";
+#else
+    const char extra[] = "+@%,=";
+#endif
+
+    if (size == 0 || size >= IFNAMSIZ || value[0] == '-' || value[0] == '.')
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < size; ++i)
+    {
+        const unsigned char c = (unsigned char)value[i];
+        if (!is_allowed_domain_ascii(c) && !memchr(extra, c, sizeof(extra) - 1))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Check if a dns var has an allowed name and value
+ *
+ * @param  name         variable name, not NUL terminated
+ * @param  name_size    size of the name in bytes
+ * @param  value        variable value, not NUL terminated
+ * @param  value_size   size of the value in bytes
+ *
+ * @return bool to indicate if the var is valid
+ */
+static bool
+dns_var_valid(const char *name, size_t name_size, const char *value, size_t value_size)
+{
+    if (!dns_var_name_valid(name, name_size))
+    {
+        return false;
+    }
+
+    if (dns_var_name_is(name, name_size, "dev"))
+    {
+        return dns_var_dev_valid(value, value_size);
+    }
+
+    return dns_var_value_valid(value, value_size);
+}
+
+/**
+ * Add dns vars received by the updown runner to an env set
+ *
+ * Every var must be a name=value pair with a valid name and value. If
+ * anything is invalid, the vars are rejected as a whole.
+ *
+ * @param  vars     NUL terminated name=value strings, modified in place
+ * @param  size     size of @p vars in bytes
+ * @param  es       env set to add the vars to
+ *
+ * @return bool to indicate success or failure
+ */
+static bool
+dns_vars_setenv(char *vars, size_t size, struct env_set *es)
+{
+    if (size > 0 && vars[size - 1] != '\0')
+    {
+        return false;
+    }
+
+    const char *const end = vars + size;
+    char *var = vars;
+    while (var < end)
+    {
+        const size_t var_size = strlen(var);
+        char *next = var + var_size + 1;
+        char *eq = memchr(var, '=', var_size);
+        if (!eq
+            || !dns_var_valid(var, (size_t)(eq - var), eq + 1, var_size - (size_t)(eq - var) - 1))
+        {
+            return false;
+        }
+
+        *eq = '\0';
+        setenv_str(es, var, eq + 1);
+        var = next;
+    }
+
+    return true;
+}
+
+/**
+ * Read from a pipe until the requested amount of data has arrived
+ *
+ * @param  fd       file descriptor to read from
+ * @param  data     buffer to read into
+ * @param  size     number of bytes to read
+ *
+ * @return bool to indicate success or failure
+ */
+static bool
+read_pipe(int fd, void *data, size_t size)
+{
+    uint8_t *p = data;
+    while (size > 0)
+    {
+        const ssize_t len = read(fd, p, size);
+        if (len == -1 && errno == EINTR)
+        {
+            continue;
+        }
+        if (len < 1)
+        {
+            return false;
+        }
+        p += len;
+        size -= (size_t)len;
+    }
+    return true;
+}
+
+/**
+ * Write to a pipe until all data has been written
+ *
+ * @param  fd       file descriptor to write to
+ * @param  data     data to write
+ * @param  size     number of bytes to write
+ *
+ * @return bool to indicate success or failure
+ */
+static bool
+write_pipe(int fd, const void *data, size_t size)
+{
+    const uint8_t *p = data;
+    while (size > 0)
+    {
+        const ssize_t len = write(fd, p, size);
+        if (len == -1 && errno == EINTR)
+        {
+            continue;
+        }
+        if (len < 1)
+        {
+            return false;
+        }
+        p += len;
+        size -= (size_t)len;
+    }
+    return true;
+}
+
+static int
+do_run_up_down_command(const struct dns_options *o, const struct env_set *es)
+{
     struct argv argv = argv_new();
-    struct env_set *es = env_set_create(&gc);
-
-    if (vars_file)
-    {
-        setenv_str(es, "dns_vars_file", vars_file);
-    }
-    else
-    {
-        updown_env_set(up, o, tt, es);
-    }
-
     argv_printf(&argv, "%s", o->updown);
     argv_msg(M_INFO, &argv);
     int res;
@@ -597,13 +846,11 @@ do_run_up_down_command(bool up, const char *vars_file, const struct dns_options 
         res = openvpn_execve_check(&argv, es, S_EXITCODE, "WARNING: Failed running dns updown");
     }
     argv_free(&argv);
-    gc_free(&gc);
     return res;
 }
 
 static bool
-run_updown_runner(bool up, struct options *o, const struct tuntap *tt,
-                  struct dns_updown_runner_info *updown_runner)
+run_updown_runner(struct options *o, struct dns_updown_runner_info *updown_runner)
 {
     int dns_pipe_fd[2];
     int ack_pipe_fd[2];
@@ -656,46 +903,53 @@ run_updown_runner(bool up, struct options *o, const struct tuntap *tt,
         signal(SIGUSR2, SIG_IGN);
         signal(SIGPIPE, SIG_IGN);
 
+        char *vars = malloc(DNS_VARS_MAX_SIZE);
+        check_malloc_return(vars);
+
         while (1)
         {
-            char path[PATH_MAX];
+            uint32_t vars_size;
 
-            /* Block here until parent sends a path */
-            ssize_t rlen = read(dns_pipe_fd[0], &path, sizeof(path));
-            if (rlen < 1)
+            /* Block here until parent sends the dns vars */
+            if (!read_pipe(dns_pipe_fd[0], &vars_size, sizeof(vars_size)))
             {
-                if (rlen == -1 && errno == EINTR)
-                {
-                    continue;
-                }
-                close(dns_pipe_fd[0]);
-                close(ack_pipe_fd[1]);
-                exit(0);
+                break;
+            }
+            if (vars_size > DNS_VARS_MAX_SIZE)
+            {
+                msg(M_WARN, "dns updown: received dns vars are too large");
+                break;
+            }
+            if (!read_pipe(dns_pipe_fd[0], vars, vars_size))
+            {
+                break;
             }
 
-            path[sizeof(path) - 1] = '\0';
-            int res = do_run_up_down_command(up, path, &o->dns_options, tt);
-            platform_unlink(path);
+            int res = -1;
+            struct gc_arena gc = gc_new();
+            struct env_set *es = env_set_create(&gc);
+            if (dns_vars_setenv(vars, vars_size, es))
+            {
+                res = do_run_up_down_command(&o->dns_options, es);
+            }
+            else
+            {
+                msg(M_WARN, "dns updown: received invalid dns vars");
+            }
+            gc_free(&gc);
 
             /* Unblock parent process */
-            while (1)
+            if (!write_pipe(ack_pipe_fd[1], &res, sizeof(res)))
             {
-                ssize_t wlen = write(ack_pipe_fd[1], &res, sizeof(res));
-                if ((wlen == -1 && errno != EINTR) || wlen < (ssize_t)sizeof(res))
-                {
-                    /* Not much we can do about errors but exit */
-                    close(dns_pipe_fd[0]);
-                    close(ack_pipe_fd[1]);
-                    exit(0);
-                }
-                else if (wlen == sizeof(res))
-                {
-                    break;
-                }
+                break;
             }
-
-            up = !up; /* do the opposite next time */
         }
+
+        /* Not much we can do about errors but exit */
+        free(vars);
+        close(dns_pipe_fd[0]);
+        close(ack_pipe_fd[1]);
+        exit(0);
     }
 
     return true;
@@ -712,70 +966,43 @@ run_up_down_command(bool up, struct options *o, const struct tuntap *tt,
     }
 
     int status = -1;
+    struct gc_arena gc = gc_new();
+    struct env_set *es = env_set_create(&gc);
+    updown_env_set(up, dns, tt, es);
 
     if (!updown_runner->required)
     {
         /* Run dns updown directly */
-        status = do_run_up_down_command(up, NULL, dns, tt);
+        status = do_run_up_down_command(dns, es);
     }
     else
     {
-        if (updown_runner->pid < 1)
+        /* Need to set up privilege preserving child first */
+        if (updown_runner->pid < 1 && !run_updown_runner(o, updown_runner))
         {
-            /* Need to set up privilege preserving child first */
-            if (!run_updown_runner(up, o, tt, updown_runner))
-            {
-                return;
-            }
+            gc_free(&gc);
+            return;
         }
 
-        struct gc_arena gc = gc_new();
-        const char *dvf = platform_create_temp_file(o->tmp_dir, "dvf", &gc);
-        if (!dvf)
+        struct buffer vars = env_set_write_buffer(es, &gc);
+        const uint32_t vars_size = (uint32_t)BLEN(&vars);
+        if (BLEN(&vars) > DNS_VARS_MAX_SIZE)
         {
-            msg(M_ERR, "could not create dns vars file");
-            goto out_free;
+            msg(M_WARN, "dns vars exceed the maximum size");
         }
-
-        struct env_set *es = env_set_create(&gc);
-        updown_env_set(up, &o->dns_options, tt, es);
-        env_set_write_file(dvf, es);
-
-        int wfd = updown_runner->fds[1];
-        ssize_t dvf_size = strlen(dvf) + 1;
-        while (1)
+        else if (!write_pipe(updown_runner->fds[1], &vars_size, sizeof(vars_size))
+                 || !write_pipe(updown_runner->fds[1], BPTR(&vars), vars_size))
         {
-            ssize_t len = write(wfd, dvf, dvf_size);
-            if (len < dvf_size)
-            {
-                if (len == -1 && errno == EINTR)
-                {
-                    continue;
-                }
-                msg(M_WARN | M_ERRNO, "could not send dns vars filename");
-            }
-            break;
+            msg(M_WARN | M_ERRNO, "could not send dns vars");
         }
-
-        int rfd = updown_runner->fds[0];
-        while (1)
+        else if (!read_pipe(updown_runner->fds[0], &status, sizeof(status)))
         {
-            ssize_t len = read(rfd, &status, sizeof(status));
-            if (len < (ssize_t)sizeof(status))
-            {
-                if (len == -1 && errno == EINTR)
-                {
-                    continue;
-                }
-                msg(M_WARN | M_ERRNO, "could not receive dns updown status");
-            }
-            break;
+            msg(M_WARN | M_ERRNO, "could not receive dns updown status");
+            status = -1;
         }
-
-out_free:
-        gc_free(&gc);
     }
 
+    gc_free(&gc);
     msg(M_INFO, "dns %s command exited with status %d", up ? "up" : "down", status);
 }
 
