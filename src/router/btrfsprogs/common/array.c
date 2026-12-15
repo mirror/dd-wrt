@@ -28,7 +28,7 @@
 
 static const int alloc_increment = 32;
 
-/* Initialize new array, preallocate @capacity elemennts. */
+/* Initialize new array, preallocate @capacity elements. */
 int array_init(struct array *arr, unsigned int capacity)
 {
 	void *tmp;
@@ -40,8 +40,10 @@ int array_init(struct array *arr, unsigned int capacity)
 		arr->capacity = alloc_increment;
 
 	tmp = calloc(arr->capacity, sizeof(void *));
-	if (!tmp)
+	if (!tmp) {
+		arr->capacity = 0;
 		return -1;
+	}
 	arr->data = tmp;
 	return 0;
 }
@@ -49,6 +51,8 @@ int array_init(struct array *arr, unsigned int capacity)
 /* Free internal data array. */
 void array_free(struct array *arr)
 {
+	if (!arr)
+		return;
 	free(arr->data);
 	arr->length = 0;
 	arr->capacity = 0;
@@ -60,6 +64,8 @@ void array_free_elements(struct array *arr)
 {
 	unsigned int i;
 
+	if (!arr)
+		return;
 	for (i = 0; i < arr->length; i++) {
 		free(arr->data[i]);
 		arr->data[i] = NULL;
@@ -70,6 +76,8 @@ void array_free_elements(struct array *arr)
 /* Reset all elements to NULL up to capacity. */
 void array_clear(struct array *arr)
 {
+	if (!arr)
+		return;
 	for (unsigned int i = 0; i < arr->capacity; i++)
 		arr->data[i] = NULL;
 }
@@ -77,16 +85,23 @@ void array_clear(struct array *arr)
 /* Use the whole capacity for elements. */
 void array_use_capacity(struct array *arr)
 {
+	if (!arr)
+		return;
 	arr->length = arr->capacity;
 }
 
 /* Append a new element (increase length), extend the array if needed. */
 int array_append(struct array *arr, void *element)
 {
+	if (!arr)
+		return 0;
 	if (arr->length == arr->capacity) {
 		void **tmp;
 
-		tmp = realloc(arr->data, (arr->capacity + alloc_increment) * sizeof(void *));
+		if (arr->capacity + alloc_increment < arr->capacity)
+			return -1;
+
+		tmp = reallocarray(arr->data, arr->capacity + alloc_increment, sizeof(void *));
 		if (!tmp)
 			return -1;
 		arr->data = tmp;

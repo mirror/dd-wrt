@@ -98,29 +98,29 @@ static const char * const corrupt_block_usage[] = {
 	"btrfs-corrupt-block [options] device",
 	"Corrupt data structures on a btrfs filesystem. For testing only!",
 	"",
-	OPTLINE("-l|--logical EXTENT", "logical extent to be corrupted"),
-	OPTLINE("-c|--copy COPY", "copy of the extent to be corrupted (usually 1 or 2, default: 0)"),
-	OPTLINE("-b|--bytes COUNT", "number of bytes to be corrupted"),
-	OPTLINE("-e|--extent-record", "corrupt the extent"),
-	OPTLINE("-E|--extent-tree", "corrupt the whole extent tree"),
-	OPTLINE("-u|--chunk-record", "corrupt the given chunk"),
-	OPTLINE("-U|--chunk-tree", "corrupt the whole whole chunk tree"),
-	OPTLINE("-i|--inode INODE", "inode number to corrupt (must also specify the field to corrupt)"),
-	OPTLINE("-x|--file-extent EXTENT",
+	OPTLINE("-l, --logical EXTENT", "logical extent to be corrupted"),
+	OPTLINE("-c, --copy COPY", "copy of the extent to be corrupted (usually 1 or 2, default: 0)"),
+	OPTLINE("-b, --bytes COUNT", "number of bytes to be corrupted"),
+	OPTLINE("-e, --extent-record", "corrupt the extent"),
+	OPTLINE("-E, --extent-tree", "corrupt the whole extent tree"),
+	OPTLINE("-u, --chunk-record", "corrupt the given chunk"),
+	OPTLINE("-U, --chunk-tree", "corrupt the whole whole chunk tree"),
+	OPTLINE("-i, --inode INODE", "inode number to corrupt (must also specify the field to corrupt)"),
+	OPTLINE("-x, --file-extent EXTENT",
 			"file extent item to corrupt (must also specify -i for the inode and -f for the field to corrupt)"),
-	OPTLINE("-m|--metadata-block BLOCK",
+	OPTLINE("-m, --metadata-block BLOCK",
 			"metadata block to corrupt (must also specify -f for the field to corrupt)"),
-	OPTLINE("-k|--keys"," corrupt block keys (set by --logical)"),
-	OPTLINE("-K|--key <u64,u8,u64>",
-		"corrupt the given key (must also specify -f for the field and optionally -r for the root)"),
-	OPTLINE("-f|--field FIELD", "field name in the item to corrupt"),
-	OPTLINE("-I|--item", "corrupt an item corresponding to the passed key triplet "
+	OPTLINE("-k, --keys"," corrupt block keys (set by --logical)"),
+	OPTLINE("-K, --key <u64,u8,u64>",
+		"corrupt the given key (must also specify -f for the field, optionally -r for the root and -v for the value)"),
+	OPTLINE("-f, --field FIELD", "field name in the item to corrupt"),
+	OPTLINE("-I, --item", "corrupt an item corresponding to the passed key triplet "
 		"(must also specify the field, or a (bytes, offset, value) tuple to corrupt and root for the item)"),
-	OPTLINE("-D|--dir-item",
+	OPTLINE("-D, --dir-item",
 		"corrupt a dir item corresponding to the passed key triplet, must also specify a field"),
-	OPTLINE("-d|--delete", "delete item corresponding to passed key triplet"),
-	OPTLINE("-r|--root", "operate on this root"),
-	OPTLINE("-C|--csum BYTENR", "delete a csum for the specified bytenr.  When used "
+	OPTLINE("-d, --delete", "delete item corresponding to passed key triplet"),
+	OPTLINE("-r, --root", "operate on this root"),
+	OPTLINE("-C, --csum BYTENR", "delete a csum for the specified bytenr.  When used "
 		"with -b it'll delete that many bytes, otherwise it's just sectorsize"),
 	OPTLINE("--block-group OFFSET", "corrupt the given block group"),
 	OPTLINE("--value VALUE", "value to use for corrupting item data"),
@@ -343,6 +343,7 @@ enum btrfs_file_extent_field {
 enum btrfs_dir_item_field {
 	BTRFS_DIR_ITEM_NAME,
 	BTRFS_DIR_ITEM_LOCATION_OBJECTID,
+	BTRFS_DIR_ITEM_FLAGS,
 	BTRFS_DIR_ITEM_BAD,
 };
 
@@ -448,6 +449,8 @@ static enum btrfs_dir_item_field convert_dir_item_field(char *field)
 		return BTRFS_DIR_ITEM_NAME;
 	if (strncmp(field, "location_objectid", FIELD_BUF_LEN) == 0)
 		return BTRFS_DIR_ITEM_LOCATION_OBJECTID;
+	if (strncmp(field, "flags", FIELD_BUF_LEN) == 0)
+		return BTRFS_DIR_ITEM_FLAGS;
 	return BTRFS_DIR_ITEM_BAD;
 }
 
@@ -557,7 +560,7 @@ out:
 }
 
 static int corrupt_key(struct btrfs_root *root, struct btrfs_key *key,
-		       char *field)
+		       char *field, u64 bogus_value)
 {
 	enum btrfs_key_field corrupt_field = convert_key_field(field);
 	struct btrfs_path *path;
@@ -590,13 +593,26 @@ static int corrupt_key(struct btrfs_root *root, struct btrfs_key *key,
 
 	switch (corrupt_field) {
 	case BTRFS_KEY_OBJECTID:
-		key->objectid = generate_u64(key->objectid);
+		if (bogus_value != (u64)-1)
+			key->objectid = bogus_value;
+		else
+			key->objectid = generate_u64(key->objectid);
 		break;
 	case BTRFS_KEY_TYPE:
-		key->type = generate_u8(key->type);
+		if (bogus_value != (u64)-1) {
+			if (bogus_value > UCHAR_MAX)
+				warning("value %llu is larger than U8_MAX, will be truncated for key.type",
+					bogus_value);
+			key->type = bogus_value;
+		} else {
+			key->type = generate_u8(key->type);
+		}
 		break;
 	case BTRFS_KEY_OFFSET:
-		key->offset = generate_u64(key->objectid);
+		if (bogus_value != (u64)-1)
+			key->offset = bogus_value;
+		else
+			key->offset = generate_u64(key->objectid);
 		break;
 	default:
 		error("invalid field %s, %d", field, corrupt_field);
@@ -612,7 +628,7 @@ out:
 }
 
 static int corrupt_dir_item(struct btrfs_root *root, struct btrfs_key *key,
-			    char *field)
+			    char *field, u64 bogus)
 {
 	struct btrfs_trans_handle *trans;
 	struct btrfs_dir_item *di;
@@ -623,7 +639,6 @@ static int corrupt_dir_item(struct btrfs_root *root, struct btrfs_key *key,
 	unsigned long name_ptr;
 	enum btrfs_dir_item_field corrupt_field =
 		convert_dir_item_field(field);
-	u64 bogus;
 	u16 name_len;
 	int ret;
 
@@ -664,10 +679,17 @@ static int corrupt_dir_item(struct btrfs_root *root, struct btrfs_key *key,
 		goto out;
 	case BTRFS_DIR_ITEM_LOCATION_OBJECTID:
 		btrfs_dir_item_key_to_cpu(path->nodes[0], di, &location);
-		bogus = generate_u64(location.objectid);
+		if (bogus == (u64)-1)
+			bogus = generate_u64(location.objectid);
 		location.objectid = bogus;
 		btrfs_cpu_key_to_disk(&disk_key, &location);
 		btrfs_set_dir_item_key(path->nodes[0], di, &disk_key);
+		btrfs_mark_buffer_dirty(path->nodes[0]);
+		goto out;
+	case BTRFS_DIR_ITEM_FLAGS:
+		if (bogus == (u64)-1)
+			bogus = generate_u8(btrfs_dir_flags(path->nodes[0], di));
+		btrfs_set_dir_flags(path->nodes[0], di, bogus);
 		btrfs_mark_buffer_dirty(path->nodes[0]);
 		goto out;
 	default:
@@ -681,14 +703,12 @@ out:
 }
 
 static int corrupt_inode(struct btrfs_trans_handle *trans,
-			 struct btrfs_root *root, u64 inode, char *field)
+			 struct btrfs_root *root, u64 inode, char *field, u64 bogus)
 {
 	struct btrfs_inode_item *ei;
 	struct btrfs_path *path;
 	struct btrfs_key key;
 	enum btrfs_inode_field corrupt_field = convert_inode_field(field);
-	u64 bogus;
-	u64 orig;
 	int ret;
 
 	if (corrupt_field == BTRFS_INODE_FIELD_BAD) {
@@ -728,49 +748,49 @@ static int corrupt_inode(struct btrfs_trans_handle *trans,
 			    struct btrfs_inode_item);
 	switch (corrupt_field) {
 	case BTRFS_INODE_FIELD_ISIZE:
-		orig = btrfs_inode_size(path->nodes[0], ei);
-		bogus = generate_u64(orig);
+		if (bogus == (u64)-1)
+			bogus = generate_u64(btrfs_inode_size(path->nodes[0], ei));
 		btrfs_set_inode_size(path->nodes[0], ei, bogus);
 		break;
 	case BTRFS_INODE_FIELD_NBYTES:
-		orig = btrfs_inode_nbytes(path->nodes[0], ei);
-		bogus = generate_u64(orig);
+		if (bogus == (u64)-1)
+			bogus = generate_u64(btrfs_inode_nbytes(path->nodes[0], ei));
 		btrfs_set_inode_nbytes(path->nodes[0], ei, bogus);
 		break;
 	case BTRFS_INODE_FIELD_NLINK:
-		orig = btrfs_inode_nlink(path->nodes[0], ei);
-		bogus = generate_u32(orig);
-		btrfs_set_inode_nlink(path->nodes[0], ei, bogus);
+		if (bogus == (u64)-1)
+			bogus = generate_u32(btrfs_inode_nlink(path->nodes[0], ei));
+		btrfs_set_inode_nlink(path->nodes[0], ei, (u32)bogus);
 		break;
 	case BTRFS_INODE_FIELD_GENERATION:
-		orig = btrfs_inode_generation(path->nodes[0], ei);
-		bogus = generate_u64(orig);
+		if (bogus == (u64)-1)
+			bogus = generate_u64(btrfs_inode_generation(path->nodes[0], ei));
 		btrfs_set_inode_generation(path->nodes[0], ei, bogus);
 		break;
 	case BTRFS_INODE_FIELD_TRANSID:
-		orig = btrfs_inode_transid(path->nodes[0], ei);
-		bogus = generate_u64(orig);
+		if (bogus == (u64)-1)
+			bogus = generate_u64(btrfs_inode_transid(path->nodes[0], ei));
 		btrfs_set_inode_transid(path->nodes[0], ei, bogus);
 		break;
 	case BTRFS_INODE_FIELD_BLOCK_GROUP:
-		orig = btrfs_inode_block_group(path->nodes[0], ei);
-		bogus = generate_u64(orig);
+		if (bogus == (u64)-1)
+			bogus = generate_u64(btrfs_inode_block_group(path->nodes[0], ei));
 		btrfs_set_inode_block_group(path->nodes[0], ei, bogus);
 		break;
 	case BTRFS_INODE_FIELD_MODE:
-		orig = btrfs_inode_mode(path->nodes[0], ei);
-		bogus = generate_u32(orig);
-		btrfs_set_inode_mode(path->nodes[0], ei, bogus);
+		if (bogus == (u64)-1)
+			bogus = generate_u32(btrfs_inode_mode(path->nodes[0], ei));
+		btrfs_set_inode_mode(path->nodes[0], ei, (u32)bogus);
 		break;
 	case BTRFS_INODE_FIELD_UID:
-		orig = btrfs_inode_uid(path->nodes[0], ei);
-		bogus = generate_u32(orig);
-		btrfs_set_inode_uid(path->nodes[0], ei, bogus);
+		if (bogus == (u64)-1)
+			bogus = generate_u32(btrfs_inode_uid(path->nodes[0], ei));
+		btrfs_set_inode_uid(path->nodes[0], ei, (u32)bogus);
 		break;
 	case BTRFS_INODE_FIELD_GID:
-		orig = btrfs_inode_gid(path->nodes[0], ei);
-		bogus = generate_u32(orig);
-		btrfs_set_inode_gid(path->nodes[0], ei, bogus);
+		if (bogus == (u64)-1)
+			bogus = generate_u32(btrfs_inode_gid(path->nodes[0], ei));
+		btrfs_set_inode_gid(path->nodes[0], ei, (u32)bogus);
 		break;
 	default:
 		ret = -EINVAL;
@@ -1397,7 +1417,7 @@ int main(int argc, char **argv)
 				inode = arg_strtou64(optarg);
 				break;
 			case 'f':
-				strncpy_null(field, optarg, FIELD_BUF_LEN);
+				strncpy_null(field, optarg, sizeof(field));
 				break;
 			case 'x':
 				file_extent = arg_strtou64(optarg);
@@ -1529,7 +1549,7 @@ int main(int argc, char **argv)
 		BUG_ON(IS_ERR(trans));
 		if (file_extent == (u64)-1) {
 			printf("corrupting inode\n");
-			ret = corrupt_inode(trans, root, inode, field);
+			ret = corrupt_inode(trans, root, inode, field, bogus_value);
 		} else {
 			ret = corrupt_file_extent(trans, root, inode,
 						  file_extent, field, bogus_value);
@@ -1547,7 +1567,7 @@ int main(int argc, char **argv)
 	if (corrupt_di) {
 		if (!key.objectid || *field == 0)
 			usage(&corrupt_block_cmd, 1);
-		ret = corrupt_dir_item(target_root, &key, field);
+		ret = corrupt_dir_item(target_root, &key, field, bogus_value);
 		goto out_close;
 	}
 	if (csum_bytenr) {
@@ -1583,7 +1603,7 @@ int main(int argc, char **argv)
 		if (*field == 0)
 			usage(&corrupt_block_cmd, 1);
 
-		ret = corrupt_key(target_root, &key, field);
+		ret = corrupt_key(target_root, &key, field, bogus_value);
 		goto out_close;
 	}
 	if (block_group) {

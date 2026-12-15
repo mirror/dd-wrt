@@ -34,6 +34,50 @@ MOUNT OPTIONS
 
 .. _man-btrfs5-filesystem-features:
 
+MULTI-DEVICE SUPPORT
+--------------------
+
+Btrfs has built-in multi-device support, and supports several profiles that require
+multiple devices, including RAID0, RAID1, RAID1C3, RAID1C4, RAID10, RAID5 and RAID6.
+
+However the multi-device support has some extra requirements/quirks:
+
+- Requires proper device scanning and registration
+  Like all multi-device storage solutions, btrfs has to scan and register all involved
+  devices to mount the filesystem.
+
+  Normally it's done by udev, but for systems without udev, the end users are responsible
+  for proper block file creation and scanning.
+
+- Initramfs required if the rootfs has multiple devices
+  Without an initramfs, the kernel boot sequence doesn't create "/dev/" with every
+  block file, thus it's impossible to register all devices to fulfill the mount, even
+  with the *device=* mount option.
+
+  It's strongly recommended to use an initramfs if btrfs is the rootfs. It's very
+  easy and fast to add a new device to an existing btrfs, without an initramfs the next
+  mount will fail to mount the rootfs.
+
+- Device path shown in the mount output
+  Btrfs maintains an internal device path for each device. The device path is recorded
+  during the initial device scan, and normally doesn't change during the lifespan of that
+  device.
+
+  This can lead to inconvenience if the user space tool doesn't do proper parsing.
+
+  For example, create a block file at "/tmp/block_file", forget all devices, scan and
+  mount that newly created block file, and then delete "/tmp/block_file".
+
+  This will make btrfs register the device path using "/tmp/block_file", even if that
+  file is later deleted.
+
+  Tools like *lsblk* can still handle such cases by using device numbers, but a lot of
+  other tools won't parse the mount point properly, as the device path no longer exists.
+
+  Normally this should not be a big deal, as udev is the first program to create those
+  block files and scan them.
+
+
 FILESYSTEM FEATURES
 -------------------
 
@@ -68,10 +112,10 @@ List of features (see also :doc:`mkfs.btrfs` section
 :ref:`FILESYSTEM FEATURES<man-mkfs-filesystem-features>`):
 
 big_metadata
-        (since: 3.4)
+        (since: 3.4, not shown since: 6.0)
 
         the filesystem uses *nodesize* for metadata blocks, this can be bigger than the
-        page size
+        page size,
 
 block_group_tree
         (since: 6.1)
@@ -144,7 +188,7 @@ raid1c34
         extended RAID1 mode with copies on 3 or 4 devices respectively
 
 raid_stripe_tree
-        (since: 6.7)
+        (since: 6.7, CONFIG_BTRFS_EXPERIMENTAL)
 
         a separate tree for tracking file extents on RAID profiles
 
@@ -152,6 +196,11 @@ RAID56
         (since: 3.9)
 
         the filesystem contains or contained a RAID56 profile of block groups
+
+remap_tree
+        (since: 7.0, experimental)
+
+        tree with virtual-to-virtual block address mapping
 
 rmdir_subvol
         (since: 4.18)
@@ -167,7 +216,8 @@ skinny_metadata
 send_stream_version
         (since: 5.10)
 
-        number of the highest supported send stream version
+        number of the highest supported send stream version, experimental features
+        depend on CONFIG_BTRFS_EXPERIMENTAL
 
 simple_quota
         (since: 6.7)
@@ -193,8 +243,14 @@ supported_rescue_options
         list of values for the mount option *rescue* that are supported by the running
         kernel, see :doc:`btrfs-man5`
 
+vefity
+        (since: 5.15, CONFIG_FS_VERITY)
+
+        the fs-verity read-only file-based authenticity protection can be
+        enabled filesystems
+
 zoned
-        (since: 5.12)
+        (since: 5.12, CONFIG_BLK_DEV_ZONED)
 
         zoned mode is allocation/write friendly to host-managed zoned devices,
         allocation space is partitioned into fixed-size zones that must be updated

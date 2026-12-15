@@ -5,15 +5,15 @@
 
 LANG=C
 SCRIPT_DIR=$(dirname $(readlink -f "$0"))
-if [ -z "$TOP" ]; then
+if [[ -z "$TOP" ]]; then
 	TOP=$(readlink -f "$SCRIPT_DIR/../")
-	if [ -f "$TOP/configure.ac" ]; then
+	if [[ -f "$TOP/configure.ac" ]]; then
 		# inside git
 		TEST_TOP="$TOP/tests"
 		INTERNAL_BIN="$TOP"
 	else
 		# external, defaults to system binaries
-		TOP=$(dirname `type -p btrfs`)
+		TOP=$(dirname "$(type -p btrfs)")
 		TEST_TOP="$SCRIPT_DIR"
 		INTERNAL_BIN="$TEST_TOP"
 	fi
@@ -22,7 +22,7 @@ else
 	TEST_TOP="$SCRIPT_DIR"
 	INTERNAL_BIN="$TEST_TOP"
 fi
-if ! [ -x "$TOP/btrfs" ]; then
+if ! [[ -x "$TOP/btrfs" ]]; then
 	echo "ERROR: cannot execute btrfs from TOP=$TOP"
 	exit 1
 fi
@@ -58,13 +58,13 @@ run_one_test() {
 
 	testdir="$1"
 	testname=$(basename "$testdir")
-	if ! [ -z "$TEST_FROM" ]; then
-		if [ "$test_found" == 0 ]; then
+	if ! [[ -z "$TEST_FROM" ]]; then
+		if [[ "$test_found" = 0 ]]; then
 			case "$testname" in
 				$TEST_FROM) test_found=1;;
 			esac
 		fi
-		if [ "$test_found" == 0 ]; then
+		if [[ "$test_found" = 0 ]]; then
 			printf "    [TEST/conv]   %-40s (SKIPPED)\n" "$testname"
 			return
 		fi
@@ -72,7 +72,7 @@ run_one_test() {
 	echo "    [TEST/conv]   $testname"
 	cd "$testdir"
 	echo "=== START TEST $testname" >> "$RESULTS"
-	if [ -x test.sh ]; then
+	if [[ -x test.sh ]]; then
 		# Only support custom test scripts
 		./test.sh
 		if [ $? -ne 0 ]; then
@@ -85,7 +85,7 @@ run_one_test() {
 		fi
 		check_test_results "$RESULTS" "$testname"
 	else
-		_fail "custom test script not found or lacks execution permission"
+		_fail "custom test script not found or lacks execution permission (\"$testdir\")"
 	fi
 }
 

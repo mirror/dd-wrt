@@ -3,12 +3,306 @@ Changes (kernel/version)
 
 Summary of kernel changes for each version.
 
-6.0 (Oct 2022)
+7.3 (Oct 2026)
+--------------
+Pull requests:
+`v7.3-rc1 <https://git.kernel.org/linus/50c44fea13ec339d0d457079b254e8c8420d6511>`__,
+`v7.3-rc2 <https://git.kernel.org/linus/d9d80a859bc45ca022abc13afdd11d1c812a1034>`__,
+`v7.3-rc3 <https://git.kernel.org/linus/95deca8dd9a91063babb2ef3a69f5248b1fa824e>`__,
+`v7.3-rc4 <https://git.kernel.org/linus/518e5b794c06c0f0eb40df3e202274a66202c137>`__,
+`v7.3-rc7 <https://git.kernel.org/linus/7b63ef2d55f24519e7e9e5f4d15dbea03f126e40>`__
+
+User visible changes:
+
+- free space v1 disabled by default; the v2 (free space tree) is mkfs default
+  since 5.15, filesystems with v1 still work but could be slightly slower due
+  to lack of block group caching
+
+- mount option 'rescue=usebackuproot' requires read-only mount, it's too risky
+  to allow writable mount
+
+- remove standalone mount option 'usebackuproot', deprecated in 5.9
+
+- preserve constraints of NODATASUM and NODATACOW when chattr and mount options
+  may change the attributes
+
+- remove arbitrary limitation of 4KiB for page size when allowing block sizes
+  smaller than page
+
+- print messages when pinned block groups affect swap activation
+
+Performance improvements:
+
+- use iomap bounce buffer for direct IO instead of a fall back to buffered IO;
+  past correctness vs speed trade-offs dropped performance to ~50% of
+  theoretical maximum, now it's ~95%, effectively doubled
+
+- replace xarray with local LRU list for tracking inhibited extent buffers,
+  restored performance to pre-inhibition state (relatively ~3x)
+
+- remove unnecessary 1 jiffy delay in "non-SSD" mode with multiple logging
+  tasks, decrease latency, throughput increased ~5x on sample workload
+
+- skip hole detection during full fsync for files without holes and lots of
+  extents, reduce run time ~5x on sample workload (microsecond ranges)
+
+- reduce locking around extent readahead so it does not slow down other tasks
+  using an overlapping range
+
+- enhance extent buffer allocation modes to allow NOWAIT semantics in some
+  cases
+
+Notable fixes:
+
+- write-protect folios during writeback, prevent concurrent mmap and
+  compress/checksumming/etc undesired interactions
+
+- in zoned mode, handle transient overcommit full instead of going read-only
+
+- fix possible deadlock between defragmentation and delayed allocation
+  reservations
+
+- retry reading verity data colliding with up-to-date status changes
+
+7.2 (Aug 2026)
+--------------
+Pull requests:
+`v7.2-rc1 <https://git.kernel.org/linus/31b706da2cfd8ee3352391181ccf9696bed3d25d>`__,
+`v7.2-rc4 <https://git.kernel.org/linus/7059bdf4f04a3e14f4fafb3ac35fdca913e3e21a>`__,
+`v7.2-rc5 <https://git.kernel.org/linus/51f247c4b293b470723e69a321e2cc5ecf9080db>`__,
+`v7.2-rc6 <https://git.kernel.org/linus/3b5f4b83c4abc0c9b0a7b9e2b44e816611b7f2ec>`__,
+`v7.2-rc7 (1) <https://git.kernel.org/linus/63354634885c8d41675c5af54f757db2d14326e6>`__,
+`v7.2-rc7 (2) <https://git.kernel.org/linus/6c68fa601b49683ecb04eded993a71dfa8b2ba0b>`__
+
+User visible changes:
+
+- enable large folios by default, added in 6.17 (under experimental build), no
+  feature limitations, a big change internally
+
+- new ioctl to return raw checksums to userspace (a bit tricky given
+  compression and tail extents), can be used for mkfs and deduplication
+  optimizations
+
+- provide stable UUID for e.g. overlayfs and temp_fsid, also reflected in
+  statvfs() field f_fsid, internal dev_t is hashed in to allow cloning
+
+- add 32bit compat version of GET_SUBVOL_INFO ioctl
+
+- fix type of SEARCH_TREE ioctl buffer in UAPI header
+
+- in experimental build, support huge folios (up to 2M)
+
+- notably, the fixup worker infrastructure was removed but reverted back, it
+  has to stay
+
+Performance related improvements/changes:
+
+- limit bio size to the estimated optimum derived from the queue, this prevents
+  build up of too much data for writeback, which could cause latency spikes
+  (reported improvement 15% on sequential writes)
+
+- don't force direct IO to be serialized, forgotten change during mount API
+  port, brings back +60% of throughput
+
+- lockless calculation of number of shrinkable extent maps, improve performance
+  with many memcg allocated objects
+
+Notable fixes:
+
+- in zoned mode, fix a deadlock due to zone reclaim and relocation when space
+  needs to be flushed
+
+- don't trim device which is internally not tracked as writeable (e.g.  when
+  missing device is being rescanned)
+
+- fix deadlock when cloning inline extent and mounted with flushoncommit
+
+- fix false IO failures after direct IO falls back to buffered write in some
+  cases
+
+Core:
+
+- remove 2K block size support, experimental to test subpage code on
+  x86_64 but now it would block folio changes
+
+- tree-checker improvements of:
+
+  - free-space cache and tree items
+  - root reference and backref items
+  - extent state exceptions in reloc tree
+  - validate length of inode reference in items
+
+- subpage mode updates:
+
+  - code optimizations, simplify tracking bitmaps
+  - re-enable readahead of compressed extent
+  - extend bitmap size to cover huge folios
+
+- add tracepoints related to sync, tree-log and transactions
+
+- device stats item tracking unification, remove item if there are no stats
+  recorded, also don't leave stale stats on replaced device
+
+- allow extent buffer pages to be allocated as movable, to help page migration
+
+7.1 (Jun 2026)
+--------------
+Pull requests:
+`v7.1-rc1 <https://git.kernel.org/linus/c92b4d3dd59f9f71ac34b42d4603d2323a499ab0>`__,
+`v7.1-rc2 <https://git.kernel.org/linus/73082fbdb10aba317e8469f51e3411814f2e65b4>`__,
+`v7.1-rc4 <https://git.kernel.org/linus/a8b0b72255d09bb12ada5620cd6ced91adde5ac8>`__,
+`v7.1-rc5 <https://git.kernel.org/linus/400544639d2a11a9c1e276a912a9dff8fe4107dc>`__
+
+User visible changes:
+
+- move shutdown ioctl support out of experimental features, a forced
+  stop of filesystem operation until the next unmount; additionally
+  there's a super block operation to forcibly remove a device from
+  under the filesystem that could lead to a shutdown or not if the
+  redundancy allows that
+
+- report filesystem shutdown using fserror mechanism
+
+- tree-checker updates:
+
+  - verify free space info, extent and bitmap items
+  - verify remap-tree items and related data in block group items
+
+Performance improvements:
+
+- speed up clearing first extent in the tracked range (+10%
+  throughput on sample workload)
+
+- reduce COW rewrites of extent buffers during the same transaction
+
+- avoid taking big device lock to update device stats during
+  transaction commit
+
+- fix unnecessary flush on close when truncating empty files
+  (observed in practice on a backup application)
+
+- prevent direct reclaim during compressed readahead to avoid stalls
+  under memory pressure
+
+- faster check of NOCOW files on currently snapshotted root
+
+Notable fixes:
+
+- fix chunk allocation strategy on RAID1-like block groups with
+  disproportionate device sizes, this could lead to ENOSPC due to
+  skewed reservation estimates
+
+- adjust metadata reservation overcommit ratio to be less aggressive
+  and also try to flush if possible, this avoids ENOSPC and potential
+  transaction aborts in some edge cases (that are otherwise hard to
+  reproduce)
+
+- fix silent IO error in encoded writes and ordered extent split in
+  zoned mode, the error was not correctly propagated to the address
+  space and could lead to zeroed ranges
+
+- don't mark inline files NOCOMPRESS unexpectedly, the intent was to
+  do that for single block writes of regular files
+
+- fix deadlock between reflink and transaction commit when using
+  flushoncommit
+
+- fix overly strict item check of a running dev-replace operation
+
+7.0 (Apr 2026)
 --------------
 
 Pull requests:
-`v6.0-rc1 <https://git.kernel.org/linus/353767e4aaeb7bc818273dfacbb01dd36a9db47a>`__,
-`v6.0-rc1 <https://git.kernel.org/linus/2e4f8c729db5f3c0b8ea8b1b99f1ae124152e8cc>`__,
+`v7.0-rc1 (1) <https://git.kernel.org/linus/8912c2fd5830e976c0deaeb0b2a458ce6b4718c7>`__,
+`v7.0-rc1 (2) <https://git.kernel.org/linus/b3f1da2a4d851b8e1ccf932e52c6772fe2253a47>`__,
+`v7.0-rc3 <https://git.kernel.org/linus/c44db6c820140ffbc0e293a34c6a6de4b363422b>`__,
+`v7.0-rc4 <https://git.kernel.org/linus/e0b38d286eef4633d231859e47679772db07db07>`__,
+`v7.0-rc5 (1) <https://git.kernel.org/linus/2d1373e4246da3b58e1df058374ed6b101804e07>`__,
+`v7.0-rc5 (2) <https://git.kernel.org/linus/8991448e56cb2118b561eeda193af53b4ff6b632>`__,
+`v7.0-rc6 <https://git.kernel.org/linus/b51ad67773fbe9a03945843215b2cabffafa4084>`__,
+`v7.0-rc7 <https://git.kernel.org/linus/5619b098e2fbf3a23bf13d91897056a1fe238c6d>`__
+
+User visible changes, feature updates:
+
+- when using block size > page size, enable direct IO
+
+- fallback to buffered IO if the data profile has duplication, workaround to
+  avoid checksum mismatches on block group profiles with redundancy, real
+  direct IO is possible on single or RAID0
+
+- redo export of zoned statistics, moved from sysfs to /proc/pid/mountstats due
+  to size limitations of the former
+
+Experimental features:
+
+- remove offload checksum tunable, intended to find best way to do it but since
+  we've switched to offload to thread for everything we don't need it anymore
+
+- initial support for remap-tree feature, a translation layer of logical block
+  addresses that allow changes without moving/rewriting blocks to do e.g.
+  relocation, or other changes that require COW
+
+Notable fixes:
+
+- automatic removal of accidentally leftover chunks when free-space-tree is
+  enabled since mkfs.btrfs v6.16.1
+
+- zoned mode:
+
+  - do not try to append to conventional zones when RAID is mixing zoned and
+    conventional drives
+  - fixup write pointers when mixing zoned and conventional on DUP/RAID*
+    profiles
+
+- when using squota, relax deletion rules for qgroups with 0 members to allow
+  easier recovery from accounting bugs, also add more checks to detect bad
+  accounting
+
+- fix periodic reclaim scanning, properly check boundary conditions not to
+  trigger it unexpectedly or miss the time to run it
+
+- trim:
+
+  - continue after first error
+  - change reporting to the first detected error
+  - add more cancellation points
+  - reduce contention of big device lock that can block other operations when
+    there's lots of trimmed space
+
+- when chunk allocation is forced (needs experimental build) fix transaction
+  abort when unexpected space layout is detected
+
+Core:
+
+- switch to crypto library API for checksumming, removed module dependencies,
+  pointer indirections, etc.
+
+- error handling improvements
+
+- adjust how and where transaction commit or abort are done and are maybe not
+  necessary
+
+- minor compression optimization to skip single block ranges
+
+- improve how compression folios are handled
+
+- new and updated selftests
+
+- cleanups, refactoring:
+
+  - auto-freeing and other automatic variable cleanup conversion
+  - structure size optimizations
+  - condition annotations"
+
+6.x
+---
+
+6.0 (Oct 2022)
+^^^^^^^^^^^^^^
+
+Pull requests:
+`v6.0-rc1 (1) <https://git.kernel.org/linus/353767e4aaeb7bc818273dfacbb01dd36a9db47a>`__,
+`v6.0-rc1 (2) <https://git.kernel.org/linus/2e4f8c729db5f3c0b8ea8b1b99f1ae124152e8cc>`__,
 `v6.0-rc2 <https://git.kernel.org/linus/42c54d5491ed7b9fe89a499224494277a33b23df>`__,
 `v6.0-rc3 <https://git.kernel.org/linus/8379c0b31fbc5d20946f617f8e2fe4791e6f58c1>`__,
 `v6.0-rc5 <https://git.kernel.org/linus/9b4509495418a0effe964b0aad9a522be5a3b6d5>`__,
@@ -28,7 +322,7 @@ Pull requests:
   - new commands:
 
     - ability write larger data chunks than 64K
-    - send raw compressed extents (uses the encoded data ioctls), ie. no
+    - send raw compressed extents (uses the encoded data ioctls), i.e. no
       decompression on send side, no compression needed on receive side
       if supported
     - send 'otime' (inode creation time) among other timestamps
@@ -98,7 +392,7 @@ Notable fixes:
   repair happen
 
 6.1 (Dec 2022)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.1-rc1 <https://git.kernel.org/linus/76e45035348c247a70ed50eb29a9906657e4444f>`__,
@@ -183,17 +477,17 @@ Core:
   flushing, buffered write
 
 6.2 (Feb 2023)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.2-rc1 <https://git.kernel.org/linus/149c51f876322d9bfbd5e2d6ffae7aff3d794384>`__,
-`v6.2-rc3 <https://git.kernel.org/linus/69b41ac87e4a664de78a395ff97166f0b2943210>`__,
-`v6.2-rc3 <https://git.kernel.org/linus/fc7b76c4a4d139ebcae2af3bd75215fc90834e3b>`__,
-`v6.2-rc5 <https://git.kernel.org/linus/d532dd102151cc69fcd00b13e5a9689b23c0c8d9>`__,
-`v6.2-rc5 <https://git.kernel.org/linus/7026172bc334300652cb36d59b392c1a6b20926a>`__,
-`v6.2-rc5 <https://git.kernel.org/linus/26e57507a0f04ae0e472afe4799784e2ed19e1b0>`__,
-`v6.2-rc8 <https://git.kernel.org/linus/66fcf74e5c0d771a456b96ec9aebfb53d648eede>`__,
-`v6.2-rc8 <https://git.kernel.org/linus/711e9a4d52bf4e477e51c7135e1e6188c42018d0>`__
+`v6.2-rc3 (1) <https://git.kernel.org/linus/69b41ac87e4a664de78a395ff97166f0b2943210>`__,
+`v6.2-rc3 (2) <https://git.kernel.org/linus/fc7b76c4a4d139ebcae2af3bd75215fc90834e3b>`__,
+`v6.2-rc5 (1) <https://git.kernel.org/linus/d532dd102151cc69fcd00b13e5a9689b23c0c8d9>`__,
+`v6.2-rc5 (2) <https://git.kernel.org/linus/7026172bc334300652cb36d59b392c1a6b20926a>`__,
+`v6.2-rc5 (3) <https://git.kernel.org/linus/26e57507a0f04ae0e472afe4799784e2ed19e1b0>`__,
+`v6.2-rc8 (1) <https://git.kernel.org/linus/66fcf74e5c0d771a456b96ec9aebfb53d648eede>`__,
+`v6.2-rc8 (2) <https://git.kernel.org/linus/711e9a4d52bf4e477e51c7135e1e6188c42018d0>`__
 
 User visible features:
 
@@ -245,7 +539,7 @@ Fixes:
 - limit number of send clones by maximum memory allocated
 
 6.3 (Apr 2023)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.3-rc1 <https://git.kernel.org/linus/885ce48739189fac6645ff42d736ee0de0b5917d>`__,
@@ -309,19 +603,19 @@ Fixes:
   work queues (since 6.0)
 
 6.4 (Jun 2023)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.4-rc1 <https://git.kernel.org/linus/85d7ab2463822a4ab096c0b7b59feec962552572>`__,
-`v6.4-rc2 <https://git.kernel.org/linus/1dc3731daf1f350cfd631b5559aac865ab2fbb4c>`__,
-`v6.4-rc2 <https://git.kernel.org/linus/76c7f8873a7696dbd8f9cd844e30e5c84cbaba1a>`__,
+`v6.4-rc2 (1) <https://git.kernel.org/linus/1dc3731daf1f350cfd631b5559aac865ab2fbb4c>`__,
+`v6.4-rc2 (2) <https://git.kernel.org/linus/76c7f8873a7696dbd8f9cd844e30e5c84cbaba1a>`__,
 `v6.4-rc4 <https://git.kernel.org/linus/b158dd941b4f28e12c4f956caf2352febe09fe4e>`__,
-`v6.4-rc5 <https://git.kernel.org/linus/48b1320a674e1ff5de2fad8606bee38f724594dc>`__,
-`v6.4-rc5 <https://git.kernel.org/linus/e0178b546d24f42a85f4d4da080fb801e0d49107>`__,
-`v6.4-rc7 <https://git.kernel.org/linus/ace9e12da2f09faf85cd1904c14e1ab3ca49a590>`__,
-`v6.4-rc7 <https://git.kernel.org/linus/4973ca29552864a7a047ab8a15611a585827412f>`__,
-`v6.4 <https://git.kernel.org/linus/4b0c7a1ba09386e26cf9e55cd375af8e0f48662e>`__,
-`v6.4 <https://git.kernel.org/linus/569fa9392d2d48e35955b69775d11507ea96b36a>`__
+`v6.4-rc5 (1) <https://git.kernel.org/linus/48b1320a674e1ff5de2fad8606bee38f724594dc>`__,
+`v6.4-rc5 (2) <https://git.kernel.org/linus/e0178b546d24f42a85f4d4da080fb801e0d49107>`__,
+`v6.4-rc7 (1) <https://git.kernel.org/linus/ace9e12da2f09faf85cd1904c14e1ab3ca49a590>`__,
+`v6.4-rc7 (2) <https://git.kernel.org/linus/4973ca29552864a7a047ab8a15611a585827412f>`__,
+`v6.4 (1) <https://git.kernel.org/linus/4b0c7a1ba09386e26cf9e55cd375af8e0f48662e>`__,
+`v6.4 (2) <https://git.kernel.org/linus/569fa9392d2d48e35955b69775d11507ea96b36a>`__
 
 Performance improvements:
 
@@ -366,7 +660,7 @@ Core changes:
    truncating items
 
 6.5 (Aug 2023)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.5-rc1 <https://git.kernel.org/linus/cc423f6337d0a5ff1906f3b3d465d28c0d1705f6>`__,
@@ -395,7 +689,7 @@ User visible changes:
    the zones are reset as needed
 
 6.6 (Oct 2023)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.6-rc1 <https://git.kernel.org/linus/547635c6ac47c7556d6954935b189defe90422f7>`__,
@@ -404,8 +698,8 @@ Pull requests:
 `v6.6-rc4 <https://git.kernel.org/linus/cac405a3bfa21a6e17089ae2f355f34594bfb543>`__,
 `v6.6-rc5 <https://git.kernel.org/linus/7de25c855b63453826ef678420831f98331d85fd>`__,
 `v6.6-rc6 <https://git.kernel.org/linus/759d1b653f3c7c2249b7fe5f6b218f87a5842822>`__,
-`v6.6-rc7 (1) <https://git.kernel.org/linus/7cf4bea77ab60742c128c2ceb4b1b8078887b823>`__,
-`v6.6-rc8 (2) <https://git.kernel.org/linus/e017769f4ce20dc0d3fa3220d4d359dcc4431274>`__,
+`v6.6-rc7 <https://git.kernel.org/linus/7cf4bea77ab60742c128c2ceb4b1b8078887b823>`__,
+`v6.6 <https://git.kernel.org/linus/e017769f4ce20dc0d3fa3220d4d359dcc4431274>`__
 
 Notable fixes:
 
@@ -426,14 +720,14 @@ Core:
 - v0 extent handling completely removed, deprecated long time ago
 
 6.7 (Jan 2024)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.7-rc1 <https://git.kernel.org/linus/d5acbc60fafbe0fc94c552ce916dd592cd4c6371>`__,
 `v6.7-rc2 <https://git.kernel.org/linus/9bacdd8996c77c42ca004440be610692275ff9d0>`__,
 `v6.7-rc4 <https://git.kernel.org/linus/18d46e76d7c2eedd8577fae67e3f1d4db25018b0>`__,
 `v6.7-rc6 (1) <https://git.kernel.org/linus/bdb2701f0b6822d711ec34968ccef70b73a91da7>`__,
-`v6.7-rc6 (2) <https://git.kernel.org/linus/0e389834672c723435a44818ed2cabc4dad24429>`__,
+`v6.7-rc6 (2) <https://git.kernel.org/linus/0e389834672c723435a44818ed2cabc4dad24429>`__
 
 New features:
 
@@ -501,7 +795,7 @@ Core changes:
   devices), this allows temp_fsid to work
 
 6.8 (Mar 2024)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.8-rc1 <https://git.kernel.org/linus/affc5af36bbb62073b6aaa4f4459b38937ff5331>`__,
@@ -530,7 +824,7 @@ Core changes:
      recovery
    - the new logic that splits mount to two phases slightly changes
      timing of device scanning for multi-device filesystems
-   - LSM options will now work (like for selinux)
+   - LSM options will now work (like for SELinux)
 
 - convert delayed nodes radix tree to xarray, preserving the
   preload-like logic that still allows to allocate with GFP_NOFS
@@ -560,7 +854,7 @@ Fixes:
   create chunks that would not be allowed on sequential zones
 
 6.9 (May 2024)
---------------
+^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.9-rc1 (1) <https://git.kernel.org/linus/43a7548e28a6df12a6170421d9d016c576010baa>`__,
@@ -570,7 +864,7 @@ Pull requests:
 `v6.9-rc5 <https://git.kernel.org/linus/8cd26fd90c1ad7acdcfb9f69ca99d13aa7b24561>`__,
 `v6.9-rc6 <https://git.kernel.org/linus/e88c4cfcb7b888ac374916806f86c17d8ecaeb67>`__,
 `v6.9-rc7 <https://git.kernel.org/linus/f03359bca01bf4372cf2c118cd9a987a5951b1c8>`__,
-`v6.9-rc8 <https://git.kernel.org/linus/dccb07f2914cdab2ac3a5b6c98406f765acab803>`__,
+`v6.9-rc8 <https://git.kernel.org/linus/dccb07f2914cdab2ac3a5b6c98406f765acab803>`__
 
 Performance improvements:
 
@@ -600,7 +894,7 @@ Other notable changes:
 - additional validation of devices by major:minor numbers
 
 6.10 (Jul 2024)
----------------
+^^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.10-rc1 (1) <https://git.kernel.org/linus/a3d1f54d7aa4c3be2c6a10768d4ffa1dcb620da9>`__,
@@ -611,7 +905,7 @@ Pull requests:
 `v6.10-rc6 <https://git.kernel.org/linus/66e55ff12e7391549c4a85a7a96471dcf891cb03>`__,
 `v6.10-rc7 (1) <https://git.kernel.org/linus/cfbc0ffea88c764d23f69efe6ecb74918e0f588e>`__,
 `v6.10-rc7 (2) <https://git.kernel.org/linus/661e504db04c6b7278737ee3a9116738536b4ed4>`__,
-`v6.10-rc8 <https://git.kernel.org/linus/975f3b6da18020f1c8a7667ccb08fa542928ec03>`__,
+`v6.10-rc8 <https://git.kernel.org/linus/975f3b6da18020f1c8a7667ccb08fa542928ec03>`__
 
 Performance improvements:
 
@@ -635,17 +929,17 @@ Notable fixes or changes:
 - extent map shrinker, allow memory consumption reduction for direct io loads
 
 6.11 (Sep 2024)
----------------
+^^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.11-rc1 (1) <https://git.kernel.org/linus/a1b547f0f217cfb06af7eb4ce8488b02d83a0370>`__,
 `v6.11-rc1 (2) <https://git.kernel.org/linus/53a5182c8a6805d3096336709ba5790d16f8c369>`__,
 `v6.11-rc2 <https://git.kernel.org/linus/e4fc196f5ba36eb7b9758cf2c73df49a44199895>`__,
 `v6.11-rc3 <https://git.kernel.org/linus/6a0e38264012809afa24113ee2162dc07f4ed22b>`__,
-`v6.11-rc4 <https://git.kernel.org/linus/1fb918967b56df3262ee984175816f0acb310501>`__,
-`v6.11-rc4 <https://git.kernel.org/linus/57b14823ea68592bd67e4992a2bf0dd67abb68d6>`__,
+`v6.11-rc4 (1) <https://git.kernel.org/linus/1fb918967b56df3262ee984175816f0acb310501>`__,
+`v6.11-rc4 (2) <https://git.kernel.org/linus/57b14823ea68592bd67e4992a2bf0dd67abb68d6>`__,
 `v6.11-rc6 <https://git.kernel.org/linus/2840526875c7e3bcfb3364420b70efa203bad428>`__,
-`v6.11-rc7 <https://git.kernel.org/linus/1263a7bf8a0e77c6cda8f5a40509d99829216a45>`__,
+`v6.11-rc7 <https://git.kernel.org/linus/1263a7bf8a0e77c6cda8f5a40509d99829216a45>`__
 
 User visible features:
 
@@ -698,11 +992,11 @@ Other notable changes or fixes:
 - in zoned mode, detect unexpected zone write pointer change
 
 6.12 (Nov 2024)
----------------
+^^^^^^^^^^^^^^^
 
 Pull requests:
-`v6.12-rc1 <https://git.kernel.org/linus/7a40974fd0efa3698de4c6d1d0ee0436bcc4445d>`__,
-`v6.12-rc1 <https://git.kernel.org/linus/a1fb2fcbb60650621a7e3238629a8bfb94147b8e>`__,
+`v6.12-rc1 (1) <https://git.kernel.org/linus/7a40974fd0efa3698de4c6d1d0ee0436bcc4445d>`__,
+`v6.12-rc1 (2) <https://git.kernel.org/linus/a1fb2fcbb60650621a7e3238629a8bfb94147b8e>`__,
 `v6.12-rc2 <https://git.kernel.org/linus/79eb2c07afbe4d165734ea61a258dd8410ec6624>`__,
 `v6.12-rc3 <https://git.kernel.org/linus/eb952c47d154ba2aac794b99c66c3c45eb4cc4ec>`__,
 `v6.12-rc4 <https://git.kernel.org/linus/667b1d41b25b9b6b19c8af9d673ccb93b451b527>`__,
@@ -739,7 +1033,7 @@ Cleanups and refactoring:
 - introduce auto free for btrfs_path structure, use for the simple cases
 
 6.13 (Jan 2025)
----------------
+^^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.13-rc1 <https://git.kernel.org/linus/c14a8a4c04c5859322eb5801db662b56b2294f67>`__,
@@ -808,14 +1102,14 @@ Core changes:
   - lockdep assertions
 
 6.14 (Mar 2025)
----------------
+^^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.14-rc1 <https://git.kernel.org/linus/0eb4aaa230d725fa9b1cd758c0f17abca5597af6>`__,
 `v6.14-rc2 <https://git.kernel.org/linus/92514ef226f511f2ca1fb1b8752966097518edc0>`__,
 `v6.14-rc3 <https://git.kernel.org/linus/945ce413ac14388219afe09de84ee08994f05e53>`__,
 `v6.14-rc5 <https://git.kernel.org/linus/cc8a0934d099b8153fc880a3588eec4791a7bccb>`__,
-`v6.14-rc6 <https://git.kernel.org/linus/6ceb6346b0436ea6591c33ab6ab22e5077ed17e7>`__,
+`v6.14-rc6 <https://git.kernel.org/linus/6ceb6346b0436ea6591c33ab6ab22e5077ed17e7>`__
 
 User visible changes, features:
 
@@ -878,7 +1172,7 @@ Core:
   - code moved to new files
 
 6.15 (May 2025)
----------------
+^^^^^^^^^^^^^^^
 
 Pull requests:
 `v6.15-rc1 <https://git.kernel.org/linus/fd71def6d9abc5ae362fb9995d46049b7b0ed391>`__,
@@ -944,12 +1238,13 @@ Core:
 - more preparations for large folio support
 
 6.16 (Jul 2025)
----------------
+^^^^^^^^^^^^^^^
 
-`v6.16-rc1 <https://git.kernel.org/linus/5e82ed5ca4b510e0ff53af1e12e94e6aa1fe5a93>`__,
-`v6.16-rc1 <https://git.kernel.org/linus/a56baa225308e697163e74bae0cc623a294073d4>`__,
+Pull requests:
+`v6.16-rc1 (1) <https://git.kernel.org/linus/5e82ed5ca4b510e0ff53af1e12e94e6aa1fe5a93>`__,
+`v6.16-rc1 (2) <https://git.kernel.org/linus/a56baa225308e697163e74bae0cc623a294073d4>`__,
 `v6.16-rc4 <https://git.kernel.org/linus/5ca7fe213ba3113dde19c4cd46347c16d9e69f81>`__,
-`v6.16-rc5 <https://git.kernel.org/linus/4c06e63b92038fadb566b652ec3ec04e228931e8>`__,
+`v6.16-rc5 <https://git.kernel.org/linus/4c06e63b92038fadb566b652ec3ec04e228931e8>`__
 
 Performance:
 
@@ -991,6 +1286,147 @@ Core:
 
 - enhanced ASSERT() macro with optional format strings
 
+6.17 (Sep 2025)
+^^^^^^^^^^^^^^^
+
+Pull requests:
+`v6.17-rc1 <https://git.kernel.org/linus/f92b71ffca8c7e45e194aecc85e31bd11582f4d2>`__, ...
+
+User visible changes:
+
+- update defrag ioctl, add new flag to request no compression on existing extents
+
+- restrict writes to block devices after mount
+
+- in experimental config, enable large folios for data, almost complete but not widely tested
+
+- add stats tracking duration of critical section in transaction commit to :file:`/sys/fs/btrfs/FSID/commit_stats`
+
+Performance improvements:
+
+- caching of lookup results of free space bitmap (20% runtime improvement on an
+  empty file creation benchmark)
+
+- readahead on compressed data improves sequential read
+
+- the xarray for extent buffers is indexed by denser keys, leading to better
+  packing of the nodes (50-70% reduction of leaf nodes)
+
+Notable fixes:
+
+- send properly emits fallocate command for file holes when protocol v2 is used
+
+- fix overallocation of chunks with mount option 'ssd_spread', due to
+  interaction with size classes not finding the right chunk (workaround: manual
+  reclaim by 'usage' balance filter)
+
+- populate otime in tree-log during log replay
+
+Core:
+
+- large data folios enabled in experimental config
+
+- in zoned mode, allocate reloc block group on mount to make sure there's
+  always one available for zone reclaim under heavy load
+
+- rework device opening, they're always open as read-only and delayed until the
+  super block is created, allowing the restricted writes after mount
+
+6.18 (Nov 2025)
+^^^^^^^^^^^^^^^
+
+Pull requests:
+`v6.18-rc1 <https://git.kernel.org/linus/f3827213abae9291b7525b05e6fd29b1f0536ce6>`__, ...
+
+Performance improvements:
+
+- search data checksums in the commit root (previous transaction) to avoid
+  locking contention, this improves parallelism of read heavy/low write
+  workloads, and also reduces transaction commit time; on real and reproducer
+  workload the sync time went from minutes to tens of seconds (workload and
+  numbers are in the changelog)
+
+Core:
+
+- tree-log updates: add new error state 'O' (printed in status messages) when
+  log replay fails and is aborted
+
+- 'block size > page size' support
+
+   - basic implementation with limitations, under experimental build
+   - limitations: no direct io, raid56, encoded read (standalone and in send
+     ioctl), encoded write
+   - preparatory work for compression, removing implicit assumptions of page
+     and block sizes
+   - compression workspaces are now per-filesystem, we cannot assume common
+     block size for work memory among different filesystems
+
+- tree-checker now verifies INODE_EXTREF item (which is implementing hardlinks)
+
+- tree leaf pretty printer updates, there were missing data from items, keys/items
+
+- move config option CONFIG_BTRFS_REF_VERIFY to CONFIG_BTRFS_DEBUG, it's a
+  debugging feature and not needed to be enabled separately
+
+- use ref_tracker API for tracking delayed inodes, enabled by mount option
+  'ref_verify', allowing to better pinpoint leaking references
+
+6.19 (Feb 2026)
+^^^^^^^^^^^^^^^
+
+Pull requests:
+`v6.19-rc1 <https://git.kernel.org/linus/7696286034ac72cf9b46499be1715ac62fd302c3>`__,
+
+Features:
+
+- shutdown ioctl support (needs CONFIG_BTRFS_EXPERIMENTAL for now):
+
+  - set filesystem state as being shut down (also named going down in other
+    filesystems), where all active operations return EIO and this cannot be
+    changed until unmount
+  - pending operations are attempted to be finished but error messages may
+    still show up depending on where exactly the shutdown happened
+
+- scrub (and device replace) vs suspend/hibernate:
+
+  - a running scrub will prevent suspend, which can be annoying as suspend is
+    an immediate request and scrub is not critical
+  - filesystem freezing before suspend was not sufficient as the problem was in
+    process freezing
+  - behaviour change: on suspend scrub and device replace are cancelled, where
+    scrub can record the last state and continue from there; the device replace
+    has to be restarted from the beginning
+
+Performance:
+
+- improvements when processing space reservation tickets by optimizing locking
+  and shrinking critical sections, cumulative improvements in lockstat numbers
+  show +15%
+
+Notable fixes:
+
+- use vmalloc fallback when allocating bios as high order allocations can
+  happen with wide checksums (like sha256)
+
+- scrub will always track the last position of progress so it's not starting
+  from zero after an error
+
+Core:
+
+- under experimental config, checksum calculations are offloaded to process
+  context, simplifies locking and allows to remove compression write worker
+  kthread(s):
+
+  - speed improvement in direct IO throughput with buffered IO fallback is +15%
+    when not offloaded but this is more related to internal crypto subsystem
+    improvements
+  - this will be probably default in the future removing the sysfs tunable
+
+- (experimental) block size > page size updates:
+
+  - support more operations when not using large folios (encoded read/write and send)
+  - raid56
+
 5.x
 ---
 
@@ -1029,8 +1465,8 @@ Other:
 ^^^^^^^^^^^^^^
 
 Pull requests:
-`v5.1-rc1 <https://git.kernel.org/linus/b1e243957e9b3ba8e820fb8583bdf18e7c737aa2>`__,
-`v5.1-rc1 <https://git.kernel.org/linus/92825b0298ca6822085ef483f914b6e0dea9bf66>`__,
+`v5.1-rc1 (1) <https://git.kernel.org/linus/b1e243957e9b3ba8e820fb8583bdf18e7c737aa2>`__,
+`v5.1-rc1 (2) <https://git.kernel.org/linus/92825b0298ca6822085ef483f914b6e0dea9bf66>`__,
 `v5.1-rc3 <https://git.kernel.org/linus/65ae689329c5d6a149b9201df9321368fbdb6a5c>`__,
 `v5.1-rc5 <https://git.kernel.org/linus/2d06b235815e6bd20395f3db9ada786a6f7a876e>`__,
 `v5.1-rc7 <https://git.kernel.org/linus/d0473f978e61557464daa8547008fa2cd0c63a17>`__
@@ -1092,8 +1528,8 @@ Other:
 
 Pull requests:
 `v5.3-rc1 <https://git.kernel.org/linus/a18f8775419d3df282dd83efdb51c5a64d092f31>`__,
-`v5.3-rc2 <https://git.kernel.org/linus/21c730d7347126886c40453feb973161f4ae3fb3>`__,
-`v5.3-rc2 <https://git.kernel.org/linus/4792ba1f1ff0db30369f7016c1611fda3f84b895>`__,
+`v5.3-rc2 (1) <https://git.kernel.org/linus/21c730d7347126886c40453feb973161f4ae3fb3>`__,
+`v5.3-rc2 (2) <https://git.kernel.org/linus/4792ba1f1ff0db30369f7016c1611fda3f84b895>`__,
 `v5.3-rc3 <https://git.kernel.org/linus/d38c3fa6f959b8b5b167f120d70d66418714dbe4>`__,
 `v5.3-rc5 <https://git.kernel.org/linus/3039fadf2bfdc104dc963820c305778c7c1a6229>`__,
 `v5.3 <https://git.kernel.org/linus/1b304a1ae45de4df7d773f0a39d1100aabca615b>`__
@@ -1122,8 +1558,8 @@ Other:
 ^^^^^^^^^^^^^^
 
 Pull requests:
-`v5.4-rc1 <https://git.kernel.org/linus/7d14df2d280fb7411eba2eb96682da0683ad97f6>`__,
-`v5.4-rc1 <https://git.kernel.org/linus/bb48a59135926ece9b1361e8b96b33fc658830bc>`__,
+`v5.4-rc1 (1) <https://git.kernel.org/linus/7d14df2d280fb7411eba2eb96682da0683ad97f6>`__,
+`v5.4-rc1 (2) <https://git.kernel.org/linus/bb48a59135926ece9b1361e8b96b33fc658830bc>`__,
 `v5.4-rc3 <https://git.kernel.org/linus/f8779876d4a79d243870a5b5d60009e4ec6f22f4>`__,
 `v5.4-rc5 <https://git.kernel.org/linus/54955e3bfde54dcdd29694741f2ddfc6b763b193>`__,
 `v5.4-rc7 <https://git.kernel.org/linus/00aff6836241ae5654895dcea10e6d4fc5878ca6>`__,
@@ -1140,8 +1576,8 @@ Pull requests:
 ^^^^^^^^^^^^^^
 
 Pull requests:
-`v5.5-rc1 <https://git.kernel.org/linus/97d0bf96a0d0986f466c3ff59f2ace801e33dc69>`__,
-`v5.5-rc1 <https://git.kernel.org/linus/ae36607b669eb28791b02097a87d3d2e1589e88f>`__,
+`v5.5-rc1 (1) <https://git.kernel.org/linus/97d0bf96a0d0986f466c3ff59f2ace801e33dc69>`__,
+`v5.5-rc1 (2) <https://git.kernel.org/linus/ae36607b669eb28791b02097a87d3d2e1589e88f>`__,
 `v5.5-rc2 <https://git.kernel.org/linus/6794862a16ef41f753abd75c03a152836e4c8028>`__,
 `v5.5-rc3 <https://git.kernel.org/linus/2187f215ebaac73ddbd814696d7c7fa34f0c3de0>`__,
 `v5.5-rc5 <https://git.kernel.org/linus/3a562aee727a7bfbb3a37b1aa934118397dad701>`__,
@@ -1854,7 +2290,7 @@ Fixes:
 - fix incorrect number report in stat::t_blocks under certain conditions
 - raid56 fixes:
 
-  - enable auto-repair during read (ie. similar to what raid1 and raid10 do)
+  - enable auto-repair during read (i.e. similar to what raid1 and raid10 do)
   - fix potential crash with concurrent scrub and dev-replace
   - fix potential crash when cancelling dev-replace
   - fix false reports during scrub when it's possible to do repair
@@ -1874,7 +2310,7 @@ Fixes:
 - more sanity checks (for dir_item)
 - compression will be skipped if there's no improvement (at least one block)
 - fix invalid extent maps due to hole punching
-- fix: sgid not cleared when changing acls
+- fix: sgid not cleared when changing ACLs
 - some enospc corner case fixes
 - send fixes
 - other cleanups
@@ -1933,7 +2369,7 @@ Internal changes:
 - let raid56 try harder to rebuild damaged data, reading from all stripes if necessary
 - fix scrub to repair raid56 in a similar way as in the case above
 - cleanups: device freeing, removed some call indirections, redundant
-  bio_put/_get, unused parameters, refactorings and renames
+  bio_put/_get, unused parameters, refactoring and renames
 - RCU list traversal fixups
 - simplify mount callchain, remove recursing back when mounting a subvolume
 - plug for fsync, may improve bio merging on multiple devices
@@ -2350,7 +2786,7 @@ ACLs are implemented and enabled by default.
 
 Lost file prevention (Josef Bacik)
 
-The VFS and posix APIs force filesystems allow files to be unlinked from a
+The VFS and POSIX APIs force filesystems allow files to be unlinked from a
 directory before they are deleted from the FS. If the system crashes between
 the unlink and the deletion, the file is still consuming space on disk, but not
 listed in any directory.

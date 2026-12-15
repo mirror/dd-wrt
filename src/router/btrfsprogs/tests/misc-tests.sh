@@ -4,15 +4,15 @@
 
 LANG=C
 SCRIPT_DIR=$(dirname $(readlink -f "$0"))
-if [ -z "$TOP" ]; then
+if [[ -z "$TOP" ]]; then
 	TOP=$(readlink -f "$SCRIPT_DIR/../")
-	if [ -f "$TOP/configure.ac" ]; then
+	if [[ -f "$TOP/configure.ac" ]]; then
 		# inside git
 		TEST_TOP="$TOP/tests"
 		INTERNAL_BIN="$TOP"
 	else
 		# external, defaults to system binaries
-		TOP=$(dirname `type -p btrfs`)
+		TOP=$(dirname "$(type -p btrfs)")
 		TEST_TOP="$SCRIPT_DIR"
 		INTERNAL_BIN="$TEST_TOP"
 	fi
@@ -21,7 +21,7 @@ else
 	TEST_TOP="$SCRIPT_DIR"
 	INTERNAL_BIN="$TEST_TOP"
 fi
-if ! [ -x "$TOP/btrfs" ]; then
+if ! [[ -x "$TOP/btrfs" ]]; then
 	echo "ERROR: cannot execute btrfs from TOP=$TOP"
 	exit 1
 fi
@@ -58,23 +58,23 @@ for i in $(find "$TEST_TOP/misc-tests" -maxdepth 1 -mindepth 1 -type d	\
 	${TEST:+-name "$TEST"} | sort)
 do
 	name=$(basename "$i")
-	if ! [ -z "$TEST_FROM" ]; then
-		if [ "$test_found" == 0 ]; then
+	if ! [[ -z "$TEST_FROM" ]]; then
+		if [[ "$test_found" = 0 ]]; then
 			case "$name" in
 				$TEST_FROM) test_found=1;;
 			esac
 		fi
-		if [ "$test_found" == 0 ]; then
+		if [[ "$test_found" = 0 ]]; then
 			printf "    [TEST/misc]   %-32s (SKIPPED)\n" "$name"
 			continue
 		fi
 	fi
 	cd "$i"
-	if [ -x test.sh ]; then
+	if [[ -x test.sh ]]; then
 		echo "=== START TEST $i" >> "$RESULTS"
 		echo "    [TEST/misc]   $name"
 		./test.sh
-		if [ $? -ne 0 ]; then
+		if [[ $? -ne 0 ]]; then
 			if [[ $TEST_LOG =~ dump ]]; then
 				cat "$RESULTS"
 			fi
@@ -82,7 +82,7 @@ do
 		fi
 		check_test_results "$RESULTS" "$name"
 	else
-		_fail "custom test script not found or lacks execution permission"
+		_fail "custom test script not found or lacks execution permission (\"$i\")"
 	fi
 	cd "$TEST_TOP"
 done

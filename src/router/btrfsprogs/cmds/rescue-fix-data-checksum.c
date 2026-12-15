@@ -16,6 +16,7 @@
 
 #include "kerncompat.h"
 #include <ctype.h>
+#include "kernel-lib/bitmap.h"
 #include "kernel-shared/disk-io.h"
 #include "kernel-shared/ctree.h"
 #include "kernel-shared/volumes.h"
@@ -24,6 +25,7 @@
 #include "kernel-shared/file-item.h"
 #include "common/messages.h"
 #include "common/open-utils.h"
+#include "common/clear-cache.h"
 #include "cmds/rescue.h"
 
 /*
@@ -83,14 +85,14 @@ static int add_corrupted_block(struct btrfs_fs_info *fs_info, u64 logical,
 	/* The last entry is the same, just set update the error mirror bitmap. */
 	if (last->logical == logical) {
 		UASSERT(last->error_mirror_bitmap);
-		set_bit(mirror, last->error_mirror_bitmap);
+		set_bit(mirror - 1, last->error_mirror_bitmap);
 		return 0;
 	}
 add:
 	last = calloc(1, sizeof(*last));
 	if (!last)
 		return -ENOMEM;
-	last->error_mirror_bitmap = calloc(1, BITS_TO_LONGS(num_mirrors));
+	last->error_mirror_bitmap = bitmap_zalloc(num_mirrors);
 	if (!last->error_mirror_bitmap) {
 		free(last);
 		return -ENOMEM;
@@ -217,10 +219,10 @@ static int print_filenames(u64 ino, u64 offset, u64 rootid, void *ctx)
 		goto out;
 	}
 	for (int i = 0; i < ipath->fspath->elem_cnt; i++)
-		pr_verbose(LOG_DEFAULT, "  (subvolume %llu)/%s\n", rootid,
+		pr_default("  (subvolume %llu)/%s\n", rootid,
 			   (char *)ipath->fspath->val[i]);
 	if (ipath->fspath->elem_missed)
-		pr_verbose(LOG_DEFAULT, "  (subvolume %llu) %d files not printed\n",
+		pr_default("  (subvolume %llu) %d files not printed\n",
 			   rootid, ipath->fspath->elem_missed);
 out:
 	free_ipath(ipath);
@@ -279,10 +281,10 @@ again:
 	printed = false;
 	for (int i = 0; i < ACTION_LAST; i++) {
 		if (printed)
-			pr_verbose(LOG_DEFAULT, "/");
+			pr_default("/");
 		/* Mark Ignore as default. */
 		if (i == ACTION_IGNORE) {
-			pr_verbose(LOG_DEFAULT, "<<%c>>%s", toupper(actions[i].string[0]),
+			pr_default("<<%c>>%s", toupper(actions[i].string[0]),
 				   actions[i].string + 1);
 		} else if (i == ACTION_UPDATE_CSUM) {
 			/*
@@ -290,14 +292,14 @@ again:
 			 * so output all valid mirrors numbers instead.
 			 */
 			for (int cur_mirror = 1; cur_mirror <= num_mirrors; cur_mirror++)
-				pr_verbose(LOG_DEFAULT, "<%u>", cur_mirror);
+				pr_default("<%u>", cur_mirror);
 		} else {
-			pr_verbose(LOG_DEFAULT, "<%c>%s", toupper(actions[i].string[0]),
+			pr_default("<%c>%s", toupper(actions[i].string[0]),
 				   actions[i].string + 1);
 		}
 		printed = true;
 	}
-	pr_verbose(LOG_DEFAULT, ":");
+	pr_default(":");
 	fflush(stdout);
 	/* Default to Ignore if no action provided. */
 	if (fgets(buf, sizeof(buf) - 1, stdin) == 0)
@@ -390,7 +392,7 @@ static void report_corrupted_blocks(struct btrfs_fs_info *fs_info,
 	enum fix_data_checksum_action_value action;
 
 	if (list_empty(&corrupted_blocks)) {
-		pr_verbose(LOG_DEFAULT, "no data checksum mismatch found\n");
+		pr_default("no data checksum mismatch found\n");
 		return;
 	}
 
@@ -398,21 +400,21 @@ static void report_corrupted_blocks(struct btrfs_fs_info *fs_info,
 		bool has_printed = false;
 		int ret;
 
-		pr_verbose(LOG_DEFAULT, "logical=%llu corrtuped mirrors=", entry->logical);
+		pr_default("logical=%llu corrupted mirrors=", entry->logical);
 		/* Open coded bitmap print. */
 		for (int i = 0; i < entry->num_mirrors; i++) {
 			if (test_bit(i, entry->error_mirror_bitmap)) {
 				if (has_printed)
-					pr_verbose(LOG_DEFAULT, ",");
+					pr_default(",");
 				/*
 				 * Bit 0 means mirror 1, thus we need to increase
 				 * the value by 1.
 				 */
-				pr_verbose(LOG_DEFAULT, "%d", i + 1);
+				pr_default("%d", i + 1);
 				has_printed=true;
 			}
 		}
-		pr_verbose(LOG_DEFAULT, " affected files:\n");
+		pr_default(" affected files:\n");
 		ret = iterate_inodes_from_logical(entry->logical, fs_info, &path,
 						  print_filenames, fs_info);
 		if (ret < 0) {
@@ -455,7 +457,7 @@ static void free_corrupted_blocks(void)
 
 		entry = list_entry(corrupted_blocks.next, struct corrupted_block, list);
 		list_del_init(&entry->list);
-		free(entry->error_mirror_bitmap);
+		bitmap_free(entry->error_mirror_bitmap);
 		free(entry);
 	}
 }
@@ -491,6 +493,14 @@ int btrfs_recover_fix_data_checksum(const char *path, enum btrfs_fix_data_checks
 	if (!fs_info) {
 		error("failed to open btrfs at %s", path);
 		return -EIO;
+	}
+	ret = has_running_replace_or_balance(fs_info);
+	if (ret < 0)
+		goto out_close;
+	if (ret > 0) {
+		error("please finish/cancel the running replace/balance before running this command");
+		ret = -EINVAL;
+		goto out_close;
 	}
 	csum_root = btrfs_csum_root(fs_info, 0);
 	if (!csum_root) {

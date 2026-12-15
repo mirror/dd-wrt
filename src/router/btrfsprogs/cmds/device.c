@@ -51,8 +51,8 @@ static const char * const cmd_device_add_usage[] = {
 	"btrfs device add [options] <device> [<device>...] <path>",
 	"Add one or more devices to a mounted filesystem.",
 	"",
-	OPTLINE("-K|--nodiscard", "do not perform whole device TRIM on devices that report such capability"),
-	OPTLINE("-f|--force", "force overwrite existing filesystem on the disk"),
+	OPTLINE("-K, --nodiscard", "do not perform whole device TRIM on devices that report such capability"),
+	OPTLINE("-f, --force", "force overwrite existing filesystem on the disk"),
 	OPTLINE("--enqueue", "wait if there's another exclusive operation running, otherwise continue"),
 	NULL
 };
@@ -238,7 +238,7 @@ static int _cmd_device_remove(const struct cmd_struct *cmd,
 		}
 		if (strcmp("cancel", argv[i]) == 0) {
 			cancel = true;
-			pr_verbose(LOG_DEFAULT, "Request to cancel running device deletion\n");
+			pr_default("Request to cancel running device deletion\n");
 		}
 	}
 
@@ -249,7 +249,7 @@ static int _cmd_device_remove(const struct cmd_struct *cmd,
 			"\t If this is not expected, press Ctrl-C to stop.\n",
 			argc - optind - 1);
 		if (force) {
-			pr_verbose(LOG_DEFAULT, "Safety timeout skipped due to --force\n\n");
+			pr_default("Safety timeout skipped due to --force\n\n");
 		} else {
 			int delay = 10;
 
@@ -415,8 +415,8 @@ static const char * const cmd_device_scan_usage[] = {
 	"The reverse is done by the forget option, such devices must be unmounted.",
 	"No argument will unregister all devices that are not part of a mounted filesystem.",
 	"",
-	OPTLINE("-d|--all-devices", "enumerate and register all devices, use as a fallback if blkid is not available"),
-	OPTLINE("-u|--forget [<device>...]", "unregister a given device or all stale devices if no path"),
+	OPTLINE("-d, --all-devices", "enumerate and register all devices, use as a fallback if blkid is not available"),
+	OPTLINE("-u, --forget [<device>...]", "unregister a given device or all stale devices if no path"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_VERBOSE,
 	HELPINFO_INSERT_QUIET,
@@ -470,7 +470,7 @@ static int cmd_device_scan(const struct cmd_struct *cmd, int argc, char **argv)
 				error("cannot unregister devices: %m");
 			}
 		} else {
-			pr_verbose(LOG_DEFAULT, "Scanning for Btrfs filesystems\n");
+			pr_default("Scanning for Btrfs filesystems\n");
 			ret = btrfs_scan_devices(1);
 			error_on(ret, "error %d while scanning", ret);
 			ret = btrfs_register_all_devices();
@@ -502,7 +502,7 @@ static int cmd_device_scan(const struct cmd_struct *cmd, int argc, char **argv)
 				error("cannot unregister device '%s': %m", path);
 			}
 		} else {
-			pr_verbose(LOG_DEFAULT, "Scanning for btrfs filesystems on '%s'\n", path);
+			pr_default("Scanning for btrfs filesystems on '%s'\n", path);
 			if (btrfs_register_one_device(path) != 0) {
 				ret = 1;
 				free(path);
@@ -590,8 +590,8 @@ static const char * const cmd_device_stats_usage[] = {
 	"using ioctls, for direct read from file images or block devices use the",
 	"option --offline.",
 	"",
-	OPTLINE("-c|--check", "return non-zero if any stat counter is not zero"),
-	OPTLINE("-z|--reset", "show current stats and reset values to zero"),
+	OPTLINE("-c, --check", "return non-zero if any stat counter is not zero"),
+	OPTLINE("-z, --reset", "show current stats and reset values to zero"),
 	OPTLINE("--offline", "read stats from file or device directly (not from mounted filesystem)"),
 	OPTLINE("-T", "show current stats in tabular format"),
 	HELPINFO_INSERT_GLOBALS,
@@ -633,7 +633,7 @@ static int print_device_stat_string(struct format_ctx *fctx,
 
 		snprintf(canonical_path, 32, "devid:%llu", args->devid);
 	}
-	snprintf(devid_str, 32, "%llu", args->devid);
+	snprintf(devid_str, sizeof(devid_str), "%llu", args->devid);
 	fmt_print_start_group(fctx, NULL, JSON_TYPE_MAP);
 	/* Plain text does not print device info */
 	if (json) {
@@ -652,7 +652,7 @@ static int print_device_stat_string(struct format_ctx *fctx,
 		if (json) {
 			fmt_print(fctx, dev_stats[j].name, args->values[stat_idx]);
 		} else {
-			pr_verbose(LOG_DEFAULT, "[%s].%-16s %llu\n", canonical_path, dev_stats[j].name,
+			pr_default("[%s].%-16s %llu\n", canonical_path, dev_stats[j].name,
 					args->values[stat_idx]);
 		}
 		if (check && (args->values[stat_idx] > 0))
@@ -723,7 +723,7 @@ static int get_device_stats_offline(struct btrfs_fs_info *fs_info, u64 devid,
 	if (ret < 0)
 		goto out;
 	if (ret > 0) {
-		pr_verbose(LOG_DEBUG, "no device stats found for devid %llu\n", devid);
+		pr_debug("no device stats found for devid %llu\n", devid);
 		ret = 0;
 		goto out;
 	}
@@ -774,7 +774,7 @@ static int get_fs_info_offline(struct btrfs_fs_info *fs_info,
 		}
 	}
 
-	di_args = malloc(fi_args->num_devices * sizeof(*di_args));
+	di_args = calloc(fi_args->num_devices, sizeof(*di_args));
 	if (!di_args)
 		return -ENOMEM;
 
@@ -796,7 +796,7 @@ static int get_fs_info_offline(struct btrfs_fs_info *fs_info,
 			 */
 			if (device->name)
 				strncpy_null((char *)di_args[i].path, device->name,
-					     BTRFS_DEVICE_PATH_NAME_MAX + 1);
+					     sizeof(di_args[i].path));
 			i++;
 		}
 	}
@@ -869,7 +869,7 @@ static int cmd_device_stats(const struct cmd_struct *cmd, int argc, char **argv)
 	if (!opt_offline) {
 		fdmnt = btrfs_open_mnt(dev_path);
 		if (fdmnt < 0) {
-			if (fdmnt == -ENOTDIR && !opt_offline)
+			if (fdmnt == -ENOTDIR)
 				error("to read device stats from a file image use --offline option");
 			return 1;
 		}
@@ -937,8 +937,7 @@ static int cmd_device_stats(const struct cmd_struct *cmd, int argc, char **argv)
 		char path[BTRFS_DEVICE_PATH_NAME_MAX + 1];
 		int err2;
 
-		strncpy_null(path, (char *)di_args[i].path,
-			     BTRFS_DEVICE_PATH_NAME_MAX + 1);
+		strncpy_null(path, (char *)di_args[i].path, sizeof(path));
 
 		args.devid = di_args[i].devid;
 		args.nr_items = BTRFS_DEV_STAT_VALUES_MAX;
@@ -1021,10 +1020,10 @@ static int _cmd_device_usage(int fd, const char *path, unsigned unit_mode)
 	for (int i = 0; i < devinfos.length; i++) {
 		const struct device_info *devinfo = devinfos.data[i];
 
-		pr_verbose(LOG_DEFAULT, "%s, ID: %llu\n", devinfo->path, devinfo->devid);
+		pr_default("%s, ID: %llu\n", devinfo->path, devinfo->devid);
 		print_device_sizes(devinfo, unit_mode);
 		print_device_chunks(devinfo, &chunkinfos, unit_mode);
-		pr_verbose(LOG_DEFAULT, "\n");
+		pr_default("\n");
 	}
 
 out:
@@ -1053,7 +1052,7 @@ static int cmd_device_usage(const struct cmd_struct *cmd, int argc, char **argv)
 		int fd;
 
 		if (i > 1)
-			pr_verbose(LOG_DEFAULT, "\n");
+			pr_default("\n");
 
 		fd = btrfs_open_dir(argv[i]);
 		if (fd < 0) {

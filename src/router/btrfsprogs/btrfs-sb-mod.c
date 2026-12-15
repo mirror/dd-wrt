@@ -26,10 +26,23 @@
 #include <byteswap.h>
 #include "crypto/crc32c.h"
 #include "kernel-shared/disk-io.h"
+#include "common/messages.h"
 
 #define BLOCKSIZE (4096)
 static char buf[BLOCKSIZE];
-static int csum_size;
+
+static bool is_valid_csum_type(u16 csum_type)
+{
+	switch (csum_type) {
+	case BTRFS_CSUM_TYPE_CRC32:
+	case BTRFS_CSUM_TYPE_XXHASH:
+	case BTRFS_CSUM_TYPE_SHA256:
+	case BTRFS_CSUM_TYPE_BLAKE2:
+		return true;
+	default:
+		return false;
+	}
+}
 
 static int check_csum_superblock(void *sb)
 {
@@ -39,7 +52,7 @@ static int check_csum_superblock(void *sb)
 	btrfs_csum_data(csum_type, (unsigned char *)sb + BTRFS_CSUM_SIZE,
 			result, BTRFS_SUPER_INFO_SIZE - BTRFS_CSUM_SIZE);
 
-	return (memcmp(sb, result, csum_size) == 0);
+	return (memcmp(sb, result, btrfs_csum_type_size(csum_type)) == 0);
 }
 
 static void update_block_csum(void *block)
@@ -53,7 +66,7 @@ static void update_block_csum(void *block)
 
 	memset(block, 0, BTRFS_CSUM_SIZE);
 	hdr = (struct btrfs_header *)block;
-	memcpy(&hdr->csum, result, csum_size);
+	memcpy(&hdr->csum, result, btrfs_csum_type_size(csum_type));
 }
 
 static u64 arg_strtou64(const char *str)
@@ -373,7 +386,6 @@ int main(int argc, char **argv)
 	}
 
 	/* verify superblock */
-	csum_size = btrfs_csum_type_size(BTRFS_CSUM_TYPE_CRC32);
 	off = BTRFS_SUPER_INFO_OFFSET;
 
 	ret = pread(fd, buf, BLOCKSIZE, off);
@@ -388,6 +400,13 @@ int main(int argc, char **argv)
 		exit(1);
 	}
 	hdr = (struct btrfs_header *)buf;
+	sb = (struct btrfs_super_block *)buf;
+
+	if (!is_valid_csum_type(btrfs_super_csum_type(sb))) {
+		printf("invalid/unsupported checksum type %u\n", btrfs_super_csum_type(sb));
+		exit(1);
+	}
+
 	/* verify checksum */
 	if (!check_csum_superblock(&hdr->csum)) {
 		printf("super block checksum does not match at offset %llu, will be corrected after write\n",
@@ -395,7 +414,6 @@ int main(int argc, char **argv)
 	} else {
 		printf("super block checksum is ok\n");
 	}
-	sb = (struct btrfs_super_block *)buf;
 
 	specidx = 0;
 	for (i = 2; i < argc; i++) {
@@ -415,6 +433,11 @@ int main(int argc, char **argv)
 		f = &spec[specidx];
 		specidx++;
 		f->name = strdup(argv[i]);
+		if (!f->name) {
+			ret = 1;
+			error_mem(NULL);
+			goto out;
+		}
 		i++;
 		if (arg_to_op_value(argv[i], &f->fop, &f->value)) {
 			ret = 1;
@@ -432,6 +455,11 @@ int main(int argc, char **argv)
 
 	if (changed) {
 		printf("Update csum\n");
+		if (!is_valid_csum_type(btrfs_super_csum_type(sb))) {
+			printf("invalid/unsupported checksum %d, cannot update final superblock\n",
+			       btrfs_super_csum_type(sb));
+			exit(1);
+		}
 		update_block_csum(buf);
 		ret = pwrite(fd, buf, BLOCKSIZE, off);
 		if (ret <= 0) {

@@ -349,7 +349,7 @@ static void print_path_column(struct btrfs_qgroup *qgroup)
 {
 	struct btrfs_qgroup_list *list = NULL;
 
-	pr_verbose(LOG_DEFAULT, "  ");
+	pr_default("  ");
 	if (btrfs_qgroup_level(qgroup->qgroupid) > 0) {
 		int count = 0;
 
@@ -360,21 +360,21 @@ static void print_path_column(struct btrfs_qgroup *qgroup)
 			u64 sid = btrfs_qgroup_subvolid(qgroupid);
 
 			if (count)
-				pr_verbose(LOG_DEFAULT, " ");
+				pr_default(" ");
 			if (level == 0) {
-				pr_verbose(LOG_DEFAULT, "%s",
+				pr_default("%s",
 					   get_qgroup_path(qgroup));
 			} else {
-				pr_verbose(LOG_DEFAULT, "%llu/%llu", level, sid);
+				pr_default("%llu/%llu", level, sid);
 			}
 			count++;
 		}
-		pr_verbose(LOG_DEFAULT, "<%u member qgroup%c>", count,
+		pr_default("<%u member qgroup%c>", count,
 			       (count != 1 ? 's' : '\0'));
 	} else if (qgroup->path) {
-		pr_verbose(LOG_DEFAULT, "%s%s", (*qgroup->path ? "" : "<toplevel>"), qgroup->path);
+		pr_default("%s%s", (*qgroup->path ? "" : "<toplevel>"), qgroup->path);
 	} else {
-		pr_verbose(LOG_DEFAULT, "%s", get_qgroup_path(qgroup));
+		pr_default("%s", get_qgroup_path(qgroup));
 	}
 }
 
@@ -686,14 +686,13 @@ static int qgroup_setup_comparer(struct btrfs_qgroup_comparer_set **comp_set,
 		void *tmp;
 
 		size = set->total + BTRFS_QGROUP_NCOMPS_INCREASE;
-		size = sizeof(*set) +
-		       size * sizeof(struct btrfs_qgroup_comparer);
-		tmp = set;
-		set = realloc(set, size);
-		if (!set) {
-			free(tmp);
+		size = sizeof(*set) + size * sizeof(struct btrfs_qgroup_comparer);
+		tmp = realloc(set, size);
+		if (!tmp) {
+			free(set);
 			return -ENOMEM;
 		}
+		set = tmp;
 
 		memset(&set->comps[set->total], 0,
 		       BTRFS_QGROUP_NCOMPS_INCREASE *
@@ -1097,14 +1096,14 @@ static int qgroup_setup_filter(struct btrfs_qgroup_filter_set **filter_set,
 
 		size = set->total + BTRFS_QGROUP_NFILTERS_INCREASE;
 		size = sizeof(*set) + size * sizeof(struct btrfs_qgroup_filter);
-
-		tmp = set;
-		set = realloc(set, size);
-		if (!set) {
+		tmp = realloc(set, size);
+		if (!tmp) {
 			error_mem(NULL);
-			free(tmp);
+			free(set);
 			exit(1);
 		}
+		set = tmp;
+
 		memset(&set->filters[set->total], 0,
 		       BTRFS_QGROUP_NFILTERS_INCREASE *
 		       sizeof(struct btrfs_qgroup_filter));
@@ -2216,11 +2215,11 @@ static int delete_one_stale_qgroup(struct qgroup_lookup *lookup,
 		attempt = true;
 
 	if (attempt)
-		pr_verbose(LOG_DEFAULT,
+		pr_default(
 		"Attempt to delete stale but non-empty qgroup %u/%llu\n",
 			   level, btrfs_qgroup_subvolid(qg->qgroupid));
 	else
-		pr_verbose(LOG_DEFAULT, "Delete stale qgroup %u/%llu\n",
+		pr_default("Delete stale qgroup %u/%llu\n",
 			   level, btrfs_qgroup_subvolid(qg->qgroupid));
 	args.qgroupid = qg->qgroupid;
 	ret = ioctl(fd, BTRFS_IOC_QGROUP_CREATE, &args);

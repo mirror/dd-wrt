@@ -9,6 +9,84 @@ kernel. It does not tell anything about at which kernel version it is
 considered mature enough for production use. For an estimation on stability of
 features see :doc:`Status<Status>` page.
 
+7.x
+---
+
+7.0 - blocksize > page size, enable direct IO
+
+7.0 - direct IO fallback to buffered with duplication
+        Fallback to buffered IO if the data profile has duplication, workaround
+        to avoid checksum mismatches on block group profiles with redundancy,
+        real direct IO is possible on single or RAID0.
+
+7.0 - zone statistics in /proc
+        Per-zone statistics are available in the filesystem entry in
+        :file:`/proc/PID/mountstats`
+
+7.0 - *(experimental)* checksum offloading tunable removed from sysfs
+        Tunable to select if checksums are calculated synchronously or
+        asynchronously at IO submission time, to find the best option. Removed
+        because it's been offloaded to worker threads.
+
+7.0 - *(experimental)* remap tree
+        Initial support for remap-tree feature, a translation layer of logical
+        block addresses that allow changes without moving/rewriting blocks to
+        do e.g. relocation, or other changes that require COW. Feature carved
+        out of the *extent tree v2* set.
+
+7.0 - trim continues after first error
+        A fix that also affects behaviour of trim. On first error the rest of
+        the device was not processed.
+
+7.0 - switch to non-module crypto API
+        Due to internal changes the hash and checksum API is not provided by
+        other kernel modules, reducing dependencies of :file:`btrfs.ko`.
+
+7.1 - shutodown ioctl
+        Force the filesystem to stop all IO and other active operations until
+        the nex unmount. Additionally there's a super block operation to
+        forcibly remove a device from under the filesystem that could lead to a
+        shutdown or not if the redundancy allows that.
+
+7.1 - report filesystem shutdown using fserror mechanism
+
+7.2 - large folios enabled by default
+        No longer experimental (but not working on systems with HIGHMEM).
+
+7.2 - direct IO writes are not serialized
+	Missed update after port to new mount API caused unnecessary
+	synchronization, this can bring back about 50% of throughput.
+
+7.2 - more tree-checker verifications
+        Check root item refs and backrefs, free space items, inode references.
+
+7.2 - *(experimental)* huge folio support
+        Support folios of size 2MiB.
+
+7.2 - *(debug builds)* removed support for 2K block size on x86_64
+
+7.2 - new ioctl GET_CSUMS to read raw checksums
+        An unprivileged ioctl to read block checksums of a file.
+
+7.2 - add 32-bit compat ioctl for GET_SUBVOL_INFO
+
+7.3 (latest)
+------------
+
+7.3 - free space v1 disabled by default
+        The v2 (free space tree) is mkfs default since 5.15, filesystems with
+        v1 still work but could be slightly slower due to lack of block group
+        caching.
+
+7.3 - mount option *rescue=usebackuproot* requires read-only mount
+
+7.3 - remove standalone mount option *usebackuproot*
+        This was deprecated in 5.9
+
+7.3 - blocks < page size also for non-4KiB pages
+        Remove arbitrary limitation of 4KiB for page size when allowing block
+        sizes smaller than page.
+
 6.x
 ---
 
@@ -210,7 +288,7 @@ features see :doc:`Status<Status>` page.
         Merkle tree, descriptor and signature blocks for fs-verity enabled
         files.
 
-6.14 - *experimental* read balancing policies
+6.14 - *(experimental)* read balancing policies
         Add more read balancing policies, configurable in :file:`/sys/fs/btrfs/FSID/read_policy`
         or as module parameter *read_policy*.  Newly added *round-robin*,
         *devid:N* (select a specific mirror number *N*).
@@ -240,14 +318,11 @@ features see :doc:`Status<Status>` page.
 6.16 - *standalone mount option nologreplay removed*
         Deprecated in 5.9 and replaced with *rescue=nologreplay*.
 
-6.17 (latest)
--------------
-
 6.17 - track current commit duration in commit_stats
         Add entry to :file:`commit_stats` to detect commit stalls, for
         debugging or monitoring purposes.
 
-6.17 - *experimental* large folio support
+6.17 - *(experimental)* large folio support
         Large folios abstract contiguous page ranges representing some filesystem
         data or metadata as one structure instead of several ones. This simplifies
         code and has a positive impact on performance. As it touches the core
@@ -262,9 +337,12 @@ features see :doc:`Status<Status>` page.
 
 6.17 - send (v2 protocol) uses fallocate for hole punching
         File holes, ranges not representing data, were emulated by a zero
-        filled data. This is less efficient than puching holes.
+        filled data. This is less efficient than punching holes.
 
-6.18 - *move rev-verify feature under CONFIG_BTRFS_DEBUG*
+6.18 (stable)
+-------------
+
+6.18 - *move ref-verify feature under CONFIG_BTRFS_DEBUG*
         Config option CONFIG_BTRFS_FS_REF_VERIFY has been removed and the
         debugging functionality of *ref-verify* moved under CONFIG_BTRFS_DEBUG.
 
@@ -272,9 +350,26 @@ features see :doc:`Status<Status>` page.
         A debugging feature to track references (now implemented for delayed
         refs) and report leaks eventually.
 
-6.18 - *experimental* enable block size > page size support
+6.18 - *(experimental)* enable block size > page size support
         Initial support for *bs > ps* with limitations (no direct IO, raid56,
         encoded read/write).
+
+6.19 - *(experimental)* shutdown ioctl
+        Support ioctl to forcibly shut down filesystem operation
+        (same as XFS_IOC_GOINGDOWN or EXT4_IOC_SHUTDOWN)
+
+6.19 - cancel scrub if fs is being frozen
+        Check if there's a request to freeze the filesystem and cancel scrub if
+        it's running. This is a workaround so e.g. suspend/hibernate is not
+        blocked.
+
+6.19 - blocksize > page size updates
+        Support more operations: encoded read/write, raid56. The
+        free-space-tree feature is mandatory in this case.
+
+6.19 - *(experimental)* all checksum calculations in workqueues
+        Move all checksum calculations to workqueues, from the IO submission
+        time. This may increase IO latency for some workloads.
 
 5.x
 ---
@@ -302,9 +397,6 @@ features see :doc:`Status<Status>` page.
 5.2 - pre-write checks
         Verify metadata blocks before submitting them to the devices. This can
         catch consistency problems or bitflips.
-
-5.4 (stable)
-------------
 
 5.5 - more checksums
         New checksum algorithms: xxhash (64b), SHA256 (256b), BLAKE2b (256b).

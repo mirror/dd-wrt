@@ -61,7 +61,7 @@ struct shared_extent {
 
 /*
  * extent_tree_* functions are defined in the massive interval tree
- * macro below. This serves to illustrate the api in human-readable
+ * macro below. This serves to illustrate the API in human-readable
  * terms.
  */
 static void
@@ -131,7 +131,7 @@ static u64 count_unique_bytes(struct rb_root *root, struct shared_extent *n)
 	u64 wstart = n->start;
 	u64 wlast = n->last;
 
-	pr_verbose(LOG_DEBUG, "Count overlaps:");
+	pr_debug("Count overlaps:");
 
 	do {
 		/*
@@ -144,7 +144,7 @@ static u64 count_unique_bytes(struct rb_root *root, struct shared_extent *n)
 		if (wlast < n->last)
 			wlast = n->last;
 
-		pr_verbose(LOG_DEBUG, " (%llu, %llu)", n->start, n->last);
+		pr_debug(" (%llu, %llu)", n->start, n->last);
 
 		tmp = n;
 		n = extent_tree_iter_next(n, wstart, wlast);
@@ -153,7 +153,7 @@ static u64 count_unique_bytes(struct rb_root *root, struct shared_extent *n)
 		free(tmp);
 	} while (n);
 
-	pr_verbose(LOG_DEBUG, "; wstart: %llu wlast: %llu total: %llu\n", wstart,
+	pr_debug("; wstart: %llu wlast: %llu total: %llu\n", wstart,
 		wlast, wlast - wstart + 1);
 
 	return wlast - wstart + 1;
@@ -529,13 +529,13 @@ static int du_add_file(const char *filename, int dirfd,
 			if (is_dir)
 				set_shared = dir_set_shared;
 
-			pr_verbose(LOG_DEFAULT, "%10s  %10s  %10s  %s\n",
+			pr_default("%10s  %10s  %10s  %s\n",
 			       pretty_size_mode(file_total, unit_mode),
 			       pretty_size_mode(excl, unit_mode),
 			       pretty_size_mode(set_shared, unit_mode),
 			       path);
 		} else {
-			pr_verbose(LOG_DEFAULT, "%10s  %10s  %10s  %s\n",
+			pr_default("%10s  %10s  %10s  %s\n",
 			       pretty_size_mode(file_total, unit_mode),
 			       pretty_size_mode(excl, unit_mode),
 			       "-", path);
@@ -568,7 +568,7 @@ static const char * const cmd_filesystem_du_usage[] = {
 	"btrfs filesystem du [options] <path> [<path>..]",
 	"Summarize disk usage of each file.",
 	"",
-	OPTLINE("-s|--summarize", "display only a total for each argument"),
+	OPTLINE("-s, --summarize", "display only a total for each argument"),
 	HELPINFO_UNITS_LONG,
 	NULL
 };
@@ -612,7 +612,7 @@ static int cmd_filesystem_du(const struct cmd_struct *cmd,
 "due to missing support for FIEMAP_EXTENT_SHARED flag");
 	}
 
-	pr_verbose(LOG_DEFAULT, "%10s  %10s  %10s  %s\n", "Total", "Exclusive", "Set shared",
+	pr_default("%10s  %10s  %10s  %s\n", "Total", "Exclusive", "Set shared",
 			"Filename");
 
 	for (i = optind; i < argc; i++) {

@@ -39,6 +39,7 @@
 #include "kernel-lib/sizes.h"
 #include "kernel-shared/accessors.h"
 #include "kernel-shared/uapi/btrfs_tree.h"
+#include "kernel-shared/uapi/btrfs.h"
 #include "kernel-shared/extent_io.h"
 #include "kernel-shared/ctree.h"
 #include "kernel-shared/volumes.h"
@@ -50,6 +51,7 @@
 #include "common/messages.h"
 #include "common/utils.h"
 #include "common/extent-tree-utils.h"
+#include "common/reproducible.h"
 #include "common/root-tree-utils.h"
 #include "common/path-utils.h"
 #include "common/rbtree-utils.h"
@@ -160,6 +162,9 @@ static u64 default_subvol_id;
 static enum btrfs_compression_type g_compression;
 static u64 g_compression_level;
 static bool g_do_reflink;
+static int g_get_csums_supported = -1; /* -1 = unknown, 0 = no, 1 = yes */
+static dev_t g_last_csums_dev;
+static bool g_last_csums_dev_ok;
 
 static inline struct inode_entry *rootdir_path_last(struct rootdir_path *path)
 {
@@ -202,8 +207,6 @@ static int hardlink_compare_nodes(const struct rb_node *node1,
 
 	entry1 = rb_entry(node1, struct hardlink_entry, node);
 	entry2 = rb_entry(node2, struct hardlink_entry, node);
-	UASSERT(entry1->root);
-	UASSERT(entry2->root);
 
 	if (entry1->st_dev < entry2->st_dev)
 		return -1;
@@ -272,6 +275,18 @@ static void free_one_hardlink(struct rb_node *node)
 
 static void stat_to_inode_item(struct btrfs_inode_item *dst, const struct stat *st)
 {
+	bool use_sde = reproducible_has_source_date();
+	time_t now = use_sde ? reproducible_now() : 0;
+	time_t atime = st->st_atime;
+	time_t ctime = st->st_ctime;
+	time_t mtime = st->st_mtime;
+
+	if (use_sde) {
+		ctime = now;
+		mtime = st->st_mtime < now ? st->st_mtime : now;
+		atime = now;
+	}
+
 	/*
 	 * Do not touch size for directory inode, the size would be
 	 * automatically updated during btrfs_link_inode().
@@ -285,14 +300,19 @@ static void stat_to_inode_item(struct btrfs_inode_item *dst, const struct stat *
 	btrfs_set_stack_inode_mode(dst, st->st_mode);
 	btrfs_set_stack_inode_rdev(dst, 0);
 	btrfs_set_stack_inode_flags(dst, 0);
-	btrfs_set_stack_timespec_sec(&dst->atime, st->st_atime);
+	btrfs_set_stack_timespec_sec(&dst->atime, atime);
 	btrfs_set_stack_timespec_nsec(&dst->atime, 0);
-	btrfs_set_stack_timespec_sec(&dst->ctime, st->st_ctime);
+	btrfs_set_stack_timespec_sec(&dst->ctime, ctime);
 	btrfs_set_stack_timespec_nsec(&dst->ctime, 0);
-	btrfs_set_stack_timespec_sec(&dst->mtime, st->st_mtime);
+	btrfs_set_stack_timespec_sec(&dst->mtime, mtime);
 	btrfs_set_stack_timespec_nsec(&dst->mtime, 0);
 	btrfs_set_stack_timespec_sec(&dst->otime, 0);
 	btrfs_set_stack_timespec_nsec(&dst->otime, 0);
+}
+
+static int xattr_name_cmp(const void *a, const void *b)
+{
+	return strcmp(*(const char * const *)a, *(const char * const *)b);
 }
 
 static int add_xattr_item(struct btrfs_trans_handle *trans,
@@ -305,6 +325,9 @@ static int add_xattr_item(struct btrfs_trans_handle *trans,
 	char *xattr_list_end;
 	char *cur_name;
 	char cur_value[XATTR_SIZE_MAX];
+	char **names = NULL;
+	size_t nr_names = 0;
+	size_t i;
 
 	ret = llistxattr(file_name, xattr_list, XATTR_LIST_MAX);
 	if (ret < 0) {
@@ -317,17 +340,37 @@ static int add_xattr_item(struct btrfs_trans_handle *trans,
 		return ret;
 
 	xattr_list_end = xattr_list + ret;
-	cur_name = xattr_list;
-	while (cur_name < xattr_list_end) {
+
+	for (cur_name = xattr_list; cur_name < xattr_list_end;
+	     cur_name += strlen(cur_name) + 1)
+		nr_names++;
+
+	names = malloc(nr_names * sizeof(*names));
+	if (!names) {
+		error("not enough memory to process xattrs of %s", file_name);
+		return -ENOMEM;
+	}
+	i = 0;
+	for (cur_name = xattr_list; cur_name < xattr_list_end;
+	     cur_name += strlen(cur_name) + 1)
+		names[i++] = cur_name;
+
+	/* llistxattr() order is filesystem-defined. */
+	if (reproducible_is_enabled())
+		qsort(names, nr_names, sizeof(*names), xattr_name_cmp);
+
+	for (i = 0; i < nr_names; i++) {
+		cur_name = names[i];
 		cur_name_len = strlen(cur_name);
 
 		ret = lgetxattr(file_name, cur_name, cur_value, XATTR_SIZE_MAX);
 		if (ret < 0) {
 			if (errno == ENOTSUP)
-				return 0;
-			error("getting a xattr value failed for %s attr %s: %m",
-				file_name, cur_name);
-			return ret;
+				ret = 0;
+			else
+				error("getting a xattr value failed for %s attr %s: %m",
+					file_name, cur_name);
+			goto out;
 		}
 
 		ret = btrfs_insert_xattr_item(trans, root, cur_name,
@@ -338,10 +381,9 @@ static int add_xattr_item(struct btrfs_trans_handle *trans,
 			error("inserting a xattr item failed for %s: %m",
 					file_name);
 		}
-
-		cur_name += cur_name_len + 1;
 	}
-
+out:
+	free(names);
 	return ret;
 }
 
@@ -354,18 +396,13 @@ static int add_symbolic_link(struct btrfs_trans_handle *trans,
 	int ret;
 	char buf[PATH_MAX];
 
-	ret = readlink(path_name, buf, sizeof(buf));
-	if (ret <= 0) {
+	ret = path_readlink(buf, path_name);
+	if (ret < 0) {
+		errno = -ret;
 		error("readlink failed for %s: %m", path_name);
 		goto fail;
 	}
-	if (ret >= sizeof(buf)) {
-		error("symlink too long for %s", path_name);
-		ret = -1;
-		goto fail;
-	}
 
-	buf[ret] = '\0'; /* readlink does not do it for us */
 	nbytes = ret + 1;
 	ret = btrfs_insert_inline_extent(trans, root, objectid, 0, buf, nbytes,
 					 BTRFS_COMPRESS_NONE, nbytes);
@@ -411,8 +448,7 @@ static int insert_reserved_file_extent(struct btrfs_trans_handle *trans,
 	 * hole.  And hole extent has no size limit, no need to loop.
 	 */
 	if (disk_bytenr == 0)
-		return btrfs_insert_file_extent(trans, root, ino,
-					       file_pos, stack_fi);
+		return btrfs_insert_hole_extent(trans, root, ino, file_pos, num_bytes);
 
 	path = btrfs_alloc_path();
 	if (!path)
@@ -702,16 +738,17 @@ struct source_descriptor {
 	const char *path_name;
 	char *comp_buf;
 	char *wrkmem;
+	dev_t st_dev;
 };
 
-#ifdef FICLONERANGE
 static int do_reflink_write(struct btrfs_fs_info *info,
-			    const struct source_descriptor *source, u64 addr,
-			    u64 file_pos, u64 bytes, const void *buf)
+			    const struct source_descriptor *source, u64 logical,
+			    u64 file_pos, u64 bytes)
 {
 	struct btrfs_multi_bio *multi = NULL;
 	struct btrfs_device *device;
-	u64 bytes_left;
+	const u32 blocksize = info->sectorsize;
+	u64 bytes_left = bytes;
 	u64 this_len;
 	u64 total_write = 0;
 	u64 dev_bytenr;
@@ -719,16 +756,18 @@ static int do_reflink_write(struct btrfs_fs_info *info,
 	int ret = 0;
 	struct file_clone_range fcr;
 
+	UASSERT(IS_ALIGNED(file_pos, blocksize));
+	UASSERT(IS_ALIGNED(bytes, blocksize));
+
 	fcr.src_fd = source->fd;
-	bytes_left = round_down(bytes, info->sectorsize);
 
 	while (bytes_left > 0) {
 		this_len = bytes_left;
 		dev_nr = 0;
 
-		ret = btrfs_map_block(info, WRITE, addr, &this_len, &multi, 0, NULL);
+		ret = btrfs_map_block(info, WRITE, logical, &this_len, &multi, 0, NULL);
 		if (ret) {
-			error("cannot map the block %llu", addr);
+			error("cannot map the block %llu", logical);
 			return -EIO;
 		}
 
@@ -760,27 +799,133 @@ static int do_reflink_write(struct btrfs_fs_info *info,
 		BUG_ON(bytes_left < this_len);
 
 		bytes_left -= this_len;
-		addr += this_len;
+		logical += this_len;
 		total_write += this_len;
 
 		kfree(multi);
 		multi = NULL;
 	}
 
-	/*
-	 * FICLONERANGE can only handle whole sectors. If the file is not a
-	 * multiple of the sector size, we need to write the last sector
-	 * manually.
-	 */
-	if (bytes % info->sectorsize) {
-		return write_data_to_disk(info,
-			(char *)buf + round_down(bytes, info->sectorsize),
-			addr, info->sectorsize);
-	}
-
 	return 0;
 }
+
+static s32 read_from_source(const struct btrfs_fs_info *fs_info, const char *path,
+			    int fd, char *buf, u64 filepos, u32 length)
+{
+	u32 cur = 0;
+
+	UASSERT(IS_ALIGNED(filepos, fs_info->sectorsize));
+	UASSERT(length <= MAX_EXTENT_SIZE);
+
+	while (cur < length) {
+		ssize_t ret;
+
+		ret = pread(fd, buf + cur, length - cur, filepos + cur);
+		if (ret < 0) {
+			error("cannot read %s at offset %llu length %u: %m",
+			      path, filepos + cur, length - cur);
+			return -errno;
+		}
+		cur += ret;
+	}
+	return length;
+}
+
+/*
+ * Return >0 for the number of bytes read from @source and submitted as
+ * compressed write.
+ * Return <0 for errors, including non-fatal ones, e.g. -E2BIG if compression
+ * ratio is bad.
+ */
+static int try_compressed_write(struct btrfs_trans_handle *trans,
+				struct btrfs_root *root,
+				struct btrfs_inode_item *btrfs_inode,
+				u64 objectid,
+				const struct source_descriptor *source,
+				u64 filepos, u32 length)
+{
+	struct btrfs_fs_info *fs_info = root->fs_info;
+	struct btrfs_file_extent_item stack_fi = { 0 };
+	struct btrfs_key key;
+	const u32 blocksize = fs_info->sectorsize;
+	const bool first_sector = !(btrfs_stack_inode_flags(btrfs_inode) &
+				    BTRFS_INODE_COMPRESS);
+	u64 inode_flags = btrfs_stack_inode_flags(btrfs_inode);
+	u64 sb_flags = btrfs_super_incompat_flags(fs_info->super_copy);
+	u32 to_write;
+	ssize_t comp_ret;
+	int ret;
+
+	UASSERT(length > 0);
+	length = min_t(u32, length, BTRFS_MAX_COMPRESSED);
+	if (length <= root->fs_info->sectorsize)
+		return -E2BIG;
+	ret = read_from_source(root->fs_info, source->path_name, source->fd,
+			       source->buf, filepos, length);
+	if (ret < 0)
+		return ret;
+	switch (g_compression) {
+	case BTRFS_COMPRESS_ZLIB:
+		comp_ret = zlib_compress_extent(first_sector, blocksize,
+						source->buf, length,
+						source->comp_buf);
+		break;
+#if COMPRESSION_LZO
+	case BTRFS_COMPRESS_LZO:
+		sb_flags |= BTRFS_FEATURE_INCOMPAT_COMPRESS_LZO;
+		comp_ret = lzo_compress_extent(blocksize, source->buf,
+					       length, source->comp_buf,
+					       source->wrkmem);
+		break;
 #endif
+#if COMPRESSION_ZSTD
+	case BTRFS_COMPRESS_ZSTD:
+		sb_flags |= BTRFS_FEATURE_INCOMPAT_COMPRESS_ZSTD;
+		comp_ret = zstd_compress_extent(first_sector, blocksize,
+						source->buf, length,
+						source->comp_buf);
+		break;
+#endif
+	default:
+		comp_ret = -EINVAL;
+		break;
+	}
+	if (comp_ret < 0)
+		return comp_ret;
+
+	to_write = round_up(comp_ret, blocksize);
+	memset(source->comp_buf + comp_ret, 0, to_write - comp_ret);
+	inode_flags |= BTRFS_INODE_COMPRESS;
+	btrfs_set_stack_inode_flags(btrfs_inode, inode_flags);
+	btrfs_set_super_incompat_flags(fs_info->super_copy, sb_flags);
+
+	ret = btrfs_reserve_extent(trans, root, to_write, 0, 0, (u64)-1, &key, 1);
+	if (ret < 0)
+		return ret;
+	ret = write_data_to_disk(fs_info, source->comp_buf, key.objectid, to_write);
+	if (ret < 0)
+		return ret;
+	for (unsigned int i = 0; i < to_write / blocksize; i++) {
+		ret = btrfs_csum_file_block(trans, key.objectid + (i * blocksize),
+				BTRFS_EXTENT_CSUM_OBJECTID,
+				root->fs_info->csum_type,
+				source->comp_buf + (i * blocksize));
+		if (ret)
+			return ret;
+	}
+	btrfs_set_stack_file_extent_type(&stack_fi, BTRFS_FILE_EXTENT_REG);
+	btrfs_set_stack_file_extent_disk_bytenr(&stack_fi, key.objectid);
+	btrfs_set_stack_file_extent_disk_num_bytes(&stack_fi, to_write);
+	btrfs_set_stack_file_extent_num_bytes(&stack_fi, round_up(length, blocksize));
+	btrfs_set_stack_file_extent_ram_bytes(&stack_fi, round_up(length, blocksize));
+	btrfs_set_stack_file_extent_compression(&stack_fi, g_compression);
+
+	ret = insert_reserved_file_extent(trans, root, objectid, btrfs_inode,
+					  filepos, &stack_fi);
+	if (ret < 0)
+		return ret;
+	return length;
+}
 
 static int add_file_item_extent(struct btrfs_trans_handle *trans,
 				struct btrfs_root *root,
@@ -791,17 +936,23 @@ static int add_file_item_extent(struct btrfs_trans_handle *trans,
 {
 	int ret;
 	u32 sectorsize = root->fs_info->sectorsize;
-	u64 bytes_read, first_block, to_read, to_write;
+	u64 logical, to_read, to_write;
 	struct btrfs_key key;
 	struct btrfs_file_extent_item stack_fi = { 0 };
 	u64 buf_size;
-	char *write_buf;
 	bool do_comp = g_compression != BTRFS_COMPRESS_NONE;
 	bool datasum = true;
-	ssize_t comp_ret;
+	bool data_ready = false;
+	bool do_reflink = g_do_reflink;
+	bool do_get_csums;
 	u64 flags = btrfs_stack_inode_flags(btrfs_inode);
+	off_t next;
+	u8 *fetched_csums = NULL;
+	void *fetched_csums_buf = NULL;
+	u64 fetched_num_csums = 0;
+	u16 fetched_csum_size = 0;
 
-	if (g_do_reflink || flags & BTRFS_INODE_NOCOMPRESS)
+	if (do_reflink || flags & BTRFS_INODE_NOCOMPRESS)
 		do_comp = false;
 
 	if ((flags & BTRFS_INODE_NODATACOW) || (flags & BTRFS_INODE_NODATASUM)) {
@@ -809,163 +960,247 @@ static int add_file_item_extent(struct btrfs_trans_handle *trans,
 		do_comp = false;
 	}
 
-	buf_size = do_comp ? BTRFS_MAX_COMPRESSED : MAX_EXTENT_SIZE;
-	to_read = min(file_pos + buf_size, source->size) - file_pos;
+	next = lseek(source->fd, file_pos, SEEK_DATA);
+	/* The current offset is inside a hole to the next of the file. */
+	if (next == (off_t)-1 && errno == ENXIO)
+		next = round_up(source->size, sectorsize);
+	if (next != (off_t)-1 && next > file_pos && IS_ALIGNED(next, sectorsize)) {
+		/*
+		 * Limit the hole size to 1G, this is to avoid overflow int type,
+		 * or a hole length >= 2G can be treated as an error.
+		 */
+		const u64 length = min_t(u64, next - file_pos, SZ_1G);
 
-	bytes_read = 0;
+		ret = btrfs_insert_hole_extent(trans, root, objectid, file_pos, length);
+		if (ret < 0) {
+			error("cannot insert hole for range [%llu, %llu)",
+			      file_pos, file_pos + length);
+			return ret;
+		}
+		return length;
+	}
 
-	while (bytes_read < to_read) {
-		ssize_t ret_read;
+	/*
+	 * We have skipped to the next data, try to locate the next hole
+	 * to limit the read size.
+	 */
+	next = lseek(source->fd, file_pos, SEEK_HOLE);
+	if (next == (off_t)-1 || !IS_ALIGNED(next, sectorsize) || next > source->size)
+		next = source->size;
 
-		ret_read = pread(source->fd, source->buf + bytes_read,
-				 to_read - bytes_read, file_pos + bytes_read);
-		if (ret_read < 0) {
-			error("cannot read %s at offset %llu length %llu: %m",
-			      source->path_name, file_pos + bytes_read,
-			      to_read - bytes_read);
+	if (do_comp && next - file_pos > sectorsize) {
+		ret = try_compressed_write(trans, root, btrfs_inode, objectid,
+					   source, file_pos, next - file_pos);
+		if (ret > 0)
+			return ret;
+		if (ret < 0 && ret != -E2BIG)
+			return ret;
+		/*
+		 * If the inode doesn't have INODE_COMPRESS flag set, it means
+		 * the compression failed at the first block.
+		 * Set the NOCOMPRESS flag indicating bad compression ratio.
+		 */
+		if (!(btrfs_stack_inode_flags(btrfs_inode) & BTRFS_INODE_COMPRESS)) {
+			flags |= BTRFS_INODE_NOCOMPRESS;
+			btrfs_set_stack_inode_flags(btrfs_inode, flags);
+		}
+		/* Fallback to other methods. */
+	}
+
+	buf_size = MAX_EXTENT_SIZE;
+	to_read = min_t(u64, file_pos + buf_size, next) - file_pos;
+
+	do_get_csums = datasum && !do_comp && g_get_csums_supported != 0;
+	/*
+	 * Reflink and get_csums all require block aligned ranges.
+	 * Shrink the range when possible. If it's the last partial block, disable
+	 * reflink and get_csums ioctl.
+	 */
+	if (do_reflink || do_get_csums) {
+		if (to_read < sectorsize) {
+			do_reflink = false;
+			do_get_csums = false;
+		} else {
+			to_read = round_down(to_read, sectorsize);
+		}
+	}
+	to_write = round_up(to_read, sectorsize);
+
+	/*
+	 * Try to get csums from the source filesystem via BTRFS_IOC_GET_CSUMS
+	 * instead of computing them from the data.  This works when the source
+	 * is a btrfs filesystem using the same checksum algorithm, and the data
+	 * is not being compressed.
+	 *
+	 * For reflink, this is the fast path: we skip reading file data and
+	 * use the pre-computed csums directly.  For non-reflink, the data is
+	 * still read normally but we skip the checksum computation.
+	 */
+	if (do_get_csums) {
+		const u16 csum_size = btrfs_csum_type_size(root->fs_info->csum_type);
+		const u64 num_csums = to_read / sectorsize;
+		const u64 csums_bytes = num_csums * csum_size;
+		size_t alloc_size = sizeof(struct btrfs_ioctl_get_csums_args) +
+				    sizeof(struct btrfs_ioctl_get_csums_entry) +
+				    csums_bytes;
+		struct btrfs_ioctl_get_csums_args *cargs;
+		struct btrfs_ioctl_get_csums_entry *entry;
+
+		/* The range must be block aligned. */
+		UASSERT(IS_ALIGNED(to_read, sectorsize));
+
+		/*
+		 * Check that the source file's filesystem uses the same
+		 * checksum algorithm as the destination.  Cache the result
+		 * per st_dev so we only call FS_INFO when crossing a mount
+		 * boundary.
+		 */
+		if (source->st_dev != g_last_csums_dev) {
+			struct btrfs_ioctl_fs_info_args fi;
+
+			g_last_csums_dev = source->st_dev;
+			memset(&fi, 0, sizeof(fi));
+			fi.flags = BTRFS_FS_INFO_FLAG_CSUM_INFO;
+
+			if (ioctl(source->fd, BTRFS_IOC_FS_INFO, &fi) == 0 &&
+			    fi.csum_type == root->fs_info->csum_type &&
+			    fi.sectorsize == root->fs_info->sectorsize)
+				g_last_csums_dev_ok = true;
+			else
+				g_last_csums_dev_ok = false;
+		}
+
+		if (!g_last_csums_dev_ok)
+			goto fallback;
+
+		cargs = calloc(1, alloc_size);
+		if (!cargs)
+			return -ENOMEM;
+
+		cargs->offset = file_pos;
+		cargs->length = to_read;
+		cargs->buf_size = sizeof(struct btrfs_ioctl_get_csums_entry) +
+				  csums_bytes;
+
+		ret = ioctl(source->fd, BTRFS_IOC_GET_CSUMS, cargs);
+		if (ret < 0) {
+			free(cargs);
+			if (errno == ENOTTY) {
+				/* Kernel doesn't support the ioctl. */
+				g_get_csums_supported = 0;
+				goto fallback;
+			}
+			error("BTRFS_IOC_GET_CSUMS failed on %s: %m",
+			      source->path_name);
 			return -errno;
 		}
 
-		bytes_read += ret_read;
-	}
+		g_get_csums_supported = 1;
 
-	if (bytes_read <= sectorsize)
-		do_comp = false;
+		/*
+		 * Check that we got a single HAS_CSUMS entry covering the
+		 * whole range. If not, fall back to read+compute.
+		 */
+		entry = (struct btrfs_ioctl_get_csums_entry *)cargs->buf;
 
-	if (do_comp) {
-		bool first_sector = !(flags & BTRFS_INODE_COMPRESS);
-
-		switch (g_compression) {
-		case BTRFS_COMPRESS_ZLIB:
-			comp_ret = zlib_compress_extent(first_sector, sectorsize,
-							source->buf, bytes_read,
-							source->comp_buf);
-			break;
-#if COMPRESSION_LZO
-		case BTRFS_COMPRESS_LZO:
-			comp_ret = lzo_compress_extent(sectorsize, source->buf,
-						       bytes_read,
-						       source->comp_buf,
-						       source->wrkmem);
-			break;
-#endif
-#if COMPRESSION_ZSTD
-		case BTRFS_COMPRESS_ZSTD:
-			comp_ret = zstd_compress_extent(first_sector, sectorsize,
-							source->buf, bytes_read,
-							source->comp_buf);
-			break;
-#endif
-		default:
-			comp_ret = -EINVAL;
-			break;
+		if (cargs->length != 0 || cargs->buf_size < sizeof(*entry) ||
+		    entry->type != BTRFS_GET_CSUMS_HAS_CSUMS ||
+		    entry->length != to_read) {
+			free(cargs);
+			goto fallback;
 		}
 
 		/*
-		 * If the function returned -E2BIG, the extent is incompressible.
-		 * If this is the first sector, add the nocompress flag,
-		 * increase the buffer size, and read the rest of the extent.
+		 * Save the pre-fetched csums.  They will be used instead of
+		 * computing checksums after the data is read and written.
 		 */
-		if (comp_ret == -E2BIG)
-			do_comp = false;
-		else if (comp_ret < 0)
-			return comp_ret;
-
-		if (comp_ret == -E2BIG && first_sector) {
-			flags |= BTRFS_INODE_NOCOMPRESS;
-			btrfs_set_stack_inode_flags(btrfs_inode, flags);
-
-			buf_size = MAX_EXTENT_SIZE;
-			to_read = min(file_pos + buf_size, source->size) - file_pos;
-
-			while (bytes_read < to_read) {
-				ssize_t ret_read;
-
-				ret_read = pread(source->fd,
-						 source->buf + bytes_read,
-						 to_read - bytes_read,
-						 file_pos + bytes_read);
-				if (ret_read < 0) {
-					error("cannot read %s at offset %llu length %llu: %m",
-					      source->path_name,
-					      file_pos + bytes_read,
-					      to_read - bytes_read);
-					return -errno;
-				}
-
-				bytes_read += ret_read;
-			}
-		}
+		fetched_csums = cargs->buf + sizeof(*entry);
+		fetched_csums_buf = cargs;
+		fetched_num_csums = num_csums;
+		fetched_csum_size = csum_size;
 	}
 
-	if (do_comp) {
-		u64 features;
-
-		to_write = round_up(comp_ret, sectorsize);
-		write_buf = source->comp_buf;
-		memset(write_buf + comp_ret, 0, to_write - comp_ret);
-
-		flags |= BTRFS_INODE_COMPRESS;
-		btrfs_set_stack_inode_flags(btrfs_inode, flags);
-
-		if (g_compression == BTRFS_COMPRESS_ZSTD) {
-			features = btrfs_super_incompat_flags(trans->fs_info->super_copy);
-			features |= BTRFS_FEATURE_INCOMPAT_COMPRESS_ZSTD;
-			btrfs_set_super_incompat_flags(trans->fs_info->super_copy,
-						       features);
-		} else if (g_compression == BTRFS_COMPRESS_LZO) {
-			features = btrfs_super_incompat_flags(trans->fs_info->super_copy);
-			features |= BTRFS_FEATURE_INCOMPAT_COMPRESS_LZO;
-			btrfs_set_super_incompat_flags(trans->fs_info->super_copy,
-						       features);
-		}
-	} else {
-		to_write = round_up(to_read, sectorsize);
-		write_buf = source->buf;
-		memset(write_buf + to_read, 0, to_write - to_read);
-	}
-
+fallback:
 	ret = btrfs_reserve_extent(trans, root, to_write, 0, 0,
 				   (u64)-1, &key, 1);
-	if (ret)
+	if (ret) {
+		free(fetched_csums_buf);
 		return ret;
+	}
 
-	first_block = key.objectid;
+	logical = key.objectid;
 
-#ifdef FICLONERANGE	
-	if (g_do_reflink) {
-		ret = do_reflink_write(root->fs_info, source, first_block, file_pos,
-				       to_read, write_buf);
-	} else
-#endif 
-	{
-		ret = write_data_to_disk(root->fs_info, write_buf, first_block, to_write);
+	if (do_reflink) {
+		ret = do_reflink_write(root->fs_info, source, logical, file_pos,
+				       to_read);
+	} else {
+		if (!data_ready) {
+			ret = read_from_source(root->fs_info, source->path_name,
+					       source->fd, source->buf, file_pos, to_read);
+			if (ret < 0) {
+				free(fetched_csums_buf);
+				return ret;
+			}
+			memset(source->buf + to_read, 0, to_write - to_read);
+			data_ready = true;
+		}
+		ret = write_data_to_disk(root->fs_info, source->buf, logical, to_write);
 	}
 
 	if (ret) {
 		error("failed to write %s", source->path_name);
+		free(fetched_csums_buf);
 		return ret;
 	}
 
 	if (datasum) {
-		for (unsigned int i = 0; i < to_write / sectorsize; i++) {
-			ret = btrfs_csum_file_block(trans, first_block + (i * sectorsize),
-					BTRFS_EXTENT_CSUM_OBJECTID,
-					root->fs_info->csum_type,
-					write_buf + (i * sectorsize));
-			if (ret)
-				return ret;
+		if (fetched_csums) {
+			unsigned int last_full = fetched_num_csums;
+
+			for (unsigned int i = 0; i < last_full; i++) {
+				ret = btrfs_insert_file_block_csum(trans,
+						logical + (i * sectorsize),
+						BTRFS_EXTENT_CSUM_OBJECTID,
+						root->fs_info->csum_type,
+						fetched_csums + (i * fetched_csum_size));
+				if (ret) {
+					free(fetched_csums_buf);
+					return ret;
+				}
+			}
+		} else {
+			/* Reflink without prefetched-csums. */
+			if (!data_ready) {
+				ret = read_from_source(root->fs_info,
+						       source->path_name,
+						       source->fd, source->buf,
+						       file_pos, to_read);
+				if (ret < 0) {
+					free(fetched_csums_buf);
+					return ret;
+				}
+				memset(source->buf + to_read, 0, to_write - to_read);
+				data_ready = true;
+			}
+			for (unsigned int i = 0; i < to_write / sectorsize; i++) {
+				ret = btrfs_csum_file_block(trans,
+						logical + (i * sectorsize),
+						BTRFS_EXTENT_CSUM_OBJECTID,
+						root->fs_info->csum_type,
+						source->buf + (i * sectorsize));
+				if (ret)
+					return ret;
+			}
 		}
 	}
 
+	free(fetched_csums_buf);
+
 	btrfs_set_stack_file_extent_type(&stack_fi, BTRFS_FILE_EXTENT_REG);
-	btrfs_set_stack_file_extent_disk_bytenr(&stack_fi, first_block);
+	btrfs_set_stack_file_extent_disk_bytenr(&stack_fi, logical);
 	btrfs_set_stack_file_extent_disk_num_bytes(&stack_fi, to_write);
 	btrfs_set_stack_file_extent_num_bytes(&stack_fi, round_up(to_read, sectorsize));
 	btrfs_set_stack_file_extent_ram_bytes(&stack_fi, round_up(to_read, sectorsize));
-
-	if (do_comp)
-		btrfs_set_stack_file_extent_compression(&stack_fi, g_compression);
 
 	ret = insert_reserved_file_extent(trans, root, objectid, btrfs_inode,
 					  file_pos, &stack_fi);
@@ -1423,6 +1658,7 @@ static int add_file_items(struct btrfs_trans_handle *trans,
 	source.path_name = path_name;
 	source.comp_buf = comp_buf;
 	source.wrkmem = wrkmem;
+	source.st_dev = st->st_dev;
 
 	while (file_pos < st->st_size) {
 		ret = add_file_item_extent(trans, root, btrfs_inode, objectid,
@@ -1644,9 +1880,18 @@ static int ftw_add_inode(const char *full_path, const struct stat *st,
 	struct btrfs_inode_item inode_item = { 0 };
 	struct inode_entry *parent;
 	struct rootdir_subvol *rds;
-	const bool have_hard_links = (!S_ISDIR(st->st_mode) && st->st_nlink > 1);
+	bool have_hard_links;
 	u64 ino;
 	int ret;
+
+	/*
+	 * No stat (FTW_NS) or unreadable directory (FTW_DNR): abort rather
+	 * than dereference a NULL st.
+	 */
+	if (typeflag == FTW_NS || typeflag == FTW_DNR)
+		return -EPERM;
+
+	have_hard_links = (!S_ISDIR(st->st_mode) && st->st_nlink > 1);
 
 	/* The rootdir itself. */
 	if (unlikely(ftwbuf->level == 0)) {
@@ -1972,7 +2217,14 @@ int btrfs_mkfs_fill_dir(struct btrfs_trans_handle *trans, const char *source_dir
 	g_do_reflink = do_reflink;
 	INIT_LIST_HEAD(&current_path.inode_list);
 
-	ret = nftw(source_dir, ftw_add_inode, 32, FTW_PHYS);
+	/*
+	 * A reproducible image needs a sorted traversal, which costs extra
+	 * allocation and CPU. A regular mkfs doesn't, so use nftw() there.
+	 */
+	if (reproducible_is_enabled())
+		ret = path_sorted_walk(source_dir, ftw_add_inode);
+	else
+		ret = nftw(source_dir, ftw_add_inode, 32, FTW_PHYS);
 	if (ret) {
 		error("unable to traverse directory %s: %d", source_dir, ret);
 		return ret;
@@ -1993,6 +2245,25 @@ int btrfs_mkfs_fill_dir(struct btrfs_trans_handle *trans, const char *source_dir
 	return 0;
 }
 
+static void add_data_size(const char *fpath, const struct stat *st)
+{
+	int fd;
+	off_t ret;
+
+	fd = open(fpath, O_RDONLY);
+	if (fd < 0)
+		goto fallback;
+	ret = lseek(fd, 0, SEEK_DATA);
+	if (ret < 0 && errno != ENXIO)
+		goto fallback;
+	ftw_data_size += round_up(st->st_blocks << SECTOR_SHIFT, fs_block_size);
+	close(fd);
+	return;
+
+fallback:
+	ftw_data_size += round_up(st->st_size, fs_block_size);
+	close(fd);
+}
 static int ftw_add_entry_size(const char *fpath, const struct stat *st,
 			      int type, struct FTW *ftwbuf)
 {
@@ -2003,10 +2274,27 @@ static int ftw_add_entry_size(const char *fpath, const struct stat *st,
 	if (type == FTW_DNR || type == FTW_NS)
 		return -EPERM;
 
-	if (S_ISREG(st->st_mode))
-		ftw_data_size += round_up(st->st_size, fs_block_size);
 	ftw_meta_nr_inode++;
 
+	if (S_ISREG(st->st_mode) && st->st_size > 0) {
+		/*
+		 * Skip hard links whose backing inode has already been
+		 * accounted for to avoid overestimating the data size.
+		 */
+		if (st->st_nlink > 1) {
+			int ret;
+
+			ret = add_hard_link(NULL, 0, st);
+			if (ret == -EEXIST)
+				return 0;
+			if (ret < 0) {
+				errno = -ret;
+				error("failed to add hard link record for '%s': %m", fpath);
+				return ret;
+			}
+		}
+		add_data_size(fpath, st);
+	}
 	return 0;
 }
 
@@ -2033,10 +2321,16 @@ u64 btrfs_mkfs_size_dir(const char *dir_name, u32 sectorsize, u64 min_dev_size,
 	/*
 	 * Symbolic link is not followed when creating files, so no need to
 	 * follow them here.
+	 *
+	 * This pass only sums file sizes and counts inodes, a result that is
+	 * independent of walk order, so it always uses nftw() -- the sorted
+	 * walk (see btrfs_mkfs_fill_dir()) is only needed where the order
+	 * feeds the on-disk layout.
 	 */
 	ret = nftw(dir_name, ftw_add_entry_size, 10, FTW_PHYS);
+	rb_free_nodes(&hardlink_root, free_one_hardlink);
 	if (ret < 0) {
-		error("ftw subdir walk of %s failed: %m", dir_name);
+		error("unable to walk subdir of %s: %m", dir_name);
 		exit(1);
 	}
 

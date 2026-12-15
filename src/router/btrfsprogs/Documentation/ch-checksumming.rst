@@ -17,9 +17,14 @@ has a detached checksum stored in the checksum tree.
 
    To avoid this, kernel starting with version 6.14 will force a direct
    write to fall back to buffered, if the inode requires a data checksum.
-   This will bring a small performance penalty. If you require true zero-copy
+   This will bring an observable performance penalty. If you require true zero-copy
    direct writes, then set the ``NODATASUM`` flag for the inode and make
    sure the direct IO buffer is fully aligned to block size.
+
+   The kernel starting with version 7.3 will address the unstable buffer by bouncing
+   the buffer if the inode requires data checksums.
+   Although this is not true zero-copy, it's still better than falling back to buffered,
+   achieving 95% of true zero-copy performance.
 
 There are several checksum algorithms supported. The default and backward
 compatible algorithm is *crc32c*. Since kernel 5.5 there are three more with different
@@ -74,6 +79,9 @@ BLAKE2b          14500        31  kcapi
 BLAKE2b          14500        34  builtin, reference impl.
 ========  ============   =======  ================================
 
+.. note::
+   Since kernel v6.16 the accelerated implementation is always used if available.
+
 Many kernels are configured with SHA256 as built-in and not as a module.
 Up to kernel v6.15 the accelerated versions are however provided by the
 modules and must be loaded
@@ -81,8 +89,6 @@ explicitly (:command:`modprobe sha256`) before mounting the filesystem to make u
 them. You can check in :file:`/sys/fs/btrfs/FSID/checksum` which one is used. If you
 see *sha256-generic*, then you may want to unmount and mount the filesystem
 again. Changing that on a mounted filesystem is not possible.
-
-Since kernel v6.16 the accelereated implementation is always used if available.
 
 Check the file :file:`/proc/crypto`, when the implementation is built-in, you'd find:
 

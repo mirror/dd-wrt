@@ -73,6 +73,7 @@ barrier, nobarrier
 clear_cache
         Force clearing and rebuilding of the free space cache if something
         has gone wrong.
+        This option only takes effect on the first read-write mount.
 
         For free space cache *v1*, this only clears (and, unless *nospace_cache* is
         used, rebuilds) the free space cache for block groups that are modified while
@@ -178,6 +179,15 @@ degraded
         *single* profile to mount. In case some of the data chunks are stored on *sdb*,
         then the constraint of single/data is not satisfied and the filesystem
         cannot be mounted.
+
+	.. note::
+                During a degraded mount, if a new chunk is going to be
+                allocated and the existing devices cannot meet the requirements
+                for the current profile then mount will fall back to other profiles
+                like SINGLE.
+
+		It is recommended to check and balance chunks with unwanted profiles,
+		after a read-write degraded mount.
 
 .. duplabel:: mount-option-device
 
@@ -461,14 +471,14 @@ treelog, notreelog
         a mounted filesystem if the log is not replayed.
 
 usebackuproot
-        (since: 4.6, default: off)
+        (since: 4.6, removed since: 7.3, default: off)
 
         Enable autorecovery attempts if a bad tree root is found at mount time.
         Currently this scans a backup list of several previous tree roots and tries to
         use the first readable. This can be used with read-only mounts as well.
 
         .. note::
-                This option has replaced *recovery* which has been deprecated.
+		This option has been deprecated in v5.9. This option is fully removed since v7.3.
 
 user_subvol_rm_allowed
         (default: off)

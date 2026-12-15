@@ -82,7 +82,7 @@ static int wait_for_subvolume_cleaning(int fd, size_t count, uint64_t *ids,
 	size_t done = 0;
 	bool statvfs_warned = false;
 
-	pr_verbose(LOG_DEFAULT, "Waiting for %zu subvolume%s\n", count,
+	pr_default("Waiting for %zu subvolume%s\n", count,
 			(count > 1 ? "s" : ""));
 	while (1) {
 		struct statvfs st;
@@ -95,7 +95,7 @@ static int wait_for_subvolume_cleaning(int fd, size_t count, uint64_t *ids,
 			err = btrfs_util_subvolume_get_info_fd(fd, ids[i], NULL);
 			if (err == BTRFS_UTIL_ERROR_SUBVOLUME_NOT_FOUND) {
 				done++;
-				pr_verbose(LOG_DEFAULT, "Subvolume id %" PRIu64 " is gone (%zu/%zu)\n",
+				pr_default("Subvolume id %" PRIu64 " is gone (%zu/%zu)\n",
 				       ids[i], done, count);
 				ids[i] = 0;
 			} else if (err) {
@@ -134,8 +134,8 @@ static const char * const cmd_subvolume_create_usage[] = {
 	"subvolume <name> will be created in the current directory. Options apply",
 	"to all created subvolumes.",
 	"",
-	OPTLINE("-i <qgroupid>", "add the newly created subvolume(s) to a qgroup. This option can be given multiple times."),
-	OPTLINE("-p|--parents", "create any missing parent directories for each argument (like mkdir -p)"),
+	OPTLINE("-i QGROUPID", "add the newly created subvolume(s) to a qgroup. This option can be given multiple times."),
+	OPTLINE("-p, --parents", "create any missing parent directories for each argument (like mkdir -p)"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_QUIET,
 	NULL
@@ -151,9 +151,9 @@ static int create_one_subvolume(const char *dst, struct btrfs_util_qgroup_inheri
 	char *dstdir;
 	enum btrfs_util_error err;
 
-	strncpy_null(dupname, dst, PATH_MAX);
+	strncpy_null(dupname, dst, sizeof(dupname));
 	newname = path_basename(dupname);
-	strncpy_null(dupdir, dst, PATH_MAX);
+	strncpy_null(dupdir, dst, sizeof(dupdir));
 	dstdir = path_dirname(dupdir);
 
 	if (create_parents) {
@@ -178,7 +178,7 @@ static int create_one_subvolume(const char *dst, struct btrfs_util_qgroup_inheri
 			} else if (ret <= 0) {
 				if (ret == 0)
 					ret = -EEXIST;
-				errno = ret ;
+				errno = -ret ;
 				error("failed to check directory %s before creation: %m", p);
 				goto out;
 			}
@@ -194,7 +194,7 @@ static int create_one_subvolume(const char *dst, struct btrfs_util_qgroup_inheri
 		goto out;
 	}
 
-	pr_verbose(LOG_DEFAULT, "Create subvolume '%s/%s'\n", dstdir, newname);
+	pr_default("Create subvolume '%s/%s'\n", dstdir, newname);
 
 	ret = 0;
 
@@ -316,12 +316,12 @@ static const char * const cmd_subvolume_delete_usage[] = {
 	"after a crash). Use one of the --commit options to wait until the",
 	"operation is safely stored on the media.",
 	"",
-	OPTLINE("-c|--commit-after", "wait for transaction commit at the end of the operation"),
-	OPTLINE("-C|--commit-each", "wait for transaction commit after deleting each subvolume"),
-	OPTLINE("-i|--subvolid", "subvolume id of the to be removed subvolume"),
-	OPTLINE("-R|--recursive", "delete accessible subvolumes beneath each subvolume recursively, "
+	OPTLINE("-c, --commit-after", "wait for transaction commit at the end of the operation"),
+	OPTLINE("-C, --commit-each", "wait for transaction commit after deleting each subvolume"),
+	OPTLINE("-i, --subvolid", "subvolume id of the to be removed subvolume"),
+	OPTLINE("-R, --recursive", "delete accessible subvolumes beneath each subvolume recursively, "
 		"this is not atomic, may need root to delete subvolumes not accessible by the user"),
-	OPTLINE("-v|--verbose", "deprecated, alias for global -v option"),
+	OPTLINE("-v, --verbose", "deprecated, alias for global -v option"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_VERBOSE,
 	HELPINFO_INSERT_QUIET,
@@ -345,7 +345,7 @@ static int cmd_subvolume_delete(const struct cmd_struct *cmd, int argc, char **a
 	u8 fsid[BTRFS_FSID_SIZE];
 	u64 subvolid = 0;
 	char uuidbuf[BTRFS_UUID_UNPARSED_SIZE];
-	char full_subvolpath[BTRFS_SUBVOL_NAME_MAX];
+	char full_subvolpath[PATH_MAX];
 	struct seen_fsid *seen_fsid_hash[SEEN_FSID_HASH_SIZE] = { NULL, };
 	enum { COMMIT_AFTER = 1, COMMIT_EACH = 2 };
 	enum btrfs_util_error err;
@@ -400,7 +400,7 @@ static int cmd_subvolume_delete(const struct cmd_struct *cmd, int argc, char **a
 		return 1;
 	}
 
-	pr_verbose(LOG_INFO, "Transaction commit: %s\n",
+	pr_info("Transaction commit: %s\n",
 		   !commit_mode ? "none (default)" :
 		   commit_mode == COMMIT_AFTER ? "at the end" : "after each");
 
@@ -430,8 +430,13 @@ static int cmd_subvolume_delete(const struct cmd_struct *cmd, int argc, char **a
 			goto out;
 		}
 
-		/* Build new path using the volume name found */
-		sprintf(full_subvolpath, "%s/%s", path, subvol);
+		/* Build new path using the volume name found. */
+		ret = path_cat_out(full_subvolpath, path, subvol);
+		if (ret < 0) {
+			error("invalid subvolume path %s/%s", path, subvol);
+			free(subvol);
+			goto out;
+		}
 		free(subvol);
 	}
 
@@ -452,8 +457,18 @@ again:
 		goto out;
 	}
 	dupdname = strdup(cpath);
+	if (!dupdname) {
+		error_mem("duplicate path");
+		ret = -ENOMEM;
+		goto out;
+	}
 	dname = path_dirname(dupdname);
 	dupvname = strdup(cpath);
+	if (!dupvname) {
+		error_mem("duplicate path");
+		ret = -ENOMEM;
+		goto out;
+	}
 	vname = path_basename(dupvname);
 	free(cpath);
 
@@ -505,12 +520,12 @@ again:
 			struct btrfs_util_subvolume_info subvol_info;
 
 			while (!(err = btrfs_util_subvolume_iter_next_info(iter, &nested_path, &subvol_info))) {
-				pr_verbose(LOG_DEFAULT, "Delete subvolume %" PRIu64 " (%s): ",
+				pr_default("Delete subvolume %" PRIu64 " (%s): ",
 					   subvol_info.id,
 					   commit_mode == COMMIT_EACH ||
 					   (commit_mode == COMMIT_AFTER && cnt + 1 == argc) ?
 					   "commit" : "no-commit");
-				pr_verbose(LOG_DEFAULT, "'%s/%s/%s'\n", dname, vname, nested_path);
+				pr_default("'%s/%s/%s'\n", dname, vname, nested_path);
 
 				free(nested_path);
 			}
@@ -523,18 +538,18 @@ again:
 		}
 	}
 
-	pr_verbose(LOG_DEFAULT, "Delete subvolume %" PRIu64 " (%s): ",
+	pr_default("Delete subvolume %" PRIu64 " (%s): ",
 		target_subvol_id,
 		commit_mode == COMMIT_EACH ||
 		(commit_mode == COMMIT_AFTER && cnt + 1 == argc) ?
 		"commit" : "no-commit");
 
 	if (subvolid == 0)
-		pr_verbose(LOG_DEFAULT, "'%s/%s'\n", dname, vname);
+		pr_default("'%s/%s'\n", dname, vname);
 	else if (!subvol_path_not_found)
-		pr_verbose(LOG_DEFAULT, "'%s'\n", full_subvolpath);
+		pr_default("'%s'\n", full_subvolpath);
 	else
-		pr_verbose(LOG_DEFAULT, "subvolid=%llu\n", subvolid);
+		pr_default("subvolid=%llu\n", subvolid);
 
 	if (bconf_is_dry_run())
 		goto out;
@@ -573,7 +588,7 @@ again:
 
 		if (add_seen_fsid(fsid, seen_fsid_hash, fd) == 0) {
 			uuid_unparse(fsid, uuidbuf);
-			pr_verbose(LOG_INFO, "  new fs is found for '%s', fsid: %s\n",
+			pr_info("  new fs is found for '%s', fsid: %s\n",
 				   path, uuidbuf);
 			/*
 			 * This is the first time a subvolume on this
@@ -616,8 +631,7 @@ keep_fd:
 					ret = 1;
 				} else {
 					uuid_unparse(seen->fsid, uuidbuf);
-					pr_verbose(LOG_INFO,
-					   "final sync is done for fsid: %s\n",
+					pr_info("final sync is done for fsid: %s\n",
 						   uuidbuf);
 				}
 				seen = seen->next;
@@ -641,7 +655,7 @@ static const char * const cmd_subvolume_snapshot_usage[] = {
 	"When only <subdir> is given, the subvolume will be named the basename of <subvolume>.",
 	"",
 	OPTLINE("-r", "make the new snapshot readonly"),
-	OPTLINE("-i <qgroupid>", "Add the new snapshot to a qgroup (a quota group). This option can be given multiple times."),
+	OPTLINE("-i QGROUPID", "Add the new snapshot to a qgroup (a quota group). This option can be given multiple times."),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_QUIET,
 	NULL
@@ -651,7 +665,8 @@ static int cmd_subvolume_snapshot(const struct cmd_struct *cmd, int argc, char *
 {
 	char	*subvol, *dst;
 	int	res, retval;
-	char	*dstdir = NULL;
+	int ret;
+	char dest_dir[PATH_MAX];
 	enum btrfs_util_error err;
 	struct btrfs_util_qgroup_inherit *inherit = NULL;
 	int flags = 0;
@@ -709,26 +724,23 @@ static int cmd_subvolume_snapshot(const struct cmd_struct *cmd, int argc, char *
 		const char *newname;
 
 		dupname = strdup(subvol);
-		newname = path_basename(dupname);
-
-		dstdir = malloc(strlen(dst) + 1 + strlen(newname) + 1);
-		if (!dstdir) {
-			error_mem(NULL);
-			free(dupname);
+		if (!dupname) {
+			error_mem("duplicate subvolume");
 			goto out;
 		}
+		newname = path_basename(dupname);
 
-		dstdir[0] = 0;
-		strcpy(dstdir, dst);
-		strcat(dstdir, "/");
-		strcat(dstdir, newname);
-
+		ret = path_cat_out(dest_dir, dst, newname);
 		free(dupname);
+		if (ret < 0) {
+			error("path too long");
+			goto out;
+		}
 	} else {
-		dstdir = strdup(dst);
+		strncpy_null(dest_dir, dst, PATH_MAX);
 	}
 
-	err = btrfs_util_subvolume_snapshot(subvol, dstdir, flags, NULL, inherit);
+	err = btrfs_util_subvolume_snapshot(subvol, dest_dir, flags, NULL, inherit);
 	if (err) {
 		error_btrfs_util(err);
 		goto out;
@@ -737,16 +749,11 @@ static int cmd_subvolume_snapshot(const struct cmd_struct *cmd, int argc, char *
 	retval = 0;	/* success */
 
 	if (flags & BTRFS_UTIL_CREATE_SNAPSHOT_READ_ONLY)
-		pr_verbose(LOG_DEFAULT,
-			   "Create readonly snapshot of '%s' in '%s'\n",
-			   subvol, dstdir);
+		pr_default("Create readonly snapshot of '%s' in '%s'\n", subvol, dest_dir);
 	else
-		pr_verbose(LOG_DEFAULT,
-			   "Create snapshot of '%s' in '%s'\n",
-			   subvol, dstdir);
+		pr_default("Create snapshot of '%s' in '%s'\n", subvol, dest_dir);
 
 out:
-	free(dstdir);
 	btrfs_util_qgroup_inherit_destroy(inherit);
 
 	return retval;
@@ -795,7 +802,7 @@ static int cmd_subvolume_get_default(const struct cmd_struct *cmd, int argc, cha
 			fmt_print(&fctx, "ID", 5);
 			fmt_end(&fctx);
 		} else {
-			pr_verbose(LOG_DEFAULT, "ID 5 (FS_TREE)\n");
+			pr_default("ID 5 (FS_TREE)\n");
 		}
 
 		ret = 0;
@@ -822,7 +829,7 @@ static int cmd_subvolume_get_default(const struct cmd_struct *cmd, int argc, cha
 		fmt_print(&fctx, "path", path);
 		fmt_end(&fctx);
 	} else {
-		pr_verbose(LOG_DEFAULT, "ID %" PRIu64 " gen %" PRIu64 " top level %" PRIu64 " path %s\n",
+		pr_default("ID %" PRIu64 " gen %" PRIu64 " top level %" PRIu64 " path %s\n",
 		       subvol.id, subvol.generation, subvol.parent_id, path);
 	}
 
@@ -1176,27 +1183,26 @@ static int print_one_extent(int fd, struct btrfs_ioctl_search_header *sh,
 
 		return -EIO;
 	}
-	pr_verbose(LOG_DEFAULT, "inode %llu file offset %llu len %llu disk start %llu "
-	       "offset %llu gen %llu flags ",
+	pr_default("inode %llu file offset %llu len %llu disk start %llu offset %llu gen %llu flags ",
 	       btrfs_search_header_objectid(sh), btrfs_search_header_offset(sh),
 	       len, disk_start, disk_offset, found_gen);
 
 	if (compressed) {
-		pr_verbose(LOG_DEFAULT, "COMPRESS");
+		pr_default("COMPRESS");
 		flags++;
 	}
 	if (type == BTRFS_FILE_EXTENT_PREALLOC) {
-		pr_verbose(LOG_DEFAULT, "%sPREALLOC", flags ? "|" : "");
+		pr_default("%sPREALLOC", flags ? "|" : "");
 		flags++;
 	}
 	if (type == BTRFS_FILE_EXTENT_INLINE) {
-		pr_verbose(LOG_DEFAULT, "%sINLINE", flags ? "|" : "");
+		pr_default("%sINLINE", flags ? "|" : "");
 		flags++;
 	}
 	if (!flags)
-		pr_verbose(LOG_DEFAULT, "NONE");
+		pr_default("NONE");
 
-	pr_verbose(LOG_DEFAULT, " %s\n", name);
+	pr_default(" %s\n", name);
 	return 0;
 }
 
@@ -1294,7 +1300,7 @@ static int btrfs_list_find_updated_files(int fd, u64 root_id, u64 oldest_gen)
 	}
 	free(cache_dir_name);
 	free(cache_full_name);
-	pr_verbose(LOG_DEFAULT, "transid marker was %llu\n", max_found);
+	pr_default("transid marker was %llu\n", max_found);
 	return ret;
 }
 
@@ -1353,27 +1359,27 @@ static void print_subvolume_show_text(const struct btrfs_util_subvolume_info *su
 	}
 
 	/* print the info */
-	pr_verbose(LOG_DEFAULT, "%s\n",
+	pr_default("%s\n",
 		   subvol->id == BTRFS_FS_TREE_OBJECTID ? "/" : subvol_path);
-	pr_verbose(LOG_DEFAULT, "\tName: \t\t\t%s\n", subvol_name);
+	pr_default("\tName: \t\t\t%s\n", subvol_name);
 
 	if (uuid_is_null(subvol->uuid))
 		strcpy(uuidparse, "-");
 	else
 		uuid_unparse(subvol->uuid, uuidparse);
-	pr_verbose(LOG_DEFAULT, "\tUUID: \t\t\t%s\n", uuidparse);
+	pr_default("\tUUID: \t\t\t%s\n", uuidparse);
 
 	if (uuid_is_null(subvol->parent_uuid))
 		strcpy(uuidparse, "-");
 	else
 		uuid_unparse(subvol->parent_uuid, uuidparse);
-	pr_verbose(LOG_DEFAULT, "\tParent UUID: \t\t%s\n", uuidparse);
+	pr_default("\tParent UUID: \t\t%s\n", uuidparse);
 
 	if (uuid_is_null(subvol->received_uuid))
 		strcpy(uuidparse, "-");
 	else
 		uuid_unparse(subvol->received_uuid, uuidparse);
-	pr_verbose(LOG_DEFAULT, "\tReceived UUID: \t\t%s\n", uuidparse);
+	pr_default("\tReceived UUID: \t\t%s\n", uuidparse);
 
 	if (subvol->otime.tv_sec) {
 		struct tm tm;
@@ -1382,21 +1388,20 @@ static void print_subvolume_show_text(const struct btrfs_util_subvolume_info *su
 		strftime(tstr, 256, "%Y-%m-%d %X %z", &tm);
 	} else
 		strcpy(tstr, "-");
-	pr_verbose(LOG_DEFAULT, "\tCreation time: \t\t%s\n", tstr);
+	pr_default("\tCreation time: \t\t%s\n", tstr);
 
-	pr_verbose(LOG_DEFAULT, "\tSubvolume ID: \t\t%" PRIu64 "\n", subvol->id);
-	pr_verbose(LOG_DEFAULT, "\tGeneration: \t\t%" PRIu64 "\n", subvol->generation);
-	pr_verbose(LOG_DEFAULT, "\tGen at creation: \t%" PRIu64 "\n", subvol->otransid);
-	pr_verbose(LOG_DEFAULT, "\tParent ID: \t\t%" PRIu64 "\n", subvol->parent_id);
-	pr_verbose(LOG_DEFAULT, "\tTop level ID: \t\t%" PRIu64 "\n", subvol->parent_id);
+	pr_default("\tSubvolume ID: \t\t%" PRIu64 "\n", subvol->id);
+	pr_default("\tGeneration: \t\t%" PRIu64 "\n", subvol->generation);
+	pr_default("\tGen at creation: \t%" PRIu64 "\n", subvol->otransid);
+	pr_default("\tParent ID: \t\t%" PRIu64 "\n", subvol->parent_id);
+	pr_default("\tTop level ID: \t\t%" PRIu64 "\n", subvol->parent_id);
 
 	if (subvol->flags & BTRFS_ROOT_SUBVOL_RDONLY)
-		pr_verbose(LOG_DEFAULT, "\tFlags: \t\t\treadonly\n");
+		pr_default("\tFlags: \t\t\treadonly\n");
 	else
-		pr_verbose(LOG_DEFAULT, "\tFlags: \t\t\t-\n");
+		pr_default("\tFlags: \t\t\t-\n");
 
-	pr_verbose(LOG_DEFAULT, "\tSend transid: \t\t%" PRIu64 "\n", subvol->stransid);
-	pr_verbose(LOG_DEFAULT, "\tSend time: \t\t%s\n", tstr);
+	pr_default("\tSend transid: \t\t%" PRIu64 "\n", subvol->stransid);
 	if (subvol->stime.tv_sec) {
 		struct tm tm;
 
@@ -1405,7 +1410,9 @@ static void print_subvolume_show_text(const struct btrfs_util_subvolume_info *su
 	} else {
 		strcpy(tstr, "-");
 	}
-	pr_verbose(LOG_DEFAULT, "\tReceive transid: \t%" PRIu64 "\n", subvol->rtransid);
+	pr_default("\tSend time: \t\t%s\n", tstr);
+
+	pr_default("\tReceive transid: \t%" PRIu64 "\n", subvol->rtransid);
 	if (subvol->rtime.tv_sec) {
 		struct tm tm;
 
@@ -1414,25 +1421,25 @@ static void print_subvolume_show_text(const struct btrfs_util_subvolume_info *su
 	} else {
 		strcpy(tstr, "-");
 	}
-	pr_verbose(LOG_DEFAULT, "\tReceive time: \t\t%s\n", tstr);
+	pr_default("\tReceive time: \t\t%s\n", tstr);
 }
 
 static void print_subvolume_show_quota_text(const struct btrfs_util_subvolume_info *subvol,
 					    const struct btrfs_qgroup_stats *stats,
 					    unsigned int unit_mode)
 {
-	pr_verbose(LOG_DEFAULT, "\tQuota group:\t\t0/%" PRIu64 "\n", subvol->id);
+	pr_default("\tQuota group:\t\t0/%" PRIu64 "\n", subvol->id);
 	fflush(stdout);
 
-	pr_verbose(LOG_DEFAULT, "\t  Limit referenced:\t%s\n",
+	pr_default("\t  Limit referenced:\t%s\n",
 			stats->limit.max_referenced == 0 ? "-" :
 			pretty_size_mode(stats->limit.max_referenced, unit_mode));
-	pr_verbose(LOG_DEFAULT, "\t  Limit exclusive:\t%s\n",
+	pr_default("\t  Limit exclusive:\t%s\n",
 			stats->limit.max_exclusive == 0 ? "-" :
 			pretty_size_mode(stats->limit.max_exclusive, unit_mode));
-	pr_verbose(LOG_DEFAULT, "\t  Usage referenced:\t%s\n",
+	pr_default("\t  Usage referenced:\t%s\n",
 			pretty_size_mode(stats->info.referenced, unit_mode));
-	pr_verbose(LOG_DEFAULT, "\t  Usage exclusive:\t%s\n",
+	pr_default("\t  Usage exclusive:\t%s\n",
 			pretty_size_mode(stats->info.exclusive, unit_mode));
 }
 
@@ -1490,8 +1497,8 @@ static const char * const cmd_subvolume_show_usage[] = {
 	"The subvolume can be specified by path, or by root id or UUID that are",
 	"looked up relative to the given path",
 	"",
-	OPTLINE("-r|--rootid ID", "root id of the subvolume"),
-	OPTLINE("-u|--uuid UUID", "UUID of the subvolum"),
+	OPTLINE("-r, --rootid ID", "root id of the subvolume"),
+	OPTLINE("-u, --uuid UUID", "UUID of the subvolume"),
 	HELPINFO_UNITS_SHORT_LONG,
 #if EXPERIMENTAL
 	HELPINFO_INSERT_GLOBALS,
@@ -1620,6 +1627,11 @@ static int cmd_subvolume_show(const struct cmd_struct *cmd, int argc, char **arg
 	if (subvol.id == BTRFS_FS_TREE_OBJECTID) {
 		free(subvol_path);
 		subvol_path = strdup("/");
+		if (!subvol_path) {
+			error_mem(NULL);
+			ret = -ENOMEM;
+			goto out;
+		}
 		subvol_name = "<FS_TREE>";
 	} else {
 		subvol_name = path_basename(subvol_path);
@@ -1637,7 +1649,7 @@ static int cmd_subvolume_show(const struct cmd_struct *cmd, int argc, char **arg
 	if (bconf.output_format == CMD_FORMAT_JSON)
 		fmt_print_start_group(&fctx, "snapshots", JSON_TYPE_ARRAY);
 	else
-		pr_verbose(LOG_DEFAULT, "\tSnapshot(s):\n");
+		pr_default("\tSnapshot(s):\n");
 
 	err = btrfs_util_subvolume_iter_create_fd(fd, BTRFS_FS_TREE_OBJECTID, 0, &iter);
 
@@ -1658,7 +1670,7 @@ static int cmd_subvolume_show(const struct cmd_struct *cmd, int argc, char **arg
 			if (bconf.output_format == CMD_FORMAT_JSON)
 				fmt_print(&fctx, "snapshot-list-item", path);
 			else
-				pr_verbose(LOG_DEFAULT, "\t\t\t\t%s\n", path);
+				pr_default("\t\t\t\t%s\n", path);
 		}
 
 		free(path);
@@ -1673,7 +1685,7 @@ static int cmd_subvolume_show(const struct cmd_struct *cmd, int argc, char **arg
 	if (ret == -ENOTTY) {
 		/* Quota information not available, not fatal */
 		if (bconf.output_format == CMD_FORMAT_TEXT)
-			pr_verbose(LOG_DEFAULT, "\tQuota group:\t\tn/a\n");
+			pr_default("\tQuota group:\t\tn/a\n");
 		ret = 0;
 		goto out2;
 	}
@@ -1715,7 +1727,7 @@ static const char * const cmd_subvolume_sync_usage[] = {
 	"are completed, but do not wait for subvolumes deleted meanwhile.",
 	"The status of subvolume ids is checked periodically.",
 	"",
-	OPTLINE("-s <N>", "sleep N seconds between checks (default: 1)"),
+	OPTLINE("-s NUMBER", "sleep N seconds between checks (default: 1)"),
 	NULL
 };
 
@@ -1784,9 +1796,8 @@ static int cmd_subvolume_sync(const struct cmd_struct *cmd, int argc, char **arg
 			const char *arg;
 
 			arg = argv[optind + i];
-			errno = 0;
-			id = strtoull(arg, NULL, 10);
-			if (errno) {
+			ret = parse_u64(arg, &id);
+			if (ret < 0) {
 				error("unrecognized subvolume id %s", arg);
 				ret = 1;
 				goto out;

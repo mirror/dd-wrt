@@ -74,8 +74,7 @@ static int __ino_to_path_fd(u64 inum, int fd, const char *prepend)
 		goto out;
 	}
 
-	pr_verbose(LOG_DEBUG,
-	"ioctl ret=%d, bytes_left=%lu, bytes_missing=%lu cnt=%d, missed=%d\n",
+	pr_debug("ioctl ret=%d, bytes_left=%lu, bytes_missing=%lu cnt=%d, missed=%d\n",
 		   ret, (unsigned long)fspath->bytes_left,
 		   (unsigned long)fspath->bytes_missing, fspath->elem_cnt,
 		   fspath->elem_missed);
@@ -87,9 +86,9 @@ static int __ino_to_path_fd(u64 inum, int fd, const char *prepend)
 		ptr += fspath->val[i];
 		str = (char *)(unsigned long)ptr;
 		if (prepend)
-			pr_verbose(LOG_DEFAULT, "%s/%s\n", prepend, str);
+			pr_default("%s/%s\n", prepend, str);
 		else
-			pr_verbose(LOG_DEFAULT, "%s\n", str);
+			pr_default("%s\n", str);
 	}
 
 out:
@@ -226,8 +225,7 @@ static int cmd_inspect_logical_resolve(const struct cmd_struct *cmd,
 		goto out;
 	}
 
-	pr_verbose(LOG_DEBUG,
-"ioctl ret=%d, total_size=%llu, bytes_left=%lu, bytes_missing=%lu, cnt=%d, missed=%d\n",
+	pr_debug("ioctl ret=%d, total_size=%llu, bytes_left=%lu, bytes_missing=%lu, cnt=%d, missed=%d\n",
 		   ret, size, (unsigned long)inodes->bytes_left,
 		   (unsigned long)inodes->bytes_missing, inodes->elem_cnt,
 		   inodes->elem_missed);
@@ -259,7 +257,7 @@ static int cmd_inspect_logical_resolve(const struct cmd_struct *cmd,
 			if (name[0] == 0) {
 				path_ptr[-1] = '\0';
 				path_fd = fd;
-				strncpy_null(mount_path, full_path, PATH_MAX);
+				strncpy_null(mount_path, full_path, sizeof(mount_path));
 			} else {
 				char *mounted = NULL;
 				char subvol[PATH_MAX];
@@ -292,7 +290,7 @@ static int cmd_inspect_logical_resolve(const struct cmd_struct *cmd,
 					continue;
 				}
 
-				strncpy_null(mount_path, mounted, PATH_MAX);
+				strncpy_null(mount_path, mounted, sizeof(mount_path));
 				free(mounted);
 
 				path_fd = btrfs_open_dir(mount_path);
@@ -305,7 +303,7 @@ static int cmd_inspect_logical_resolve(const struct cmd_struct *cmd,
 			if (path_fd != fd)
 				close(path_fd);
 		} else {
-			pr_verbose(LOG_DEFAULT, "inode %llu offset %llu root %llu\n", inum,
+			pr_default("inode %llu offset %llu root %llu\n", inum,
 				offset, root);
 		}
 	}
@@ -351,7 +349,7 @@ static int cmd_inspect_subvolid_resolve(const struct cmd_struct *cmd,
 	}
 
 	path[PATH_MAX - 1] = '\0';
-	pr_verbose(LOG_DEFAULT, "%s\n", path);
+	pr_default("%s\n", path);
 
 out:
 	close(fd);
@@ -390,7 +388,7 @@ static int cmd_inspect_rootid(const struct cmd_struct *cmd,
 		goto out;
 	}
 
-	pr_verbose(LOG_DEFAULT, "%llu\n", rootid);
+	pr_default("%llu\n", rootid);
 out:
 	close(fd);
 
@@ -635,7 +633,7 @@ static int print_min_dev_size(int fd, u64 devid)
 	}
 
 	adjust_dev_min_size(&extents, &holes, &min_size);
-	pr_verbose(LOG_DEFAULT, "%llu bytes (%s)\n", min_size, pretty_size(min_size));
+	pr_default("%llu bytes (%s)\n", min_size, pretty_size(min_size));
 	ret = 0;
 out:
 	free_dev_extent_list(&extents);
@@ -1065,6 +1063,11 @@ static int cmd_inspect_list_chunks(const struct cmd_struct *cmd,
 		case GETOPT_VAL_SORT:
 			free(sortmode);
 			sortmode = strdup(optarg);
+			if (!sortmode) {
+				ret = 1;
+				error_mem(NULL);
+				goto out;
+			}
 			break;
 		default:
 			usage_unknown_option(cmd, argv);
@@ -1163,14 +1166,18 @@ static int cmd_inspect_list_chunks(const struct cmd_struct *cmd,
 				ctx.length++;
 
 				if (ctx.length == ctx.size) {
-					ctx.size += 1024;
-					ctx.stats = realloc(ctx.stats, ctx.size
-						* sizeof(ctx.stats[0]));
-					if (!ctx.stats) {
+					struct list_chunks_entry *tmp;
+
+					tmp = reallocarray(ctx.stats, ctx.size + 1024,
+							   sizeof(ctx.stats[0]));
+					if (!tmp) {
 						ret = 1;
 						error_mem(NULL);
 						goto out;
 					}
+
+					ctx.size += 1024;
+					ctx.stats = tmp;
 				}
 			}
 
@@ -1203,7 +1210,7 @@ static const char * const cmd_inspect_map_swapfile_usage[] = {
 	"Use the value of resume offset for /sys/power/resume_offset, this depends on the",
 	"page size that's detected on this system.",
 	"",
-	OPTLINE("-r|--resume-offset", "print only the value of resume_offset"),
+	OPTLINE("-r, --resume-offset", "print only the value of resume_offset"),
 	NULL
 };
 
@@ -1284,7 +1291,7 @@ static int read_chunk_tree(int fd, struct chunk **chunks, size_t *num_chunks)
 				capacity = 1;
 			else
 				capacity *= 2;
-			tmp = realloc(*chunks, capacity * sizeof(**chunks));
+			tmp = reallocarray(*chunks, capacity, sizeof(**chunks));
 			if (!tmp) {
 				perror("realloc");
 				return -1;
@@ -1589,9 +1596,9 @@ static int cmd_inspect_map_swapfile(const struct cmd_struct *cmd,
 		if (resume_offset) {
 			printf("%llu\n", physical_start / page_size);
 		} else {
-			pr_verbose(LOG_DEFAULT, "Physical start: %12llu\n",
+			pr_default("Physical start: %12llu\n",
 					physical_start);
-			pr_verbose(LOG_DEFAULT, "Resume offset:  %12llu\n",
+			pr_default("Resume offset:  %12llu\n",
 					physical_start / page_size);
 		}
 	}

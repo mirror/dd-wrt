@@ -103,7 +103,7 @@ static int prop_read_only(enum prop_object_type type,
 		if (err)
 			warning("cannot read subvolume info");
 		if (is_ro && !uuid_is_null(info.received_uuid)) {
-			pr_verbose(LOG_INFO, "ro->rw switch but has set receive_uuid");
+			pr_info("ro->rw switch but has set receive_uuid");
 
 			if (force) {
 				do_clear_received_uuid = true;
@@ -128,7 +128,7 @@ static int prop_read_only(enum prop_object_type type,
 			char uuid_str[BTRFS_UUID_UNPARSED_SIZE];
 
 			uuid_unparse(info.received_uuid, uuid_str);
-			pr_verbose(LOG_INFO, "force used, clearing received_uuid, previously %s",
+			pr_info("force used, clearing received_uuid, previously %s",
 					uuid_str);
 			ret = subvolume_clear_received_uuid(object);
 			if (ret < 0)
@@ -141,7 +141,7 @@ static int prop_read_only(enum prop_object_type type,
 			return -errno;
 		}
 
-		pr_verbose(LOG_DEFAULT, "ro=%s\n", read_only ? "true" : "false");
+		pr_default("ro=%s\n", read_only ? "true" : "false");
 	}
 
 	return 0;
@@ -156,13 +156,13 @@ static int prop_label(enum prop_object_type type,
 	int ret;
 
 	if (value) {
-		ret = set_label((char *) object, (char *) value);
+		ret = set_label(object, value);
 	} else {
 		char label[BTRFS_LABEL_SIZE];
 
-		ret = get_label((char *) object, label);
+		ret = get_label(object, label);
 		if (!ret)
-			pr_verbose(LOG_DEFAULT, "label=%s\n", label);
+			pr_default("label=%s\n", label);
 	}
 
 	return ret;
@@ -224,7 +224,7 @@ static int prop_compression(enum prop_object_type type,
 			error("failed to get compression for %s: %m", object);
 			goto out;
 		}
-		pr_verbose(LOG_DEFAULT, "compression=%.*s\n", (int)len, buf);
+		pr_default("compression=%.*s\n", (int)len, buf);
 	}
 
 	ret = 0;
@@ -431,7 +431,7 @@ static int dump_prop(const struct prop_handler *prop,
 		if (!name_and_help)
 			ret = prop->handler(type, object, prop->name, NULL, false);
 		else
-			pr_verbose(LOG_DEFAULT, "%-20s%s\n", prop->name, prop->desc);
+			pr_default("%-20s%s\n", prop->name, prop->desc);
 	}
 	return ret;
 }
@@ -593,7 +593,7 @@ static const char * const cmd_property_get_usage[] = {
 	"Possible values for type are: inode, subvol, filesystem, device.",
 	"They can be abbreviated to the first letter, i/s/f/d",
 	"",
-	OPTLINE("-t <TYPE>", "list properties for the given object type (inode, subvol, filesystem, device)"),
+	OPTLINE("-t TYPE", "list properties for the given object type (inode, subvol, filesystem, device)"),
 	NULL
 };
 
@@ -624,7 +624,7 @@ static const char * const cmd_property_set_usage[] = {
 	"Set a property on a btrfs object where object is a path to file or",
 	"directory and can also represent the filesystem or device based on the type",
 	"",
-	OPTLINE("-t <TYPE>", "list properties for the given object type (inode, subvol, filesystem, device)"),
+	OPTLINE("-t TYPE", "list properties for the given object type (inode, subvol, filesystem, device)"),
 	OPTLINE("-f", "force the change, could potentially break something"),
 	NULL
 };
@@ -655,7 +655,7 @@ static const char * const cmd_property_list_usage[] = {
 	"See the help of 'btrfs property get' for a description of",
 	"objects and object types.",
 	"",
-	OPTLINE("-t <TYPE>", "list properties for the given object type (inode, subvol, filesystem, device)"),
+	OPTLINE("-t TYPE", "list properties for the given object type (inode, subvol, filesystem, device)"),
 	NULL
 };
 

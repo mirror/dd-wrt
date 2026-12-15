@@ -17,7 +17,7 @@ BTRFS_VERSION_PATCHLEVEL=`echo "${BTRFS_VERSION_PLAIN#v*}" | awk -F. '{print $3}
 dnl libbtrfs .so version
 LIBBTRFS_MAJOR=0
 LIBBTRFS_MINOR=1
-LIBBTRFS_PATCHLEVEL=4
+LIBBTRFS_PATCHLEVEL=5
 
 dnl libbtrfsutil .so version
 BTRFS_UTIL_VERSION_MAJOR=`sed -rn 's/^\#define BTRFS_UTIL_VERSION_MAJOR ([0-9])+$/\1/p' libbtrfsutil/btrfsutil.h`
@@ -44,6 +44,7 @@ AC_CANONICAL_TARGET
 AC_C_CONST
 AC_C_VOLATILE
 AC_C_BIGENDIAN
+AC_C_INLINE
 
 AS_IF([test "x$target_cpu" = 'xx86_64'], [
 	AX_CHECK_COMPILE_FLAG([-msse2], [HAVE_CFLAG_msse2=1], [HAVE_CFLAG_msse2=0])
@@ -97,6 +98,7 @@ AC_CHECK_HEADERS([sys/statvfs.h])
 AC_CHECK_HEADERS([sys/time.h])
 AC_CHECK_HEADERS([unistd.h])
 AC_CHECK_HEADER_STDBOOL
+AC_HEADER_MAJOR
 
 AC_CHECK_HEADERS([linux/perf_event.h])
 AC_CHECK_HEADERS([linux/hw_breakpoint.h])
@@ -118,6 +120,8 @@ AC_TYPE_UINT16_T
 AC_TYPE_UINT32_T
 AC_TYPE_UINT64_T
 AC_TYPE_UINT8_T
+
+AC_STRUCT_ST_BLOCKS
 
 dnl Required functions
 AC_FUNC_CHOWN
@@ -145,6 +149,7 @@ AC_CHECK_FUNCS([mkdir], [], [AC_MSG_ERROR([cannot find required function])])
 AC_CHECK_FUNCS([mkfifo], [], [AC_MSG_ERROR([cannot find required function])])
 AC_CHECK_FUNCS([munmap], [], [AC_MSG_ERROR([cannot find required function])])
 AC_CHECK_FUNCS([openat], [], [AC_MSG_ERROR([cannot find required function])])
+AC_CHECK_FUNCS([reallocarray], [], [AC_MSG_ERROR([cannot find required function])])
 AC_CHECK_FUNCS([realpath], [], [AC_MSG_ERROR([cannot find required function])])
 AC_CHECK_FUNCS([regcomp], [], [AC_MSG_ERROR([cannot find required function])])
 AC_CHECK_FUNCS([rmdir], [], [AC_MSG_ERROR([cannot find required function])])
@@ -447,7 +452,9 @@ dnl execution with error. The static libs are optional.
 PKG_CHECK_MODULES(BLKID, [blkid])
 PKG_STATIC(BLKID_LIBS_STATIC, [blkid])
 
-PKG_CHECK_MODULES(UUID, [uuid])
+dnl uuid >= 2.31 (util-linux, 2017) for uuid_generate_sha1(), used to
+dnl derive deterministic UUIDs for reproducible image creation.
+PKG_CHECK_MODULES(UUID, [uuid >= 2.31])
 PKG_STATIC(UUID_LIBS_STATIC, [uuid])
 
 PKG_CHECK_MODULES(ZLIB, [zlib])

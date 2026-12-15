@@ -1,3 +1,116 @@
+btrfs-progs-7.3 (2026-10-23)
+----------------------------
+   * zoned mode: open host-managed devices with direct io, page cache cannot be
+     used for synchronization due to ordering
+   * convert: set creation and change time of the root subvolume
+   * mkfs:
+      * set creation and change time of the created subvolumes
+      * make -O mixed work same as --mixed, so it does not create split block
+	groups by mistake
+      * for reproducible builds, honor SOURCE_DATE_EPOCH, SEED and for --rootdir
+	order the files deterministically
+   * corrupt-block: allow inode and dir item corruption to use option --value
+   * check:
+      * detect file extents for wrong inode types
+      * on zoned filesystem, detect leaked active zones
+   * restore: handle inline extents larger than 4KiB, e.g. created on systems with
+     64KiB pages
+   * build:
+      * minimal version of util-linux is 2.31
+   * scrub limit: set to the original limit only after all devices finish
+   * other
+      * new and updated tests
+      * documentation updates
+
+btrfs-progs-7.2 (skipped)
+-------------------------
+
+btrfs-progs-7.1 (2026-07-14)
+----------------------------
+   * mkfs:
+      * use GET_CSUMS ioctl (if provided by kernel, 7.2) to reuse existing
+        checksums for --rootdir, works with --reflink to avoid reading file data
+      * fix last block handling for reflink
+      * fix handling of incompressible data extents
+      * fix --rootdir size estimation when using hardlinks
+   * fi mkswapfile: add option to specify page size, useful on ARM64
+   * check: add option to skip qgroup verification to speed up check
+   * in experimental build, use V2 of tree search ioctl, this can use larger
+     buffer
+   * preliminary fscrypt support
+   * enhance filesystem opening modes with more fine-grained support of
+     partially damaged trees and allow to skip non-essential trees
+   * other:
+      * stability and error handling fixes
+      * CI updates
+      * updated tests
+      * documentation updates
+
+btrfs-progs-7.0 (2026-05-09)
+----------------------------
+   * btrfstune: add ability to do offline conversion to the remap tree
+     (experimental feature)
+   * mkfs: add hole detection when precalculating size for --rootdir
+   * fixes: recognize fs-verity tree items in various tools (check)
+   * enable PCLMUL implementation on Musl (previously using SSE 4.2 at best)
+   * help format changed to be in line with common packages like util-linux
+   * reject writes to filesystem during check/btrfstune in case there's pending
+     state of device replace or balance
+   * other:
+      * build ARM64 static binaries (attached to GH release) backward
+         compatibility level is 'archv8-a'
+      * CI updates
+      * documentation updates
+
+btrfs-progs-6.19 (2025-02-13)
+-----------------------------
+   * mkfs:
+      * make block-group-tree default (support since linux 6.1), use -O ^bgt to
+      * unset it for backward compatibility
+      * speed up initial device discard by processing the ranges in order
+      * disable block-group-tree feature if a dependent feature is explicitly
+        unselected (like disabling no-holes), instead of erroring out
+   * check:
+      * add ability to detect and fix missing orphan items in deleted subvolumes
+      * add ability to fix inode refs from directory items
+      * enhance detection on unknown inode keys
+   * libbtrfsutil:
+      * minor version update to 1.4.0
+      * add missing aliases for API updates done in 0.1.3, C and python
+   * libbtrfs:
+      * patchlevel version update 0.1.5
+      * error handling updates
+   * fixes:
+      * with DUP profile and mixed sequential and conventional zoned make sure
+        to track the right write pointers
+      * scrub: fix ETA wraparound calculations, when many files get deleted
+	during the operation bytes_scrubbed and bytes_total get too much out of
+	sync, the ETA will be 0
+   * corrupt-block: add ability to specify key value when corrupting item keys
+   * experimental features:
+      * initial remap tree support (new logical-to-logical mapping layer),
+        coming in linux 7.0
+   * other:
+      * error handling improvements
+      * CI updates
+      * code cleanups and refactoring
+      * documentation updates
+
+btrfs-progs-6.19.1 (2026-03-18)
+"""""""""""""""""""""""""""""""
+   * fix balance filter 'usage' that was incorrectly used for ranged usage
+   * core:
+      * fix tree-checker vararg format print
+      * stability fixes
+      * compiler warning fixes
+   * other:
+      * CI updates, action version updates, more build targets
+      * cleanups, refactoring
+      * minor documentation updates
+
+btrfs-progs-6.18 (skipped)
+--------------------------
+
 btrfs-progs-6.17 (2025-09-29)
 -----------------------------
    * inspect list-chunks: more sorting keys, descending order

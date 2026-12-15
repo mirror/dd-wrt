@@ -136,9 +136,9 @@ static const char * const cmd_quota_rescan_usage[] = {
 	"btrfs quota rescan [-sw] <path>",
 	"Trash all qgroup numbers and scan the metadata again with the current config.",
 	"",
-	OPTLINE("-s|--status", "show status of a running rescan operation"),
-	OPTLINE("-w|--wait", "start rescan and wait for it to finish (can be already in progress)"),
-	OPTLINE("-W|--wait-norescan", "wait for rescan to finish without starting it"),
+	OPTLINE("-s, --status", "show status of a running rescan operation"),
+	OPTLINE("-w, --wait", "start rescan and wait for it to finish (can be already in progress)"),
+	OPTLINE("-W, --wait-norescan", "wait for rescan to finish without starting it"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_QUIET,
 	NULL
@@ -212,15 +212,15 @@ static int cmd_quota_rescan(const struct cmd_struct *cmd, int argc, char **argv)
 			return 1;
 		}
 		if (!args.flags)
-			pr_verbose(LOG_DEFAULT, "no rescan operation in progress\n");
+			pr_default("no rescan operation in progress\n");
 		else
-			pr_verbose(LOG_DEFAULT, "rescan operation running (current key %lld)\n",
+			pr_default("rescan operation running (current key %lld)\n",
 				args.progress);
 		return 0;
 	}
 
 	if (ioctlnum == BTRFS_IOC_QUOTA_RESCAN && ret == 0) {
-		pr_verbose(LOG_DEFAULT, "quota rescan started\n");
+		pr_default("quota rescan started\n");
 		fflush(stdout);
 	} else if (ret < 0 && (!wait_for_completion || e != EINPROGRESS)) {
 		error("quota rescan failed: %m");
@@ -320,34 +320,32 @@ static int cmd_quota_status(const struct cmd_struct *cmd, int argc, char **argv)
 		return 1;
 
 	dirfd = sysfs_open_fsid_dir(fsfd, "qgroups");
-	pr_verbose(LOG_DEFAULT, "Quotas on %s:\n", argv[1]);
+	pr_default("Quotas on %s:\n", argv[1]);
 	if (dirfd < 0) {
-		pr_verbose(LOG_DEFAULT, "  Enabled: no\n");
+		pr_default("  Enabled: no\n");
 		goto out;
 	}
-	pr_verbose(LOG_DEFAULT, "  Enabled:                 %s\n", "yes");
+	pr_default("  Enabled:                 %s\n", "yes");
 
-	fd = sysfs_open_fsid_file(fsfd, "qgroups/mode");
-	if (fd < 0) {
-		error("cannot open file qgroups/mode: %m");
-		goto out;
-	}
-	ret = sysfs_read_file(fd, buf, sizeof(buf));
-	if (fd < 0) {
+	fd = sysfs_read_fsid_file_clean_str(fsfd, "qgroups/mode", buf, sizeof(buf));
+	/*
+	 * The mode file was added in 6.7, before that only the 'qgroup' mode
+	 * can be assumed.
+	 */
+	if (fd == -ENOENT) {
+		strncpy_null(buf, "qgroup", sizeof(buf));
+	} else if (fd < 0) {
 		error("cannot read file qgroups/mode: %m");
 		goto out;
 	}
-	while (isspace(buf[strlen(buf) - 1]))
-		buf[strlen(buf) - 1] = 0;
-	pr_verbose(LOG_DEFAULT, "  Mode:                    %s (%s)\n", buf, describe_mode(buf));
-	close(fd);
+	pr_default("  Mode:                    %s (%s)\n", buf, describe_mode(buf));
 
 	ret = sysfs_read_fsid_file_u64(fsfd, "qgroups/inconsistent", &num);
 	if (ret < 0) {
 		error("cannot read file qgroups/inconsistent: %m");
 		goto out;
 	}
-	pr_verbose(LOG_DEFAULT, "  Inconsistent:            %s%s\n",
+	pr_default("  Inconsistent:            %s%s\n",
 		   (num ? "yes" : "no"), (num ? " (rescan needed)" : ""));
 
 	ret = sysfs_read_fsid_file_u64(fsfd, "quota_override", &num);
@@ -355,14 +353,14 @@ static int cmd_quota_status(const struct cmd_struct *cmd, int argc, char **argv)
 		error("cannot read file qgroups/quota_override: %m");
 		goto out;
 	}
-	pr_verbose(LOG_DEFAULT, "  Override limits:         %s\n", (num ? "yes" : "no"));
+	pr_default("  Override limits:         %s\n", (num ? "yes" : "no"));
 
 	ret = sysfs_read_fsid_file_u64(fsfd, "qgroups/drop_subtree_threshold", &num);
 	if (ret < 0) {
 		error("cannot read file qgroups/drop_subtree_threshold");
 		goto out;
 	}
-	pr_verbose(LOG_DEFAULT, "  Drop subtree threshold:  %llu\n", num);
+	pr_default("  Drop subtree threshold:  %llu\n", num);
 
 	/* Count */
 	dir = fdopendir(dirfd);
@@ -398,8 +396,8 @@ static int cmd_quota_status(const struct cmd_struct *cmd, int argc, char **argv)
 		if (btrfs_qgroup_level(qgroupid) == 0)
 			num2++;
 	}
-	pr_verbose(LOG_DEFAULT, "  Total count:             %llu\n", num);
-	pr_verbose(LOG_DEFAULT, "  Level 0:                 %llu\n", num2);
+	pr_default("  Total count:             %llu\n", num);
+	pr_default("  Level 0:                 %llu\n", num2);
 
 out:
 	if (dir)

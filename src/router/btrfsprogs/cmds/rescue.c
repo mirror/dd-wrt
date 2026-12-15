@@ -102,12 +102,12 @@ static int cmd_rescue_chunk_recover(const struct cmd_struct *cmd,
 
 	ret = btrfs_recover_chunk_tree(file, yes);
 	if (!ret) {
-		pr_verbose(LOG_DEFAULT, "Chunk tree recovered successfully\n");
+		pr_default("Chunk tree recovered successfully\n");
 	} else if (ret > 0) {
 		ret = 0;
-		pr_verbose(LOG_DEFAULT, "Chunk tree recovery aborted\n");
+		pr_default("Chunk tree recovery aborted\n");
 	} else {
-		pr_verbose(LOG_DEFAULT, "Chunk tree recovery failed\n");
+		pr_default("Chunk tree recovery failed\n");
 	}
 	return ret;
 }
@@ -212,7 +212,7 @@ static int cmd_rescue_zero_log(const struct cmd_struct *cmd,
 	}
 
 	sb = root->fs_info->super_copy;
-	pr_verbose(LOG_DEFAULT, "Clearing log on %s, previous log_root %llu, level %u\n",
+	pr_default("Clearing log on %s, previous log_root %llu, level %u\n",
 			devname, btrfs_super_log_root(sb),
 			(unsigned)btrfs_super_log_root_level(sb));
 	btrfs_set_super_log_root(sb, 0);
@@ -281,9 +281,9 @@ static const char * const cmd_rescue_fix_data_checksum_usage[] = {
 	"btrfs rescue fix-data-checksum <device>",
 	"Fix data checksum mismatches.",
 	"",
-	OPTLINE("-r|--readonly", "readonly mode, only report errors without repair"),
-	OPTLINE("-i|--interactive", "interactive mode, ignore the error by default."),
-	OPTLINE("-m|--mirror <mirror>", "update csum item using specified mirror"),
+	OPTLINE("-r, --readonly", "readonly mode, only report errors without repair"),
+	OPTLINE("-i, --interactive", "interactive mode, ignore the error by default."),
+	OPTLINE("-m, --mirror NUMBER", "update csum item using specified mirror"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_VERBOSE,
 	NULL
@@ -466,7 +466,17 @@ static int cmd_rescue_clear_uuid_tree(const struct cmd_struct *cmd,
 		goto out;
 	}
 
+	ret = has_running_replace_or_balance(fs_info);
+	if (ret < 0)
+		goto out_close;
+	if (ret > 0) {
+		error("please finish/cancel the running replace/balance before running this command");
+		ret = -EINVAL;
+		goto out_close;
+	}
+
 	ret = clear_uuid_tree(fs_info);
+out_close:
 	close_ctree(fs_info->tree_root);
 out:
 	return !!ret;
@@ -511,13 +521,22 @@ static int cmd_rescue_clear_ino_cache(const struct cmd_struct *cmd,
 		ret = -EIO;
 		goto out;
 	}
+	ret = has_running_replace_or_balance(fs_info);
+	if (ret < 0)
+		goto out_close;
+	if (ret > 0) {
+		error("please finish/cancel the running replace/balance before running this command");
+		ret = -EINVAL;
+		goto out_close;
+	}
 	ret = clear_ino_cache_items(fs_info);
 	if (ret < 0) {
 		errno = -ret;
 		error("failed to clear ino cache: %m");
 	} else {
-		pr_verbose(LOG_DEFAULT, "Successfully cleared ino cache\n");
+		pr_default("Successfully cleared ino cache\n");
 	}
+out_close:
 	close_ctree(fs_info->tree_root);
 out:
 	return !!ret;

@@ -70,8 +70,8 @@ static int load_and_dump_sb(char *filename, int fd, u64 sb_bytenr, int full,
 		error("error = '%m', errno = %d", errno);
 		return 1;
 	}
-	pr_verbose(LOG_DEFAULT, "superblock: bytenr=%llu, device=%s\n", sb_bytenr, filename);
-	pr_verbose(LOG_DEFAULT, "---------------------------------------------------------\n");
+	pr_default("superblock: bytenr=%llu, device=%s\n", sb_bytenr, filename);
+	pr_default("---------------------------------------------------------\n");
 	if (btrfs_super_magic(&sb) != BTRFS_MAGIC && !force) {
 		error("bad magic on superblock on %s at %llu (use --force to dump it anyway)",
 				filename, sb_bytenr);
@@ -86,17 +86,17 @@ static const char * const cmd_inspect_dump_super_usage[] = {
 	"btrfs inspect-internal dump-super [options] device [device...]",
 	"Dump superblock from a device in a textual form",
 	"",
-	OPTLINE("-f|--full", "print full superblock information, backup roots etc."),
-	OPTLINE("-a|--all", "print information about all superblocks"),
-	OPTLINE("-s|--super <super>", "specify which copy to print out (values: 0, 1, 2)"),
-	OPTLINE("-F|--force", "attempt to dump superblocks with bad magic"),
-	OPTLINE("--bytenr <offset>", "specify alternate superblock offset"),
+	OPTLINE("-f, --full", "print full superblock information, backup roots etc."),
+	OPTLINE("-a, --all", "print information about all superblocks"),
+	OPTLINE("-s, --super NUMBER", "specify which copy to print out (values: 0, 1, 2)"),
+	OPTLINE("-F, --force", "attempt to dump superblocks with bad magic"),
+	OPTLINE("--bytenr BYTENR", "specify alternate superblock offset"),
 	"",
 	"Deprecated syntax:",
-	OPTLINE("-s <bytenr>", "specify alternate superblock offset, values other than 0, 1, 2 "
+	OPTLINE("-s BYTENR", "specify alternate superblock offset, values other than 0, 1, 2 "
 		"will be interpreted as --bytenr for backward compatibility, "
-		"option renamed for consistency with other tools (eg. check)"),
-	OPTLINE("-i <super>", "specify which copy to print out (values: 0, 1, 2), now moved to --super"),
+		"option renamed for consistency with other tools (e.g. check)"),
+	OPTLINE("-i NUMBER", "specify which copy to print out (values: 0, 1, 2), now moved to --super"),
 	NULL
 };
 

@@ -47,6 +47,7 @@
 #include "kernel-shared/ulist.h"
 #include "kernel-shared/file-item.h"
 #include "kernel-shared/tree-checker.h"
+#include "kernel-shared/zoned.h"
 #include "common/defs.h"
 #include "common/extent-cache.h"
 #include "common/internal.h"
@@ -86,7 +87,9 @@ bool no_holes = false;
 bool is_free_space_tree = false;
 bool init_extent_tree = false;
 bool check_data_csum = false;
+static bool check_qgroup_accounting = true;
 static bool found_free_ino_cache = false;
+static bool found_unknown_key = false;
 struct cache_tree *roots_info_cache = NULL;
 
 enum btrfs_check_mode {
@@ -216,7 +219,9 @@ static void print_status_check_line(void *p)
 		"[5/7] checking csums against data             " :
 		"[5/7] checking csums (without verifying data) ",
 		"[6/7] checking root refs                      ",
-		"[7/7] checking quota groups                   ",
+		check_qgroup_accounting ?
+		"[7/7] checking quota groups                   " :
+		"[7/7] checking qgroups (no accounting verify) ",
 	};
 	time_t elapsed;
 	int hours;
@@ -839,6 +844,11 @@ static void maybe_free_inode_rec(struct cache_tree *inode_cache,
 
 	if (!rec->found_inode_item)
 		return;
+
+	/* If it's not REG or SYMLINK, there should be no file extent. */
+	if (is_valid_imode(rec->imode) && !S_ISREG(rec->imode) &&
+	    !S_ISLNK(rec->imode) && rec->found_file_extent)
+		rec->errors |= I_ERR_BAD_FILE_EXTENT;
 
 	filetype = imode_to_type(rec->imode);
 	list_for_each_entry_safe(backref, tmp, &rec->backrefs, list) {
@@ -1719,9 +1729,7 @@ static int process_file_extent(struct btrfs_root *root,
 	u64 disk_bytenr = 0;
 	u64 extent_offset = 0;
 	u64 mask = gfs_info->sectorsize - 1;
-	u32 max_inline_size = min_t(u32, mask,
-				BTRFS_MAX_INLINE_DATA_SIZE(gfs_info));
-	u8 compression;
+	u8 compression, encryption;
 	int extent_type;
 	int ret;
 
@@ -1746,25 +1754,32 @@ static int process_file_extent(struct btrfs_root *root,
 	fi = btrfs_item_ptr(eb, slot, struct btrfs_file_extent_item);
 	extent_type = btrfs_file_extent_type(eb, fi);
 	compression = btrfs_file_extent_compression(eb, fi);
+	encryption  = btrfs_file_extent_encryption(eb, fi);
 
 	if (extent_type == BTRFS_FILE_EXTENT_INLINE) {
-		num_bytes = btrfs_file_extent_ram_bytes(eb, fi);
-		if (num_bytes == 0)
+		u32 max_inline_size = min_t(u32, mask, BTRFS_MAX_INLINE_DATA_SIZE(gfs_info));
+		u64 num_disk_bytes = btrfs_file_extent_inline_item_len(eb, slot);
+		u64 num_decoded_bytes = btrfs_file_extent_ram_bytes(eb, fi);
+
+		if (num_decoded_bytes == 0)
 			rec->errors |= I_ERR_BAD_FILE_EXTENT;
-		if (compression) {
-			if (btrfs_file_extent_inline_item_len(eb, slot) >
-			    max_inline_size ||
-			    num_bytes > gfs_info->sectorsize)
+
+		if (compression || encryption) {
+			if (encryption)
+				max_inline_size = min_t(u32, gfs_info->sectorsize,
+							BTRFS_MAX_INLINE_DATA_SIZE(gfs_info));
+
+			if (num_disk_bytes > max_inline_size ||
+			    num_decoded_bytes > gfs_info->sectorsize)
 				rec->errors |= I_ERR_FILE_EXTENT_TOO_LARGE;
 		} else {
-			if (num_bytes > max_inline_size)
+			if (num_decoded_bytes > max_inline_size)
 				rec->errors |= I_ERR_FILE_EXTENT_TOO_LARGE;
-			if (btrfs_file_extent_inline_item_len(eb, slot) !=
-			    num_bytes)
+			if (num_disk_bytes != num_decoded_bytes)
 				rec->errors |= I_ERR_INLINE_RAM_BYTES_WRONG;
 		}
-		rec->found_size += num_bytes;
-		num_bytes = (num_bytes + mask) & ~mask;
+		rec->found_size += num_decoded_bytes;
+		num_bytes = (num_decoded_bytes + mask) & ~mask;
 	} else if (extent_type == BTRFS_FILE_EXTENT_REG ||
 		   extent_type == BTRFS_FILE_EXTENT_PREALLOC) {
 		num_bytes = btrfs_file_extent_num_bytes(eb, fi);
@@ -1777,7 +1792,6 @@ static int process_file_extent(struct btrfs_root *root,
 			rec->errors |= I_ERR_BAD_FILE_EXTENT;
 		if (extent_type == BTRFS_FILE_EXTENT_PREALLOC &&
 		    (btrfs_file_extent_compression(eb, fi) ||
-		     btrfs_file_extent_encryption(eb, fi) ||
 		     btrfs_file_extent_other_encoding(eb, fi)))
 			rec->errors |= I_ERR_BAD_FILE_EXTENT;
 		if (compression && rec->nodatasum)
@@ -1894,7 +1908,15 @@ static int process_one_leaf(struct btrfs_root *root, struct extent_buffer *eb,
 		case BTRFS_XATTR_ITEM_KEY:
 			ret = process_xattr_item(eb, i, &key, active_node);
 			break;
+		case BTRFS_VERITY_DESC_ITEM_KEY:
+		case BTRFS_VERITY_MERKLE_ITEM_KEY:
+		case BTRFS_FSCRYPT_INODE_CTX_KEY:
+		case BTRFS_FSCRYPT_CTX_KEY:
+			break;
 		default:
+			error("unknown key (%llu %u %llu) found in leaf %llu",
+			      key.objectid, key.type, key.offset, eb->start);
+			found_unknown_key = true;
 			break;
 		};
 	}
@@ -2346,6 +2368,40 @@ static int create_inode_item(struct btrfs_root *root,
 	return 0;
 }
 
+static int create_inode_ref(struct btrfs_root *root, struct inode_record *i_rec, struct inode_backref *backref)
+{
+	struct btrfs_trans_handle *trans;
+	int ret;
+
+	trans = btrfs_start_transaction(root, 1);
+	if (IS_ERR(trans)) {
+		ret = PTR_ERR(trans);
+		errno = -ret;
+		error_msg(ERROR_MSG_START_TRANS, "%m");
+		return ret;
+	}
+
+	ret = btrfs_insert_inode_ref(trans, root, backref->name, backref->namelen,
+				     i_rec->ino, backref->dir, backref->index);
+	if (ret < 0) {
+		btrfs_commit_transaction(trans, root);
+		return ret;
+	}
+	ret = btrfs_commit_transaction(trans, root);
+	if (ret < 0) {
+		ret = PTR_ERR(trans);
+		errno = -ret;
+		error_msg(ERROR_MSG_COMMIT_TRANS, "%m");
+		return ret;
+	}
+	backref->found_inode_ref = 1;
+	backref->errors &= ~REF_ERR_NO_INODE_REF;
+	printf("Added INODE_REF for root %lld ino %llu parent %llu index %llu name %.*s\n",
+		btrfs_root_id(root), i_rec->ino, backref->dir, backref->index,
+		backref->namelen, backref->name);
+	return 0;
+}
+
 static int repair_inode_backrefs(struct btrfs_root *root,
 				 struct inode_record *rec,
 				 struct cache_tree *inode_cache,
@@ -2370,6 +2426,21 @@ static int repair_inode_backrefs(struct btrfs_root *root,
 		if (rec->ino == root_dirid && backref->index == 0)
 			continue;
 
+		/*
+		 * Have DIR_INDEX, DIR_ITEM and INODE_ITEM, and even nlinks
+		 * matches with only missing INODE_REF.
+		 */
+		if (!backref->found_inode_ref && backref->found_dir_item &&
+		    backref->found_dir_index && rec->found_inode_item &&
+		    rec->found_link == rec->nlink) {
+			ret = create_inode_ref(root, rec, backref);
+			if (ret)
+				break;
+			repaired++;
+			list_del(&backref->list);
+			free(backref);
+			continue;
+		}
 		if (delete &&
 		    ((backref->found_dir_index && !backref->found_inode_ref) ||
 		     (backref->found_dir_index && backref->found_inode_ref &&
@@ -2720,7 +2791,7 @@ static int repair_inode_no_item(struct btrfs_trans_handle *trans,
 			type_recovered = 1;
 			filetype = BTRFS_FT_DIR;
 		} else{
-			printf("Can't determine the filetype for inode %llu, assume it is a normal file\n",
+			printf("Can't determine the file type for inode %llu, assume it is a normal file\n",
 			       rec->ino);
 			type_recovered = 1;
 			filetype = BTRFS_FT_REG_FILE;
@@ -3550,6 +3621,11 @@ static int check_root_refs(struct btrfs_root *root,
 				 */
 				if (!rec->found_root_item)
 					continue;
+				if (opt_check_repair) {
+					ret = repair_subvol_orphan_item(gfs_info, rec->objectid);
+					if (!ret)
+						continue;
+				}
 				errors++;
 				fprintf(stderr, "fs tree %llu missing orphan item\n", rec->objectid);
 			}
@@ -4022,6 +4098,8 @@ out:
 		free_extent_cache_tree(&wc.shared);
 	if (!cache_tree_empty(&wc.shared))
 		fprintf(stderr, "warning line %d\n", __LINE__);
+	if (!err && found_unknown_key)
+		err = 1;
 
 	return err;
 }
@@ -4145,14 +4223,14 @@ static void print_data_backref_error(struct extent_record *rec,
 	/* Extent item bytenr mismatch with found file extent item. */
 	if (dback->disk_bytenr != rec->start)
 		fprintf(stderr,
-"data extent[%llu, %llu] bytenr mimsmatch, extent item bytenr %llu file item bytenr %llu\n",
+"data extent[%llu, %llu] bytenr mismatch, extent item bytenr %llu file item bytenr %llu\n",
 			rec->start, rec->max_size, rec->start,
 			dback->disk_bytenr);
 
 	/* Extent item size mismatch with found file item. */
 	if (dback->bytes != rec->nr)
 		fprintf(stderr,
-"data extent[%llu, %llu] size mimsmatch, extent item size %llu file item size %llu\n",
+"data extent[%llu, %llu] size mismatch, extent item size %llu file item size %llu\n",
 			rec->start, rec->max_size, rec->nr, dback->bytes);
 
 	if (expected_refs != found_refs) {
@@ -4167,6 +4245,7 @@ static void print_data_backref_error(struct extent_record *rec,
 static void print_tree_backref_error(struct extent_record *rec, struct tree_backref *tback)
 {
 	struct extent_backref *back = &tback->node;
+	u64 root = back->full_backref ? tback->parent : tback->root;
 
 	/*
 	 * For tree blocks, we only handle two cases here:
@@ -4177,20 +4256,28 @@ static void print_tree_backref_error(struct extent_record *rec, struct tree_back
 	 * The refs count check is done by the global backref check at
 	 * all_backpointers_checked().
 	 */
-	if (!back->found_extent_tree) {
-		fprintf(stderr,
+	if (root == BTRFS_REMAP_TREE_OBJECTID) {
+		if (back->found_extent_tree) {
+			fprintf(stderr,
+"tree extent[%llu, %llu] %s %llu has unexpected backref item in extent tree\n",
+				rec->start, rec->max_size,
+				(back->full_backref ? "parent" : "root"), root);
+			return;
+		}
+	} else {
+		if (!back->found_extent_tree) {
+			fprintf(stderr,
 "tree extent[%llu, %llu] %s %llu has no backref item in extent tree\n",
-			rec->start, rec->max_size,
-			(back->full_backref ? "parent" : "root"),
-			(back->full_backref ? tback->parent : tback->root));
-		return;
+				rec->start, rec->max_size,
+				(back->full_backref ? "parent" : "root"), root);
+			return;
+		}
 	}
 	if (!back->found_ref) {
 		fprintf(stderr,
 "tree extent[%llu, %llu] %s %llu has no tree block found\n",
 			rec->start, rec->max_size,
-			(back->full_backref ? "parent" : "root"),
-			(back->full_backref ? tback->parent : tback->root));
+			(back->full_backref ? "parent" : "root"), root);
 		return;
 	}
 }
@@ -4213,7 +4300,19 @@ static int all_backpointers_checked(struct extent_record *rec, int print_errs)
 
 	rbtree_postorder_for_each_entry_safe(back, tmp,
 					     &rec->backref_tree, node) {
-		if (!back->found_extent_tree) {
+		bool remap_tree = false;
+
+		if (!back->is_data) {
+			struct tree_backref *tback = to_tree_backref(back);
+			u64 root = back->full_backref ? tback->parent : tback->root;
+
+			if (root == BTRFS_REMAP_TREE_OBJECTID)
+				remap_tree = true;
+		}
+
+		/* The remap tree doesn't have backrefs.  */
+		if ((!remap_tree && !back->found_extent_tree) ||
+		    (remap_tree && back->found_extent_tree)) {
 			err = 1;
 			if (!print_errs)
 				goto out;
@@ -4809,7 +4908,8 @@ static void check_extent_type(struct extent_record *rec)
 
 	/* metadata extent, check the obvious case first */
 	if (!(bg_cache->flags & (BTRFS_BLOCK_GROUP_SYSTEM |
-				 BTRFS_BLOCK_GROUP_METADATA))) {
+				 BTRFS_BLOCK_GROUP_METADATA |
+				 BTRFS_BLOCK_GROUP_METADATA_REMAP))) {
 		rec->wrong_chunk_type = 1;
 		return;
 	}
@@ -4833,6 +4933,8 @@ static void check_extent_type(struct extent_record *rec)
 
 		if (tback->root == BTRFS_CHUNK_TREE_OBJECTID)
 			bg_type = BTRFS_BLOCK_GROUP_SYSTEM;
+		else if (tback->root == BTRFS_REMAP_TREE_OBJECTID)
+			bg_type = BTRFS_BLOCK_GROUP_METADATA_REMAP;
 		else
 			bg_type = BTRFS_BLOCK_GROUP_METADATA;
 		if (!(bg_cache->flags & bg_type))
@@ -4873,6 +4975,7 @@ static int add_extent_rec_nolookup(struct cache_tree *extent_cache,
 	rec->parent_generation = tmpl->parent_generation;
 	rec->generation = tmpl->generation;
 	rec->level = tmpl->level;
+	rec->remap_tree = tmpl->remap_tree;
 	INIT_LIST_HEAD(&rec->backrefs);
 	INIT_LIST_HEAD(&rec->dups);
 	INIT_LIST_HEAD(&rec->list);
@@ -6703,9 +6806,13 @@ static int run_next_block(struct btrfs_root *root,
 			tmpl.refs = 1;
 			tmpl.metadata = 1;
 			tmpl.max_size = size;
+			tmpl.remap_tree = ri->objectid == BTRFS_REMAP_TREE_OBJECTID ? 1 : 0;
 			ret = add_extent_rec(extent_cache, &tmpl);
 			if (ret < 0)
 				goto out;
+
+			if (tmpl.remap_tree)
+				update_block_group_used(block_group_cache, ptr, size);
 
 			ret = add_tree_backref(extent_cache, ptr, parent,
 					owner, 1);
@@ -6739,6 +6846,7 @@ static int add_root_to_pending(struct extent_buffer *buf,
 			       struct cache_tree *pending,
 			       struct cache_tree *seen,
 			       struct cache_tree *nodes,
+			       struct block_group_tree *block_group_cache,
 			       u64 objectid)
 {
 	struct extent_record tmpl;
@@ -6756,7 +6864,11 @@ static int add_root_to_pending(struct extent_buffer *buf,
 	tmpl.refs = 1;
 	tmpl.metadata = 1;
 	tmpl.max_size = buf->len;
+	tmpl.remap_tree = objectid == BTRFS_REMAP_TREE_OBJECTID ? 1 : 0;
 	add_extent_rec(extent_cache, &tmpl);
+
+	if (tmpl.remap_tree)
+		update_block_group_used(block_group_cache, buf->start, buf->len);
 
 	if (objectid == BTRFS_TREE_RELOC_OBJECTID ||
 	    btrfs_header_backref_rev(buf) < BTRFS_MIXED_BACKREF_REV)
@@ -7544,7 +7656,7 @@ static int delete_duplicate_records(struct btrfs_root *root,
 
 		if (tmp->start + tmp->nr < good->start + good->nr) {
 			fprintf(stderr,
-"Ok we have overlapping extents that aren't completely covered by each other, this is going to require more careful thought. The extents are [%llu-%llu] and [%llu-%llu]\n",
+"we have overlapping extents that aren't completely covered by each other, this is going to require more careful thought. The extents are [%llu-%llu] and [%llu-%llu]\n",
 				tmp->start, tmp->nr, good->start, good->nr);
 			abort();
 		}
@@ -8298,14 +8410,20 @@ static int check_extent_refs(struct btrfs_root *root,
 			}
 		}
 
-		if (rec->metadata && rec->level != rec->info_level) {
+		if (rec->metadata && !rec->remap_tree && rec->level != rec->info_level) {
 			fprintf(stderr,
 				"metadata level mismatch on [%llu, %llu]\n",
 				rec->start, rec->nr);
 			cur_err = 1;
 		}
 
-		if (rec->refs != rec->extent_item_refs) {
+		if (rec->remap_tree && rec->extent_item_refs != 0) {
+			fprintf(stderr, "ref mismatch on [%llu %llu] ",
+				rec->start, rec->nr);
+			fprintf(stderr, "extent item %llu, expected 0\n",
+				rec->extent_item_refs);
+			cur_err = 1;
+		} else if (!rec->remap_tree && rec->refs != rec->extent_item_refs) {
 			fprintf(stderr, "ref mismatch on [%llu %llu] ",
 				rec->start, rec->nr);
 			fprintf(stderr, "extent item %llu, found %llu\n",
@@ -8754,7 +8872,7 @@ static int check_devices(struct rb_root *dev_cache,
 		if (dev_rec->devid == gfs_info->super_copy->dev_item.devid) {
 			/*
 			 * This dev item mismatch between super and chunk tree
-			 * is not a criticl problem, and CI kernels do not receive
+			 * is not a critical problem, and CI kernels do not receive
 			 * needed backport so they will cause mismatch during RW mounts.
 			 *
 			 * SO here we didn't record the mismatch as an error.
@@ -8843,8 +8961,8 @@ static int deal_root_from_list(struct list_head *list,
 			ret = -EIO;
 			break;
 		}
-		ret = add_root_to_pending(buf, extent_cache, pending,
-				    seen, nodes, rec->objectid);
+		ret = add_root_to_pending(buf, extent_cache, pending, seen, nodes,
+					  block_group_cache, rec->objectid);
 		if (ret < 0)
 			break;
 		/*
@@ -9009,6 +9127,151 @@ static int parse_tree_roots(struct list_head *normal_trees,
 
 out:
 	btrfs_release_path(&path);
+	return ret;
+}
+
+#ifdef BTRFS_ZONED
+/*
+ * On a zoned filesystem, find sequential zones that are open/written on the
+ * device but are not backed by any dev extent and are not superblock log
+ * zones. Such a zone is unreferenced yet it stays 'active' on the device,
+ * permanently consuming one of the device's limited active zones. This can
+ * cause premature ENOSPC or, on filesystems with a small number of active
+ * zones, allocation hangs.
+ */
+static int check_zoned_active_zones(void)
+{
+	struct btrfs_root *dev_root = gfs_info->dev_root;
+	struct btrfs_device *dev;
+	int ret = 0;
+
+	list_for_each_entry(dev, &gfs_info->fs_devices->devices, dev_list) {
+		struct btrfs_zoned_device_info *zinfo = dev->zone_info;
+		struct btrfs_path path = { 0 };
+		struct btrfs_key key;
+		unsigned long *covered;
+		int shift;
+
+		if (!zinfo || zinfo->model == ZONED_NONE)
+			continue;
+
+		shift = ilog2(zinfo->zone_size);
+		covered = calloc(BITS_TO_LONGS(zinfo->nr_zones), sizeof(unsigned long));
+		if (!covered)
+			return -ENOMEM;
+
+		/* Superblock log zones are written but not backed by a chunk. */
+		for (int mirror = 0; mirror < BTRFS_SUPER_MIRROR_MAX; mirror++) {
+			u32 sb_zno = sb_zone_number(shift, mirror);
+
+			if (sb_zno + BTRFS_NR_SB_LOG_ZONES > zinfo->nr_zones)
+				continue;
+			for (int i = 0; i < BTRFS_NR_SB_LOG_ZONES; i++)
+				set_bit(sb_zno + i, covered);
+		}
+
+		key.objectid = dev->devid;
+		key.type = BTRFS_DEV_EXTENT_KEY;
+		key.offset = 0;
+		ret = btrfs_search_slot(NULL, dev_root, &key, &path, 0, 0);
+		if (ret < 0) {
+			btrfs_release_path(&path);
+			free(covered);
+			return ret;
+		}
+
+		while (1) {
+			struct btrfs_dev_extent *devext;
+			u64 pstart, plen, zno;
+
+			if (path.slots[0] >= btrfs_header_nritems(path.nodes[0])) {
+				ret = btrfs_next_leaf(dev_root, &path);
+				if (ret < 0) {
+					btrfs_release_path(&path);
+					free(covered);
+					return ret;
+				}
+				if (ret > 0)
+					break;
+			}
+
+			btrfs_item_key_to_cpu(path.nodes[0], &key, path.slots[0]);
+			if (key.objectid != dev->devid || key.type != BTRFS_DEV_EXTENT_KEY)
+				break;
+
+			devext = btrfs_item_ptr(path.nodes[0], path.slots[0],
+						struct btrfs_dev_extent);
+			pstart = key.offset;
+			plen = btrfs_dev_extent_length(path.nodes[0], devext);
+			for (zno = pstart >> shift;
+			     zno <= (pstart + plen - 1) >> shift;
+			     zno++) {
+				if (zno < zinfo->nr_zones)
+					set_bit(zno, covered);
+			}
+			path.slots[0]++;
+		}
+		btrfs_release_path(&path);
+
+		ret = 0;
+
+		for (int i = 0; i < zinfo->nr_zones; i++) {
+			struct blk_zone *zone = &zinfo->zones[i];
+
+			if (zone->type == BLK_ZONE_TYPE_CONVENTIONAL)
+				continue;
+			if (zone->cond == BLK_ZONE_COND_EMPTY)
+				continue;
+			if (test_bit(i, covered))
+				continue;
+
+			ret = 1;
+			error(
+"zoned: devid %llu zone %u is open/written but not referenced by any block group",
+			      dev->devid, i);
+			if (opt_check_repair) {
+				ret = btrfs_reset_dev_zone(dev->fd, zone);
+				if (ret) {
+					error(
+"zoned: failed to reset leaked zone %u on devid %llu: %m",
+					      i, dev->devid);
+					free(covered);
+					return ret;
+				}
+				printf("Reset leaked active zone %u on devid %llu\n",
+				       i, dev->devid);
+			}
+		}
+		free(covered);
+	}
+
+	return ret;
+}
+#endif
+
+/*
+ * Zoned device consistency checks.
+ *
+ * These cross-check the on-disk metadata against the physical zone state of
+ * the underlying zoned device(s), as opposed to the tree-internal consistency
+ * checks done elsewhere. They are a no-op on non-zoned filesystems and are run
+ * as part of the device checking, not as a separate numbered check phase.
+ *
+ * Return 0 if clean, 1 if a problem was found (and not repaired), or a
+ * negative errno on a fatal error.
+ */
+static int check_zoned(void)
+{
+	int ret = 0;
+
+	if (!btrfs_is_zoned(gfs_info))
+		return 0;
+
+#ifdef BTRFS_ZONED
+	ret = check_zoned_active_zones();
+	if (ret < 0)
+		return ret;
+#endif
 	return ret;
 }
 
@@ -9297,7 +9560,14 @@ static int do_check_chunks_and_extents(void)
 		return ret;
 
 	ret = check_and_repair_super_num_devs(gfs_info);
-	return ret;
+	if (ret)
+		return ret;
+
+	/*
+	 * Zoned device consistency checks. Not a separate numbered phase, run
+	 * as part of the extent/device checking. No-op on non-zoned.
+	 */
+	return check_zoned();
 }
 
 static struct extent_buffer *btrfs_fsck_clear_root(
@@ -9617,7 +9887,7 @@ static int reinit_extent_tree(struct btrfs_trans_handle *trans, bool pin)
 	 * extents we find.  Not hard but why do it if we don't have to?
 	 */
 	if (btrfs_fs_incompat(gfs_info, MIXED_GROUPS)) {
-		fprintf(stderr, "We don't support re-initing the extent tree "
+		fprintf(stderr, "We don't support reinitializing the extent tree "
 			"for mixed block groups yet, please notify a btrfs "
 			"developer you want to do this so they can add this "
 			"functionality.\n");
@@ -10468,10 +10738,10 @@ static const char * const cmd_check_usage[] = {
 	"         without prior analysis of problems found on the filesystem.",
 	"",
 	"Starting point selection:",
-	OPTLINE("-s|--super <superblock>", "use this superblock copy"),
-	OPTLINE("-b|--backup", "use the first valid backup root copy"),
-	OPTLINE("-r|--tree-root <bytenr>", "use the given bytenr for the tree root"),
-	OPTLINE("--chunk-root <bytenr>", "use the given bytenr for the chunk tree root"),
+	OPTLINE("-s, --super NUMBER", "use this superblock copy"),
+	OPTLINE("-b, --backup", "use the first valid backup root copy"),
+	OPTLINE("-r, --tree-root ", "use the given bytenr for the tree root"),
+	OPTLINE("--chunk-root BYTENR", "use the given bytenr for the chunk tree root"),
 	"",
 	"Operation modes:",
 	OPTLINE("--readonly", "run in read-only mode (default)"),
@@ -10480,7 +10750,7 @@ static const char * const cmd_check_usage[] = {
 			"WARNING: it is possible to run with --repair but on a mounted filesystem "
 			"that will most likely lead to a corruption unless the filesystem "
 			"is quiescent in a quiescent state which may not be possible to guarantee"),
-	OPTLINE("--mode <MODE>", "allows choice of memory/IO trade-offs where MODE is one of:"),
+	OPTLINE("--mode MODE", "allows choice of memory/IO trade-offs where MODE is one of:"),
 	OPTLINE("", "original - read inodes and extents to memory (requires more memory, does less IO)"),
 	OPTLINE("", "lowmem   - try to use less memory but read blocks again when needed"),
 	"",
@@ -10490,9 +10760,10 @@ static const char * const cmd_check_usage[] = {
 	"",
 	"Check and reporting options:",
 	OPTLINE("--check-data-csum", "verify checksums of data blocks"),
-	OPTLINE("-Q|--qgroup-report", "print a report on qgroup consistency"),
-	OPTLINE("-E|--subvol-extents <subvolid>", "print subvolume extents and sharing state"),
-	OPTLINE("-p|--progress", "indicate progress"),
+	OPTLINE("--skip-qgroup-accounting", "skip quota group accounting verification"),
+	OPTLINE("-Q, --qgroup-report", "print a report on qgroup consistency"),
+	OPTLINE("-E, --subvol-extents SUBVOLID", "print subvolume extents and sharing state"),
+	OPTLINE("-p, --progress", "indicate progress"),
 	"",
 	"Deprecated or moved options:",
 	OPTLINE("--clear-space-cache v1|v2", "clear space cache for v1 or v2 (moved to 'rescue' group)"),
@@ -10502,7 +10773,7 @@ static const char * const cmd_check_usage[] = {
 static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 {
 	struct cache_tree root_cache;
-	struct btrfs_root *root;
+	struct btrfs_root *root = NULL;
 	struct open_ctree_args oca = { 0 };
 	u64 bytenr = 0;
 	u64 subvolid = 0;
@@ -10529,7 +10800,7 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 			GETOPT_VAL_INIT_EXTENT, GETOPT_VAL_CHECK_CSUM,
 			GETOPT_VAL_READONLY, GETOPT_VAL_CHUNK_TREE,
 			GETOPT_VAL_MODE, GETOPT_VAL_CLEAR_SPACE_CACHE,
-			GETOPT_VAL_FORCE };
+			GETOPT_VAL_FORCE, GETOPT_VAL_SKIP_QGROUP_ACCOUNTING };
 		static const struct option long_options[] = {
 			{ "super", required_argument, NULL, 's' },
 			{ "repair", no_argument, NULL, GETOPT_VAL_REPAIR },
@@ -10540,6 +10811,8 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 				GETOPT_VAL_INIT_EXTENT },
 			{ "check-data-csum", no_argument, NULL,
 				GETOPT_VAL_CHECK_CSUM },
+			{ "skip-qgroup-accounting", no_argument, NULL,
+				GETOPT_VAL_SKIP_QGROUP_ACCOUNTING },
 			{ "backup", no_argument, NULL, 'b' },
 			{ "subvol-extents", required_argument, NULL, 'E' },
 			{ "qgroup-report", no_argument, NULL, 'Q' },
@@ -10612,6 +10885,9 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 			case GETOPT_VAL_CHECK_CSUM:
 				check_data_csum = true;
 				break;
+			case GETOPT_VAL_SKIP_QGROUP_ACCOUNTING:
+				check_qgroup_accounting = false;
+				break;
 			case GETOPT_VAL_MODE:
 				check_mode = parse_check_mode(optarg);
 				if (check_mode == CHECK_MODE_UNKNOWN) {
@@ -10652,6 +10928,15 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 	/* This check is the only reason for --readonly to exist */
 	if (readonly && opt_check_repair) {
 		error("repair options are not compatible with --readonly");
+		exit(1);
+	}
+
+	if (!check_qgroup_accounting && opt_check_repair) {
+		error("--skip-qgroup-accounting is not compatible with --repair");
+		exit(1);
+	}
+	if (!check_qgroup_accounting && qgroup_report) {
+		error("--skip-qgroup-accounting is not compatible with --qgroup-report");
 		exit(1);
 	}
 
@@ -10722,6 +11007,19 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 		err |= !!ret;
 		goto err_out;
 	}
+	if (opt_check_repair) {
+		ret = has_running_replace_or_balance(gfs_info);
+		if (ret < 0) {
+			err |= !!ret;
+			goto close_out;
+		}
+		if (ret > 0) {
+			error("please finish/cancel the running replace/balance before running this command");
+			ret = -EINVAL;
+			err |= !!ret;
+			goto close_out;
+		}
+	}
 
 	root = gfs_info->fs_root;
 	uuid_unparse(gfs_info->super_copy->fsid, uuidbuf);
@@ -10751,7 +11049,7 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 			err |= !!ret;
 			goto close_out;
 		}
-		pr_verbose(LOG_DEFAULT, "Clearing tree-log\n");
+		pr_default("Clearing tree-log\n");
 		ret = zero_log_tree(root);
 		err |= !!ret;
 		if (ret) {
@@ -10762,7 +11060,7 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 
 	if (qgroup_report) {
 		printf("Print quota groups report for %s\nUUID: %s\n", argv[optind], uuidbuf);
-		ret = qgroup_verify_all(gfs_info);
+		ret = qgroup_verify(gfs_info, true);
 		err |= !!ret;
 		if (ret >= 0)
 			report_qgroups(1);
@@ -10818,7 +11116,7 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 				goto close_out;
 			}
 
-			pr_verbose(LOG_DEFAULT, "Fill checksum tree\n");
+			pr_default("Fill checksum tree\n");
 			ret = fill_csum_tree(trans, init_extent_tree);
 			err |= !!ret;
 			if (ret) {
@@ -10945,8 +11243,7 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 	ret = do_check_fs_roots(&root_cache);
 	task_stop(g_task_ctx.info);
 	if (found_free_ino_cache)
-		pr_verbose(LOG_DEFAULT,
-			   "deprecated inode cache can be removed by 'btrfs rescue clear-ino-cache'\n");
+		pr_default("deprecated inode cache can be removed by 'btrfs rescue clear-ino-cache'\n");
 	err |= !!ret;
 	if (ret) {
 		error("errors found in fs roots");
@@ -11024,26 +11321,32 @@ static int cmd_check(const struct cmd_struct *cmd, int argc, char **argv)
 
 	if (gfs_info->quota_enabled) {
 		if (!g_task_ctx.progress_enabled) {
-			fprintf(stderr, "[8/8] checking quota groups\n");
+			if (check_qgroup_accounting)
+				fprintf(stderr, "[8/8] checking quota groups\n");
+			else
+				fprintf(stderr,
+			"[8/8] checking quota groups (without verifying accounting)\n");
 		} else {
 			g_task_ctx.tp = TASK_QGROUPS;
 			task_start(g_task_ctx.info, &g_task_ctx.start_time, &g_task_ctx.item_count);
 		}
-		qgroup_verify_ret = qgroup_verify_all(gfs_info);
+		qgroup_verify_ret = qgroup_verify(gfs_info, check_qgroup_accounting);
 		task_stop(g_task_ctx.info);
 		if (qgroup_verify_ret < 0) {
 			error("failed to check quota groups");
 			err |= !!qgroup_verify_ret;
 			goto out;
 		}
-		report_qgroups(0);
-		ret = repair_qgroups(gfs_info, &qgroups_repaired, false);
-		if (ret) {
-			error("failed to repair quota groups");
-			goto out;
+		if (check_qgroup_accounting) {
+			report_qgroups(0);
+			ret = repair_qgroups(gfs_info, &qgroups_repaired, false);
+			if (ret) {
+				error("failed to repair quota groups");
+				goto out;
+			}
+			if (qgroup_verify_ret && (!qgroups_repaired || ret))
+				err |= !!qgroup_verify_ret;
 		}
-		if (qgroup_verify_ret && (!qgroups_repaired || ret))
-			err |= !!qgroup_verify_ret;
 		ret = 0;
 	} else {
 		fprintf(stderr,

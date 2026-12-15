@@ -14,7 +14,7 @@ suitable for all use cases or workloads, for example performance.
 Combination of features can vary in performance, the table does not
 cover all possibilities.
 
-**The table is based on the latest released linux kernel: 6.17**
+**The table is based on the latest released linux kernel: 7.3**
 
 Since kernel version 6.12 there's a config option *CONFIG_BTRFS_EXPERIMENTAL*
 that enables features that are in development and do not have stabilized
@@ -35,7 +35,7 @@ in following ways:
 -  **Unstable**: do not use for other then testing purposes, known
    severe problems, missing implementation of some core parts
 
-Please open a github issue if:
+Please open a `github issue <https://github.com/kdave/btrfs-progs/issues>`__ if:
 
 -  there's a known missing entry
 -  a particular feature combination that has a different status and is
@@ -172,6 +172,10 @@ Please open a github issue if:
      - :statusok:`OK`
      - OK
      - Also see :ref:`table below<status-subpage-block-size>` for compatibility.
+   * - :ref:`Verity <interop-fsverity>`
+     - :statusok:`OK`
+     - OK
+     - Integration with fs-verity file authentication.
    * - :doc:`Zoned mode<Zoned-mode>`
      - :statusmok:`mostly OK`
      - mostly OK
@@ -258,16 +262,21 @@ converted later).
    * - :ref:`Block group tree<mkfs-feature-block-group-tree>`
      - :statusok:`OK`
      - OK
-     -
+     - mkfs.btrfs default since 6.19
    * - :ref:`Raid stripe tree<mkfs-feature-raid-stripe-tree>`
      - :statusmok:`mostly OK`
      - OK
      - not all profiles are supported and RST is behind
-       CONFIG_BTRFS_DEBUG/CONFIG_BTRFS_EXPERIMENTAL build option
+       CONFIG_BTRFS_EXPERIMENTAL build option
    * - :doc:`Squota<Qgroups>`
      - :statusok:`OK`
      - OK
      - Simplified tracking needs on-disk format update, but may work in a limited way without it.
+   * - :ref:`Remap tree tree<mkfs-feature-raid-stripe-tree>`
+     - :statusmok:`mostly OK`
+     - initial support in 7.0
+     - Another logical-to-logical layer mapping of block addresses to avoid
+       unnecessary COW. CONFIG_BTRFS_EXPERIMENTAL build option
 
 Interoperability
 ^^^^^^^^^^^^^^^^
@@ -282,23 +291,31 @@ Integration with other Linux features or external systems.
      - Stability
      - Performance
      - Notes
-   * - :ref:`NFS<interop-nfs>`
-     - :statusok:`OK`
-     - OK
-     -
    * - :ref:`cgroups<interop-cgroups>`
      - :statusok:`OK`
      - OK
      - IO controller
+   * - :ref:`fs-verity<interop-fsverity>`
+     - :statusok:`OK`
+     - OK
+     -
+   * - folios (large)
+     - :statusok:`OK`
+     - OK
+     - default since 7.1, file data are tracked as *folios*, contiguous page blocks
+   * - folios (huge)
+     - experimental
+     - experimental
+     - support folios up to size 2MiB
    * - :ref:`io_uring<interop-io-uring>`
      - :statusok:`OK`
      - OK
      - Can be combined with *Encoded read/write ioctls*.
-   * - :ref:`fsverity<interop-fsverity>`
+   * - :ref:`idmapped mount<interop-idmapped>`
      - :statusok:`OK`
      - OK
      -
-   * - :ref:`idmapped mount<interop-idmapped>`
+   * - :ref:`NFS<interop-nfs>`
      - :statusok:`OK`
      - OK
      -
@@ -345,6 +362,8 @@ Zoned mode
 Features that completely incompatible with zoned mode are listed below.
 Compatible features may not be listed and are assumed to work as they
 are unaffected by the zoned device constraints.
+Since 7.0, the zone usage statistics are shown in the filesystem entry in
+:file:`/proc/PID/mountstats`.
 
 .. list-table::
    :header-rows: 1
@@ -411,8 +430,8 @@ are unaffected by the zoned device constraints.
      -
 
 
-Details that do not fit the table
----------------------------------
+Details that do not fit the tables
+----------------------------------
 
 Defrag
 ^^^^^^
@@ -483,6 +502,9 @@ the increasing number of such features or functionality this started to conflict
 with regular debugging features. Currently the following is behind
 the experimental option *CONFIG_BTRFS_EXPERIMENTAL*. Use with caution and if
 you find problems or have feedback please report that to the mailing list.
+`Current list in linux.git <https://elixir.bootlin.com/linux/latest/source/fs/btrfs/Kconfig#L87>`__
+may contain other entries not listed below in case they're not considered
+useful for users (e.g. internal).
 
 .. list-table::
    :header-rows: 1
@@ -498,19 +520,23 @@ you find problems or have feedback please report that to the mailing list.
      - ...
      - The fs-verity stream command is implemented. More updates to the
        protocol specification are pending.
-   * - Checksum offload mode
-     - ...
-     - Fast devices with a combination of block group profiles benefits from
-       calculating checksums at the time of IO submission, while other
-       combinations benefit from offloading that to the worker threads.
-       A sysfs tunable is exported to switch that.
    * - Read balancing
      - 6.13
      - Spread IO read requests across available devices. A tunable is provided
        in sysfs.
    * - Extent tree v2
      - ...
-     - Incomplete implementation.
-   * - Large folio support
+     - Incomplete implementation. Standalone features are carved out and added
+       separately.
+   * - Remap tree
      - ...
-     -
+     - Partial support for chunk types, except RAID56
+   * - Async checksums
+     - ...
+     - Asynchronous calculation of checksums, offloaded to threads.
+   * - Blocksize > pagesize
+     - ...
+     - Needs transparent hugepage support and no HIGHMEM
+   * - Huge folios
+     - ...
+     - Support folios of size 2MiB

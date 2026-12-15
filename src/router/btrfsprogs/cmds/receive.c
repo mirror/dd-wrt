@@ -699,7 +699,6 @@ static int process_write(const char *path, const void *data, u64 offset,
 	struct btrfs_receive *rctx = user;
 	char full_path[PATH_MAX];
 	u64 pos = 0;
-	int w;
 
 	ret = path_cat_out(full_path, rctx->full_subvol_path, path);
 	if (ret < 0) {
@@ -716,8 +715,15 @@ static int process_write(const char *path, const void *data, u64 offset,
 			path, offset, len);
 
 	while (pos < len) {
+		ssize_t w;
+
 		w = pwrite(rctx->write_fd, (char*)data + pos, len - pos,
 				offset + pos);
+		if (w == 0) {
+			ret = -EIO;
+			error("writing to %s failed (zero bytes written)", path);
+			goto out;
+		}
 		if (w < 0) {
 			ret = -errno;
 			error("writing to %s failed: %m", path);
@@ -1109,6 +1115,64 @@ static int decompress_zstd(struct btrfs_receive *rctx, const char *encoded_buf,
 #endif
 
 #if COMPRESSION_LZO
+static int decompress_lzo_inline(const char *encoded_data, u64 encoded_len,
+				 char *unencoded_data, u64 unencoded_len,
+				 unsigned int sector_size)
+{
+	u32 in_len;
+	lzo_uint out_len;
+	void *buffer = NULL;
+	int ret;
+
+	/*
+	 * Compressed data should not reach sector_size.  And uncompressed data
+	 * should not exceed sector_size.
+	 */
+	if (unlikely(encoded_len >= sector_size || unencoded_len > sector_size)) {
+		error("invalid lzo inlined extent, encoded_len=%llu unencoded_len=%llu blocksize=%u",
+		      encoded_len, unencoded_len, sector_size);
+		return -EUCLEAN;
+	}
+
+	memcpy(&in_len, encoded_data, 4);
+	in_len = le32toh(in_len);
+	if (in_len != encoded_len) {
+		error("invalid lzo header, header len=%u encoded len=%llu",
+		      in_len, encoded_len);
+		return -EIO;
+	}
+
+	memcpy(&in_len, encoded_data + 4, 4);
+	in_len = le32toh(in_len);
+
+	/*
+	 * There should be only one segment for an inlined lzo extent, and
+	 * there should be no padding either.
+	 */
+	if (in_len != encoded_len - 4 * 2) {
+		error("invalid lzo inlined header, segment len=%u encoded_len=%llu",
+		      in_len, encoded_len);
+		return -EUCLEAN;
+	}
+	buffer = calloc(1, sector_size);
+	if (!buffer) {
+		error_mem("lzo output buffer: %m");
+		return -ENOMEM;
+	}
+	out_len = sector_size;
+	ret = lzo1x_decompress_safe((void *)(encoded_data + 4 * 2), in_len,
+				    buffer, &out_len, NULL);
+	if (ret != LZO_E_OK) {
+		error("lzo1x_decompress_safe failed: %d", ret);
+		ret = -EIO;
+		goto out;
+	}
+	memcpy(unencoded_data, buffer, unencoded_len);
+out:
+	free(buffer);
+	return ret;
+}
+
 static int decompress_lzo(const char *encoded_data, u64 encoded_len,
 			  char *unencoded_data, u64 unencoded_len,
 			  unsigned int sector_size)
@@ -1116,8 +1180,21 @@ static int decompress_lzo(const char *encoded_data, u64 encoded_len,
 	uint32_t total_len;
 	size_t in_pos, out_pos;
 
-	if (encoded_len < 4) {
+	/* There should be at least 2 LZO headers, then payload. */
+	if (encoded_len < 4 * 2) {
 		error("lzo header is truncated");
+		return -EIO;
+	}
+	/* Looks like an inlined, pass to dedicated helper. */
+	if (encoded_len < sector_size || unencoded_len < sector_size)
+		return decompress_lzo_inline(encoded_data, encoded_len,
+				unencoded_data, unencoded_len, sector_size);
+
+	/* Everything should be aligned. */
+	if (unlikely(!IS_ALIGNED(encoded_len, sector_size) ||
+		     !IS_ALIGNED(unencoded_len, sector_size))) {
+		error("unaligned lzo extent, encoded_len=%llu unencoded_len=%llu blocksize=%u",
+		      encoded_len, unencoded_len, sector_size);
 		return -EIO;
 	}
 	memcpy(&total_len, encoded_data, 4);
@@ -1155,7 +1232,7 @@ static int decompress_lzo(const char *encoded_data, u64 encoded_len,
 			return -EIO;
 		}
 
-		dst_len = sector_size;
+		dst_len = min_t(u64, sector_size, unencoded_len - out_pos);
 		ret = lzo1x_decompress_safe((void *)(encoded_data + in_pos),
 					    src_len,
 					    (void *)(unencoded_data + out_pos),
@@ -1180,7 +1257,6 @@ static int decompress_and_write(struct btrfs_receive *rctx,
 {
 	int ret = 0;
 	char *unencoded_data;
-	int sector_shift = 0;
 	u64 written = 0;
 
 	unencoded_data = calloc(unencoded_len, 1);
@@ -1214,10 +1290,9 @@ static int decompress_and_write(struct btrfs_receive *rctx,
 	case BTRFS_ENCODED_IO_COMPRESSION_LZO_32K:
 	case BTRFS_ENCODED_IO_COMPRESSION_LZO_64K:
 #if COMPRESSION_LZO
-		sector_shift =
-			compression - BTRFS_ENCODED_IO_COMPRESSION_LZO_4K + 12;
 		ret = decompress_lzo(encoded_data, encoded_len, unencoded_data,
-				     unencoded_len, 1U << sector_shift);
+				     unencoded_len, 1U <<
+				     (compression - BTRFS_ENCODED_IO_COMPRESSION_LZO_4K + 12));
 		if (ret)
 			goto out;
 		break;
@@ -1237,6 +1312,11 @@ static int decompress_and_write(struct btrfs_receive *rctx,
 
 		w = pwrite(rctx->write_fd, unencoded_data + unencoded_offset,
 			   unencoded_file_len - written, offset);
+		if (w == 0) {
+			ret = -EIO;
+			error("writing unencoded data failed (zero bytes written)");
+			goto out;
+		}
 		if (w < 0) {
 			ret = -errno;
 			error("writing unencoded data failed: %m");
@@ -1560,6 +1640,10 @@ static int do_receive(struct btrfs_receive *rctx, const char *tomnt,
 		if (bconf.verbose > BTRFS_BCONF_QUIET)
 			fprintf(stderr, "Chroot to %s\n", dest_dir_full_path);
 		rctx->root_path = strdup("/");
+		if (!rctx->root_path) {
+			ret = -ENOMEM;
+			goto out;
+		}
 		rctx->dest_dir_path = rctx->root_path;
 	} else {
 		/*
@@ -1646,13 +1730,13 @@ static const char * const cmd_receive_usage[] = {
 	"After receiving a subvolume, it is immediately set to",
 	"read-only.",
 	"",
-	OPTLINE("-q|--quiet", "suppress all messages, except errors"),
+	OPTLINE("-q, --quiet", "suppress all messages, except errors"),
 	OPTLINE("-f FILE", "read the stream from FILE instead of stdin"),
-	OPTLINE("-e", "terminate after receiving an <end cmd> marker in the stream. "
+	OPTLINE("-e", "terminate after receiving an \"end cmd\" marker in the stream. "
 		"Without this option the receiver side terminates only in case "
 		"of an error on end of file."),
-	OPTLINE("-C|--chroot", "confine the process to <mount> using chroot"),
-	OPTLINE("-E|--max-errors NERR", "terminate as soon as NERR errors occur while "
+	OPTLINE("-C, --chroot", "confine the process to <mount> using chroot"),
+	OPTLINE("-E, --max-errors NERR", "terminate as soon as NERR errors occur while "
 		"stream processing commands from the stream. "
 		"Default value is 1. A value of 0 means no limit."),
 	OPTLINE("-m ROOTMOUNT", "the root mount point of the destination filesystem. "

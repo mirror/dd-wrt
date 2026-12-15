@@ -53,6 +53,7 @@
 #include "common/help.h"
 #include "common/open-utils.h"
 #include "common/string-utils.h"
+#include "common/path-utils.h"
 #include "common/messages.h"
 #include "cmds/commands.h"
 
@@ -294,9 +295,11 @@ static int copy_one_inline(struct btrfs_root *root, int fd,
 {
 	struct extent_buffer *leaf = path->nodes[0];
 	struct btrfs_file_extent_item *fi;
-	char buf[4096];
+	const u32 blocksize = root->fs_info->sectorsize;
+	char *inbuf;
 	char *outbuf;
 	u64 ram_size;
+	u64 out_buf_len;
 	ssize_t done;
 	unsigned long ptr;
 	int ret;
@@ -304,16 +307,23 @@ static int copy_one_inline(struct btrfs_root *root, int fd,
 	int inline_item_len;
 	int compress;
 
+	inbuf = malloc(blocksize);
+	if (!inbuf) {
+		error_mem(NULL);
+		return -ENOMEM;
+	}
+
 	fi = btrfs_item_ptr(leaf, path->slots[0],
 			    struct btrfs_file_extent_item);
 	ptr = btrfs_file_extent_inline_start(fi);
 	len = btrfs_file_extent_ram_bytes(leaf, fi);
 	inline_item_len = btrfs_file_extent_inline_item_len(leaf, path->slots[0]);
-	read_extent_buffer(leaf, buf, ptr, inline_item_len);
+	read_extent_buffer(leaf, inbuf, ptr, inline_item_len);
 
 	compress = btrfs_file_extent_compression(leaf, fi);
 	if (compress == BTRFS_COMPRESS_NONE) {
-		done = pwrite(fd, buf, len, pos);
+		done = pwrite(fd, inbuf, len, pos);
+		free(inbuf);
 		if (done < len) {
 			error("short inline write, wanted %d, did %zd: %m",
 					len, done);
@@ -323,20 +333,24 @@ static int copy_one_inline(struct btrfs_root *root, int fd,
 	}
 
 	ram_size = btrfs_file_extent_ram_bytes(leaf, fi);
-	outbuf = calloc(1, ram_size);
+	out_buf_len = root->fs_info->sectorsize;
+	outbuf = malloc(out_buf_len);
 	if (!outbuf) {
 		error_mem(NULL);
+		free(inbuf);
 		return -ENOMEM;
 	}
 
-	ret = decompress(root, buf, outbuf, inline_item_len, &ram_size,
+	ret = decompress(root, inbuf, outbuf, inline_item_len, &out_buf_len,
 			 compress);
 	if (ret) {
+		free(inbuf);
 		free(outbuf);
 		return ret;
 	}
 
 	done = pwrite(fd, outbuf, ram_size, pos);
+	free(inbuf);
 	free(outbuf);
 	if (done < ram_size) {
 		error("short compressed inline write, wanted %llu, did %zd: %m",
@@ -780,10 +794,10 @@ static int overwrite_ok(const char * path)
 			return 2;
 
 		if (!warn) {
-			pr_verbose(LOG_DEFAULT, "Skipping existing file %s\n", path);
-			pr_verbose(LOG_DEFAULT, "If you wish to overwrite use -o\n");
+			pr_default("Skipping existing file %s\n", path);
+			pr_default("If you wish to overwrite use -o\n");
 		} else {
-			pr_verbose(LOG_INFO, "Skipping existing file %s\n", path);
+			pr_info("Skipping existing file %s\n", path);
 		}
 
 		warn = 1;
@@ -932,16 +946,14 @@ static int search_dir(struct btrfs_root *root, struct btrfs_key *key,
 
 	leaf = path.nodes[0];
 	while (!leaf) {
-		pr_verbose(LOG_INFO,
-			   "No leaf after search, looking for the next leaf\n");
+		pr_info("No leaf after search, looking for the next leaf\n");
 		ret = next_leaf(root, &path);
 		if (ret < 0) {
 			error("search for next leaf failed: %d", ret);
 			goto out;
 		} else if (ret > 0) {
 			/* No more leaves to search */
-			pr_verbose(LOG_INFO,
-		   "Reached the end of the tree looking for the directory\n");
+			pr_info("Reached the end of the tree looking for the directory\n");
 			ret = 0;
 			goto out;
 		}
@@ -957,8 +969,7 @@ static int search_dir(struct btrfs_root *root, struct btrfs_key *key,
 					goto out;
 				} else if (ret > 0) {
 					/* No more leaves to search */
-					pr_verbose(LOG_INFO,
-		"Reached the end of the tree searching the directory\n");
+					pr_info("Reached the end of the tree searching the directory\n");
 					ret = 0;
 					goto out;
 				}
@@ -986,14 +997,22 @@ static int search_dir(struct btrfs_root *root, struct btrfs_key *key,
 		type = btrfs_dir_ftype(leaf, dir_item);
 		btrfs_dir_item_key_to_cpu(leaf, dir_item, &location);
 
-		/* full path from root of btrfs being restored */
-		snprintf(fs_name, PATH_MAX, "%s/%s", in_dir, filename);
+		/* Full path from root of filesystem being restored. */
+		ret = path_cat_out(fs_name, in_dir, filename);
+		if (ret < 0) {
+			error("invalid file path %s/%s", in_dir, filename);
+			goto out;
+		}
 
 		if (mreg && REG_NOMATCH == regexec(mreg, fs_name, 0, NULL, 0))
 			goto next;
 
-		/* full path from system root */
-		snprintf(path_name, PATH_MAX, "%s%s", output_rootdir, fs_name);
+		/* Full path from system root. */
+		ret = path_cat_out(path_name, output_rootdir, fs_name);
+		if (ret < 0) {
+			error("invalid full path %s%s", output_rootdir, fs_name);
+			goto out;
+		}
 
 		/*
 		 * Restore directories, files, symlinks and metadata.
@@ -1002,7 +1021,7 @@ static int search_dir(struct btrfs_root *root, struct btrfs_key *key,
 			if (!overwrite_ok(path_name))
 				goto next;
 
-			pr_verbose(LOG_INFO, "Restoring %s\n", path_name);
+			pr_info("Restoring %s\n", path_name);
 			if (dry_run)
 				goto next;
 			fd = open(path_name, O_CREAT|O_WRONLY, 0644);
@@ -1068,7 +1087,7 @@ static int search_dir(struct btrfs_root *root, struct btrfs_key *key,
 				location.objectid = BTRFS_FIRST_FREE_OBJECTID;
 			}
 
-			pr_verbose(LOG_INFO, "Restoring %s\n", path_name);
+			pr_info("Restoring %s\n", path_name);
 
 			errno = 0;
 			if (dry_run)
@@ -1108,7 +1127,11 @@ next:
 	}
 
 	if ((restore_metadata || get_xattrs) && !dry_run) {
-		snprintf(path_name, PATH_MAX, "%s%s", output_rootdir, in_dir);
+		ret = path_cat_out(path_name, output_rootdir, in_dir);
+		if (ret < 0) {
+			error("invalid path %s%s", output_rootdir, in_dir);
+			goto out;
+		}
 		fd = open(path_name, O_RDONLY);
 		if (fd < 0) {
 			error("failed to access '%s' to restore metadata/xattrs: %m",
@@ -1143,7 +1166,7 @@ next:
 		}
 	}
 
-	pr_verbose(LOG_INFO, "Done searching %s\n", in_dir);
+	pr_info("Done searching %s\n", in_dir);
 out:
 	btrfs_release_path(&path);
 	return ret;
@@ -1339,15 +1362,15 @@ static const char * const cmd_restore_usage[] = {
 	"Try to restore files from a damaged filesystem (unmounted)",
 	"",
 	"Control:",
-	OPTLINE("-D|--dry-run", "dry run (only list files that would be recovered)"),
-	OPTLINE("-i|--ignore-errors", "ignore errors"),
-	OPTLINE("-o|--overwrite", "overwrite"),
+	OPTLINE("-D, --dry-run", "dry run (only list files that would be recovered)"),
+	OPTLINE("-i, --ignore-errors", "ignore errors"),
+	OPTLINE("-o, --overwrite", "overwrite"),
 	"",
 	"Restoration:",
-	OPTLINE("-m|--metadata", "restore owner, mode and times"),
-	OPTLINE("-S|--symlink", "restore symbolic links"),
-	OPTLINE("-s|--snapshots", "get snapshots"),
-	OPTLINE("-x|--xattr", "restore extended attributes"),
+	OPTLINE("-m, --metadata", "restore owner, mode and times"),
+	OPTLINE("-S, --symlink", "restore symbolic links"),
+	OPTLINE("-s, --snapshots", "get snapshots"),
+	OPTLINE("-x, --xattr", "restore extended attributes"),
 	"",
 	"Filtering:",
 	OPTLINE("--path-regex <regex>", "restore only filenames matching regex, "
@@ -1357,16 +1380,16 @@ static const char * const cmd_restore_usage[] = {
 	"",
 	"Analysis:",
 	OPTLINE("-d", "find dir"),
-	OPTLINE("-l|--list-roots", "list tree roots"),
+	OPTLINE("-l, --list-roots", "list tree roots"),
 	"",
 	"Alternate starting point:",
-	OPTLINE("-f <bytenr>", "filesystem location"),
-	OPTLINE("-r|--root <rootid>", "root objectid"),
-	OPTLINE("-t <bytenr>", "tree location"),
-	OPTLINE("-u|--super <mirror>", "super mirror"),
+	OPTLINE("-f BYTENR", "filesystem location"),
+	OPTLINE("-r, --root ROOTID", "root objectid"),
+	OPTLINE("-t BYTENR", "tree location"),
+	OPTLINE("-u, --super NUMBER", "super mirror"),
 	"",
 	"Other:",
-	OPTLINE("-v|--verbose", "deprecated, alias for global -v option"),
+	OPTLINE("-v, --verbose", "deprecated, alias for global -v option"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_VERBOSE,
 	"",

@@ -476,7 +476,7 @@ static int is_chunk_almost_full(u64 start)
 
 	/*
 	 * if the free space in the chunk is less than %10 of total,
-	 * or not not enough for CoW once, we think the chunk is almost full.
+	 * or not not enough for COW once, we think the chunk is almost full.
 	 */
 	min_free = max_t(u64, (BTRFS_MAX_LEVEL + 1) * gfs_info->nodesize,
 			 div_factor(total, 1));
@@ -1016,7 +1016,18 @@ static int repair_ternary_lowmem(struct btrfs_root *root, u64 dir_ino, u64 ino,
 	int ret = 0;
 
 	/*
-	 * stage shall be one of following valild values:
+	 * We miss an INODE_REF, and we're checking DIR_ITEM and haven't yet
+	 * found the DIR_INDEX, thus there is no reliable index.  Try to locate
+	 * one, this can be slow as we need to locate the DIR_INDEX item from
+	 * the directory.
+	 */
+	if (index == (u64)-1 && (err & INODE_REF_MISSING)) {
+		ret = find_dir_index(root, dir_ino, ino, &index, name, name_len, filetype);
+		if (ret < 0)
+			err |= DIR_INDEX_MISSING;
+	}
+	/*
+	 * stage shall be one of following valid values:
 	 *	0: Fine, nothing to do.
 	 *	1: One of three is wrong, so add missing one.
 	 *	2: Two of three is wrong, so delete existed one.
@@ -1028,7 +1039,7 @@ static int repair_ternary_lowmem(struct btrfs_root *root, u64 dir_ino, u64 ino,
 	if (err & (INODE_REF_MISSING))
 		stage++;
 
-	/* stage must be smllarer than 3 */
+	/* Stage must be smaller than 3. */
 	UASSERT(stage < 3);
 
 	trans = btrfs_start_transaction(root, 1);
@@ -2082,8 +2093,8 @@ static int check_file_extent_inline(struct btrfs_root *root,
  * Return 0 if no error occurred.
  */
 static int check_file_extent(struct btrfs_root *root, struct btrfs_path *path,
-			     unsigned int nodatasum, u64 isize, u64 *size,
-			     u64 *end)
+			     unsigned int nodatasum, u64 isize, u32 mode,
+			     u64 *size, u64 *end)
 {
 	struct btrfs_file_extent_item *fi;
 	struct btrfs_key fkey;
@@ -2108,6 +2119,14 @@ static int check_file_extent(struct btrfs_root *root, struct btrfs_path *path,
 	fi = btrfs_item_ptr(node, slot, struct btrfs_file_extent_item);
 	extent_type = btrfs_file_extent_type(node, fi);
 
+	/* Only regular and symlink can have file extents. */
+	if (is_valid_imode(mode) && !S_ISREG(mode) && !S_ISLNK(mode)) {
+		err |= FILE_EXTENT_ERROR;
+		error("root %llu ino %llu should not have file extent",
+		      btrfs_root_id(root), fkey.objectid);
+		return err;
+	}
+
 	/* Check extent type */
 	if (extent_type != BTRFS_FILE_EXTENT_REG &&
 	    extent_type != BTRFS_FILE_EXTENT_PREALLOC &&
@@ -2115,6 +2134,13 @@ static int check_file_extent(struct btrfs_root *root, struct btrfs_path *path,
 		err |= FILE_EXTENT_ERROR;
 		error("root %llu EXTENT_DATA[%llu %llu] type bad",
 		      root->objectid, fkey.objectid, fkey.offset);
+		return err;
+	}
+
+	if (S_ISLNK(mode) && extent_type != BTRFS_FILE_EXTENT_INLINE) {
+		err |= FILE_EXTENT_ERROR;
+		error("root %llu ino %llu should not have regular/prealloc file extent",
+		      root->objectid, fkey.objectid);
 		return err;
 	}
 
@@ -2514,7 +2540,7 @@ static int repair_inode_nlinks_lowmem(struct btrfs_root *root,
 	}
 
 	btrfs_release_path(path);
-	/* if refs is 0, put it into lostfound */
+	/* If refs is 0, put it into lost+found. */
 	if (ref_count == 0) {
 		ret = link_inode_to_lostfound(trans, root, path, ino, namebuf,
 					      name_len, filetype, &ref_count);
@@ -2796,20 +2822,19 @@ static int check_inode_item(struct btrfs_root *root, struct btrfs_path *path)
 			err |= ret;
 			break;
 		case BTRFS_EXTENT_DATA_KEY:
-			if (dir) {
-				warning("root %llu DIR INODE[%llu] shouldn't EXTENT_DATA[%llu %llu]",
-					root->objectid, inode_id, key.objectid,
-					key.offset);
-			}
-			ret = check_file_extent(root, path, nodatasum, isize,
+			ret = check_file_extent(root, path, nodatasum, isize, mode,
 						&extent_size, &extent_end);
 			err |= ret;
 			break;
 		case BTRFS_XATTR_ITEM_KEY:
+		case BTRFS_VERITY_DESC_ITEM_KEY:
+		case BTRFS_VERITY_MERKLE_ITEM_KEY:
 			break;
+
 		default:
-			error("ITEM[%llu %u %llu] UNKNOWN TYPE",
-			      key.objectid, key.type, key.offset);
+			error("ITEM[%llu %u %llu] UNKNOWN TYPE in leaf %llu",
+			      key.objectid, key.type, key.offset, node->start);
+			err |= UNKNOWN_KEY;
 		}
 	}
 
@@ -3038,6 +3063,7 @@ static int check_extent_inline_ref(struct extent_buffer *eb,
 	case BTRFS_EXTENT_DATA_REF_KEY:
 	case BTRFS_SHARED_BLOCK_REF_KEY:
 	case BTRFS_SHARED_DATA_REF_KEY:
+	case BTRFS_EXTENT_OWNER_REF_KEY:
 		ret = 0;
 		break;
 	default:
@@ -3132,7 +3158,7 @@ static int check_tree_block_ref(struct btrfs_root *root,
 		/*
 		 * Due to the feature of shared tree blocks, if the upper node
 		 * is a fs root or shared node, the extent of checked node may
-		 * not be updated until the next CoW.
+		 * not be updated until the next COW.
 		 */
 		if (nrefs)
 			strict = should_check_extent_strictly(root, nrefs,
@@ -3275,7 +3301,7 @@ out:
  * If @err contains BACKREF_MISSING then add extent of the
  * file_extent_data_item.
  *
- * Returns error bits after reapir.
+ * Returns error bits after repair.
  */
 static int repair_extent_data_item(struct btrfs_root *root,
 				   struct btrfs_path *pathp,
@@ -3648,7 +3674,7 @@ out:
 }
 
 /*
- * Check a block group item with its referener (chunk) and its used space
+ * Check a block group item with its referencer (chunk) and its used space
  * with extent/metadata item
  */
 static int check_block_group_item(struct extent_buffer *eb, int slot)
@@ -4505,7 +4531,7 @@ static int check_extent_item(struct btrfs_path *path)
 	if (item_size < sizeof(*ei)) {
 		/*
 		 * COMPAT_EXTENT_TREE_V0 case, but it's already a super
-		 * old thing when on disk format is still un-determined.
+		 * old thing when on disk format is still undetermined.
 		 * No need to care about it anymore
 		 */
 		error("unsupported COMPAT_EXTENT_TREE_V0 detected");
@@ -4629,6 +4655,12 @@ next:
 	case BTRFS_SHARED_DATA_REF_KEY:
 		parent = offset;
 		tmp_err |= check_shared_data_backref(offset, key.objectid);
+		break;
+	case BTRFS_EXTENT_OWNER_REF_KEY:
+		/*
+		 * This is showing the initial owner for SIMPLE QUOTA.
+		 * It will be handled by qgroup check, skip it here.
+		 */
 		break;
 	default:
 		error("extent[%llu %d %llu] has unknown ref type: %d",
@@ -5569,9 +5601,16 @@ static int check_btrfs_root(struct btrfs_root *root, int check_all)
 	 * If this tree is a subvolume (not a reloc tree) and has no refs, there
 	 * should be an orphan item for it, or this subvolume will never be deleted.
 	 */
-	if (btrfs_root_refs(root_item) == 0 && is_fstree(btrfs_root_id(root))) {
-		if (!has_orphan_item(root->fs_info->tree_root,
-				     btrfs_root_id(root))) {
+	if (btrfs_root_refs(root_item) == 0 && is_fstree(btrfs_root_id(root)) &&
+	    !has_orphan_item(root->fs_info->tree_root, btrfs_root_id(root))) {
+		bool repaired = false;
+
+		if (opt_check_repair) {
+			ret = repair_subvol_orphan_item(root->fs_info, btrfs_root_id(root));
+			if (!ret)
+				repaired = true;
+		}
+		if (!repaired) {
 			error("missing orphan item for root %lld", btrfs_root_id(root));
 			err |= REFERENCER_MISSING;
 		}
@@ -5832,8 +5871,7 @@ next:
 out:
 	btrfs_release_path(&path);
 	if (found_free_ino_cache)
-		pr_verbose(LOG_DEFAULT,
-			   "deprecated inode cache can be removed by 'btrfs rescue clear-ino-cache'\n");
+		pr_default("deprecated inode cache can be removed by 'btrfs rescue clear-ino-cache'\n");
 	return err;
 }
 

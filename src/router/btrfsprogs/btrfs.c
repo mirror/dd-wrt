@@ -41,8 +41,8 @@ static const char * const btrfs_cmd_group_usage[] = {
 	"\n"
 	"Global options:\n"
 	"  --format <format> if supported, print subcommand output in that format (text, json)\n"
-	"  -v|--verbose      increase verbosity of the subcommand\n"
-	"  -q|--quiet        print only errors\n"
+	"  -v, --verbose      increase verbosity of the subcommand\n"
+	"  -q, --quiet        print only errors\n"
 	"  --log <level>     set log level (default, info, verbose, debug, quiet)\n"
 	"  --dry-run         if supported, do not do any active/changing actions\n"
 	"\n"
@@ -305,6 +305,7 @@ static int handle_global_options(int argc, char **argv)
 		{ NULL, 0, NULL, 0}
 	};
 	int shift;
+	int ret;
 
 	if (argc == 0)
 		return 0;
@@ -328,7 +329,11 @@ static int handle_global_options(int argc, char **argv)
 			handle_log_level(optarg);
 			break;
 		case GETOPT_VAL_PARAM:
-			bconf_save_param(optarg);
+			ret = bconf_save_param(optarg);
+			if (ret) {
+				error_mem("config param %s", optarg);
+				exit(1);
+			}
 			break;
 		case GETOPT_VAL_DRY_RUN:
 			bconf_set_dry_run();

@@ -1214,8 +1214,8 @@ static int do_convert(const char *devname, u32 convert_flags, u32 nodesize,
 	if ((features->compat_ro_flags & BTRFS_FEATURE_COMPAT_RO_BLOCK_GROUP_TREE) &&
 	    (!(features->incompat_flags & BTRFS_FEATURE_INCOMPAT_NO_HOLES) ||
 	     !(features->compat_ro_flags & BTRFS_FEATURE_COMPAT_RO_FREE_SPACE_TREE))) {
-		error("block group tree requires no-holes and free-space-tree features");
-		goto fail;
+		warning("disabling block-group-tree feature due to missing no-holes and free-space-tree features");
+		features->compat_ro_flags &= ~BTRFS_FEATURE_COMPAT_RO_BLOCK_GROUP_TREE;
 	}
 	fd = open(devname, O_RDWR);
 	if (fd < 0) {
@@ -1860,18 +1860,18 @@ static const char * const convert_usage[] = {
 	"In-place conversion from other filesystems to BTRFS",
 	"",
 	"Options:",
-	OPTLINE("-d|--no-datasum", "disable data checksum, sets NODATASUM"),
-	OPTLINE("-i|--no-xattr", "ignore xattrs and ACLs"),
-	OPTLINE("-n|--no-inline", "disable inlining of small files to metadata"),
+	OPTLINE("-d, --no-datasum", "disable data checksum, sets NODATASUM"),
+	OPTLINE("-i, --no-xattr", "ignore xattrs and ACLs"),
+	OPTLINE("-n, --no-inline", "disable inlining of small files to metadata"),
 	OPTLINE("--csum TYPE", ""),
 	OPTLINE("--checksum TYPE", "checksum algorithm to use (default: crc32c)"),
-	OPTLINE("-N|--nodesize SIZE", "set filesystem metadata nodesize"),
-	OPTLINE("-r|--rollback", "roll back to the original filesystem"),
-	OPTLINE("-l|--label LABEL", "set filesystem label"),
-	OPTLINE("-L|--copy-label", "use label from converted filesystem"),
+	OPTLINE("-N, --nodesize SIZE", "set filesystem metadata nodesize"),
+	OPTLINE("-r, --rollback", "roll back to the original filesystem"),
+	OPTLINE("-l, --label LABEL", "set filesystem label"),
+	OPTLINE("-L, --copy-label", "use label from converted filesystem"),
 	OPTLINE("--uuid SPEC", "new, copy or user-defined conforming UUID"),
-	OPTLINE("-p|--progress", "show converting progress (default)"),
-	OPTLINE("-O|--features LIST", "comma separated list of filesystem features"),
+	OPTLINE("-p, --progress", "show converting progress (default)"),
+	OPTLINE("-O, --features LIST", "comma separated list of filesystem features"),
 	OPTLINE("--no-progress", "show only overview, not the detailed progress"),
 	"",
 	"General:",
@@ -1984,6 +1984,11 @@ int BOX_MAIN(convert)(int argc, char *argv[])
 			case 'O': {
 				char *orig = strdup(optarg);
 				char *tmp = orig;
+
+				if (!orig) {
+					error_mem(NULL);
+					exit(1);
+				}
 
 				tmp = btrfs_parse_fs_features(tmp, &features);
 				if (tmp) {

@@ -110,11 +110,11 @@ static void print_df_by_type(int fd, unsigned int unit_mode) {
 			if (ret < 0)
 				continue;
 			if (i == 0)
-				pr_verbose(LOG_INFO, "%c%s:\n", toupper(types[ti][0]), types[ti] + 1);
+				pr_info("%c%s:\n", toupper(types[ti][0]), types[ti] + 1);
 			if (strcmp(files[i], "bg_reclaim_threshold") == 0)
-				pr_verbose(LOG_INFO, "  %-24s  %14llu%%\n", files[i], tmp);
+				pr_info("  %-24s  %14llu%%\n", files[i], tmp);
 			else
-				pr_verbose(LOG_INFO, "  %-24s %16s\n", files[i], pretty_size_mode(tmp, unit_mode));
+				pr_info("  %-24s %16s\n", files[i], pretty_size_mode(tmp, unit_mode));
 		}
 	}
 }
@@ -130,7 +130,7 @@ static void print_df_text(int fd, struct btrfs_ioctl_space_args *sargs, unsigned
 		unusable = device_get_zone_unusable(fd, sp->flags);
 		ok = (unusable != DEVICE_ZONE_UNUSABLE_UNKNOWN);
 
-		pr_verbose(LOG_DEFAULT, "%s, %s: total=%s, used=%s%s%s\n",
+		pr_default("%s, %s: total=%s, used=%s%s%s\n",
 			btrfs_group_type_str(sp->flags),
 			btrfs_group_profile_str(sp->flags),
 			pretty_size_mode(sp->total_bytes, unit_mode),
@@ -313,7 +313,7 @@ static void print_devices(struct btrfs_fs_devices *fs_devices,
 
 	list_sort(NULL, all_devices, cmp_device_id);
 	list_for_each_entry(device, all_devices, dev_list) {
-		pr_verbose(LOG_DEFAULT, "\tdevid %4llu size %s used %s path %s\n",
+		pr_default("\tdevid %4llu size %s used %s path %s\n",
 		       device->devid,
 		       pretty_size_mode(device->total_bytes, unit_mode),
 		       pretty_size_mode(device->bytes_used, unit_mode),
@@ -338,19 +338,18 @@ static void print_one_uuid(struct btrfs_fs_devices *fs_devices,
 	device = list_entry(fs_devices->devices.next, struct btrfs_device,
 			    dev_list);
 	if (device->label && device->label[0])
-		pr_verbose(LOG_DEFAULT, "Label: '%s' ", device->label);
+		pr_default("Label: '%s' ", device->label);
 	else
-		pr_verbose(LOG_DEFAULT, "Label: none ");
+		pr_default("Label: none ");
 
 	total = device->total_devs;
-	pr_verbose(LOG_DEFAULT, " uuid: %s\n\tTotal devices %llu FS bytes used %s\n", uuidbuf,
+	pr_default(" uuid: %s\n\tTotal devices %llu FS bytes used %s\n", uuidbuf,
 	       total, pretty_size_mode(device->super_bytes_used, unit_mode));
 
 	print_devices(fs_devices, &devs_found, unit_mode);
 
-	if (devs_found < total) {
-		pr_verbose(LOG_DEFAULT, "\t*** Some devices missing\n");
-	}
+	if (devs_found < total)
+		pr_default("\t*** Some devices missing\n");
 }
 
 /* adds up all the used spaces as reported by the space info ioctl
@@ -383,35 +382,38 @@ static int print_one_fs(struct btrfs_ioctl_fs_info_args *fs_info,
 
 	uuid_unparse(fs_info->fsid, uuidbuf);
 	if (label && *label)
-		pr_verbose(LOG_DEFAULT, "Label: '%s' ", label);
+		pr_default("Label: '%s' ", label);
 	else
-		pr_verbose(LOG_DEFAULT, "Label: none ");
+		pr_default("Label: none ");
 
-	pr_verbose(LOG_DEFAULT, " uuid: %s\n\tTotal devices %llu FS bytes used %s\n", uuidbuf,
+	pr_default(" uuid: %s\n\tTotal devices %llu FS bytes used %s\n", uuidbuf,
 			fs_info->num_devices,
 			pretty_size_mode(calc_used_bytes(space_info),
 					 unit_mode));
 
 	for (i = 0; i < fs_info->num_devices; i++) {
-		char *canonical_path;
+		char *canonical_path, *path;
 
 		tmp_dev_info = (struct btrfs_ioctl_dev_info_args *)&dev_info[i];
 
 		/* Add check for missing devices even mounted */
 		fd = open((char *)tmp_dev_info->path, O_RDONLY);
 		if (fd < 0) {
-			pr_verbose(LOG_DEFAULT, "\tdevid %4llu size 0 used 0 path %s MISSING\n",
+			pr_default("\tdevid %4llu size 0 used 0 path %s MISSING\n",
 					tmp_dev_info->devid, tmp_dev_info->path);
 			continue;
 
 		}
 		close(fd);
 		canonical_path = path_canonicalize((char *)tmp_dev_info->path);
-		pr_verbose(LOG_DEFAULT, "\tdevid %4llu size %s used %s path %s\n",
+		if (!canonical_path)
+			path = (char *)tmp_dev_info->path;
+		else
+			path = canonical_path;
+		pr_default("\tdevid %4llu size %s used %s path %s\n",
 			tmp_dev_info->devid,
 			pretty_size_mode(tmp_dev_info->total_bytes, unit_mode),
-			pretty_size_mode(tmp_dev_info->bytes_used, unit_mode),
-			canonical_path);
+			pretty_size_mode(tmp_dev_info->bytes_used, unit_mode), path);
 
 		free(canonical_path);
 	}
@@ -467,7 +469,7 @@ static int btrfs_scan_kernel(void *search, unsigned unit_mode)
 		if ((fd != -1) && !get_df(fd, &space_info_arg)) {
 			/* Put space between filesystem entries for readability. */
 			if (found != 0)
-				pr_verbose(LOG_DEFAULT, "\n");
+				pr_default("\n");
 
 			print_one_fs(&fs_info_arg, dev_info_arg,
 				     space_info_arg, label, unit_mode);
@@ -719,8 +721,8 @@ static const char * const cmd_filesystem_show_usage[] = {
 	"btrfs filesystem show [options] [<path>|<uuid>|<device>|label]",
 	"Show the structure of a filesystem",
 	"",
-	OPTLINE("-d|--all-devices", "show only disks under /dev containing btrfs filesystem"),
-	OPTLINE("-m|--mounted", "show only mounted btrfs"),
+	OPTLINE("-d, --all-devices", "show only disks under /dev containing btrfs filesystem"),
+	OPTLINE("-m, --mounted", "show only mounted btrfs"),
 	HELPINFO_UNITS_LONG,
 	"",
 	"If no argument is given, structure of all present filesystems is shown.",
@@ -880,7 +882,7 @@ devs_only:
 	list_for_each_entry(fs_devices, &all_uuids, fs_list) {
 		/* Put space between filesystem entries for readability. */
 		if (needs_newline)
-			pr_verbose(LOG_DEFAULT, "\n");
+			pr_default("\n");
 
 		print_one_uuid(fs_devices, unit_mode);
 		needs_newline = true;
@@ -948,7 +950,7 @@ static const char * const cmd_filesystem_defrag_usage[] = {
 	"",
 	OPTLINE("-r", "defragment files recursively"),
 	OPTLINE("-c[zlib,lzo,zstd]", "compress the file while defragmenting, optional parameter (no space in between)"),
-	OPTLINE("-L|--level level", "use given compression level if enabled (zlib: 1..9, zstd: -15..15, and 0 selects the default level)"),
+	OPTLINE("-L, --level level", "use given compression level if enabled (zlib: 1..9, zstd: -15..15, and 0 selects the default level)"),
 	OPTLINE("--nocomp", "don't compress while defragmenting (uncompress if needed)"),
 	OPTLINE("-f", "flush data to disk immediately after defragmenting"),
 	OPTLINE("-s start", "defragment only from byte onward"),
@@ -1017,7 +1019,7 @@ static int defrag_callback(const char *fpath, const struct stat *sb,
 	int fd = 0;
 
 	if ((typeflag == FTW_F) && S_ISREG(sb->st_mode)) {
-		pr_verbose(LOG_INFO, "%s\n", fpath);
+		pr_info("%s\n", fpath);
 		fd = open(fpath, defrag_open_mode);
 		if (fd < 0) {
 			goto error;
@@ -1058,7 +1060,7 @@ static int cmd_filesystem_defrag(const struct cmd_struct *cmd,
 	bool opt_nocomp = false;
 
 	/*
-	 * Kernel 4.19+ supports defragmention of files open read-only,
+	 * Kernel 4.19+ supports defragmentation of files open read-only,
 	 * otherwise it's an ETXTBSY error
 	 */
 	if (get_running_kernel_version() < KERNEL_VERSION(4,19,0))
@@ -1251,7 +1253,7 @@ static int cmd_filesystem_defrag(const struct cmd_struct *cmd,
 			/* errors are handled in the callback */
 			ret = 0;
 		} else {
-			pr_verbose(LOG_INFO, "%s\n", argv[i]);
+			pr_info("%s\n", argv[i]);
 			ret = defrag_range_in_steps(fd, &st);
 			defrag_err = errno;
 			if (ret && defrag_err == ENOTTY) {
@@ -1440,7 +1442,7 @@ static bool check_offline_resize_args(const char *path, const char *amount,
 		warning("the new size %lld (%s) is < 256MiB, this may be rejected by kernel",
 			new_size, pretty_size_mode(new_size, UNITS_DEFAULT));
 
-	pr_verbose(LOG_DEFAULT, "Resize from %s to %s\n",
+	pr_default("Resize from %s to %s\n",
 		   pretty_size_mode(old_size, UNITS_DEFAULT),
 		   pretty_size_mode(new_size, UNITS_DEFAULT));
 	return true;
@@ -1540,7 +1542,7 @@ static int check_resize_args(const char *amount, const char *path, u64 *devid_re
 	/* Cancel does not need to determine the device number. */
 	if (args.is_cancel) {
 		/* Different format, print and exit */
-		pr_verbose(LOG_DEFAULT, "Request to cancel resize\n");
+		pr_default("Request to cancel resize\n");
 		goto out;
 	}
 
@@ -1615,7 +1617,7 @@ static int check_resize_args(const char *amount, const char *path, u64 *devid_re
 			new_size, pretty_size_mode(new_size, UNITS_DEFAULT));
 	}
 
-	pr_verbose(LOG_DEFAULT, "Resize device id %llu (%s) from %s to %s\n", args.devid,
+	pr_default("Resize device id %llu (%s) from %s to %s\n", args.devid,
 		di_args[dev_idx].path,
 		pretty_size_mode(di_args[dev_idx].total_bytes, UNITS_DEFAULT),
 		res_str);
@@ -1772,7 +1774,7 @@ static int cmd_filesystem_label(const struct cmd_struct *cmd,
 
 		ret = get_label(argv[optind], label);
 		if (!ret)
-			pr_verbose(LOG_DEFAULT, "%s\n", label);
+			pr_default("%s\n", label);
 
 		return ret;
 	}
@@ -1806,13 +1808,17 @@ static const char * const cmd_filesystem_mkswapfile_usage[] = {
         "Create a new file that's suitable and formatted as a swapfile. Default",
         "size is 2GiB, minimum size is 40KiB.",
 	"",
-	OPTLINE("-s|--size SIZE", "create file of SIZE (accepting k/m/g/e/p suffix)"),
-	OPTLINE("-U|--uuid UUID", "specify UUID to use, or a special value: clear (all zeros), random, time (time-based random)"),
+	OPTLINE("-p, --pagesize SIZE", "specify page size (k/m/g/e/p suffix), default is from running kernel, must be power of two, 4K..64K"),
+	OPTLINE("-s, --size SIZE", "create file of SIZE (accepting k/m/g/e/p suffix)"),
+	OPTLINE("-U, --uuid UUID", "specify UUID to use, or a special value: clear (all zeros), random, time (time-based random)"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_VERBOSE,
 	HELPINFO_INSERT_QUIET,
 	NULL
 };
+
+#define MKSWAPFILE_PAGE_MIN				SZ_4K
+#define MKSWAPFILE_PAGE_MAX				SZ_64K
 
 /*
  * Swap signature in the first 4KiB, v2, no label:
@@ -1825,32 +1831,28 @@ static const char * const cmd_filesystem_mkswapfile_usage[] = {
  *               uuid 8B
  * 00000ff0 .. = 00 00 00 00 00 00 53 57  41 50 53 50 41 43 45 32
  *                                  S  W   A  P  S  P  A  C  E  2
+ *
+ * The signature is at the last 16 bytes of the page-sized block.
+ *
+ * 0x400             0x01
+ * 0x404  .. 0x407   number of pages (little-endian)
+ * 0x408  .. 0x40b   number of bad pages (unused)
+ * 0x40c  .. 0x42b   UUID
+ * ...
+ * 0x??f6 .. 0x??ff  signature
  */
-static int write_swap_signature(int fd, u32 page_count, const uuid_t uuid)
+static int write_swap_signature(int fd, u32 page_size, u32 page_count, const uuid_t uuid)
 {
 	int ret;
-	static unsigned char swap[SZ_4K] = {
-		[0x400] = 0x01,
-		/* 0x404 .. 0x407 number of pages (little-endian) */
-		/* 0x408 .. 0x40b number of bad pages (unused) */
-		/* 0x40c .. 0x42b UUID */
-		/* Last bytes of the page */
-		[0xff6] = 'S',
-		[0xff7] = 'W',
-		[0xff8] = 'A',
-		[0xff9] = 'P',
-		[0xffa] = 'S',
-		[0xffb] = 'P',
-		[0xffc] = 'A',
-		[0xffd] = 'C',
-		[0xffe] = 'E',
-		[0xfff] = '2',
-	};
+	static const char signature[] = "SWAPSPACE2";
+	static unsigned char swap[MKSWAPFILE_PAGE_MAX] = { 0 };
 	u32 *pages = (u32 *)&swap[0x404];
 
+	swap[0x400] = 0x01;
 	*pages = cpu_to_le32(page_count);
 	memcpy(&swap[0x40c], uuid, 16);
-	ret = pwrite(fd, swap, SZ_4K, 0);
+	memcpy(swap + page_size - strlen(signature), signature, strlen(signature));
+	ret = pwrite(fd, swap, page_size, 0);
 
 	return ret;
 }
@@ -1863,23 +1865,43 @@ static int cmd_filesystem_mkswapfile(const struct cmd_struct *cmd, int argc, cha
 	unsigned long flags;
 	u64 size = SZ_2G;
 	u64 page_count;
+	u32 page_size;
+	const u32 system_page_size = getpagesize();
 	uuid_t uuid;
 
 	uuid_generate(uuid);
+	page_size = system_page_size;
+
 	optind = 0;
 	while (1) {
 		int c;
 		static const struct option long_options[] = {
+			{ "pagesize", required_argument, NULL, 'p' },
 			{ "size", required_argument, NULL, 's' },
 			{ "uuid", required_argument, NULL, 'U' },
 			{ NULL, 0, NULL, 0 }
 		};
 
-		c = getopt_long(argc, argv, "s:U:", long_options, NULL);
+		c = getopt_long(argc, argv, "p:s:U:", long_options, NULL);
 		if (c < 0)
 			break;
 
 		switch (c) {
+		case 'p':
+			page_size = arg_strtou64_with_suffix(optarg);
+			/*
+			 * Mkswap allows creating from 2K to 1M (or larger values),
+			 * but common hardware supports 4K-64K pages.
+			 */
+			if (page_size < MKSWAPFILE_PAGE_MIN || page_size > MKSWAPFILE_PAGE_MAX) {
+				error("page size %u out of range [4K, 64K]", page_size);
+				return 1;
+			}
+			if (!is_power_of_two_u64(page_size)) {
+				error("page size %u not power of two", page_size);
+				return 1;
+			}
+			break;
 		case 's':
 			size = arg_strtou64_with_suffix(optarg);
 			/* Minimum limit reported by mkswap */
@@ -1912,7 +1934,7 @@ static int cmd_filesystem_mkswapfile(const struct cmd_struct *cmd, int argc, cha
 		return 1;
 
 	fname = argv[optind];
-	pr_verbose(LOG_INFO, "create file %s with mode 0600\n", fname);
+	pr_info("create file %s with mode 0600\n", fname);
 	fd = open(fname, O_RDWR | O_CREAT | O_EXCL, 0600);
 	if (fd < 0) {
 		error("cannot create new swapfile: %m");
@@ -1924,7 +1946,7 @@ static int cmd_filesystem_mkswapfile(const struct cmd_struct *cmd, int argc, cha
 		ret = 1;
 		goto out;
 	}
-	pr_verbose(LOG_INFO, "set NOCOW attribute\n");
+	pr_info("set NOCOW attribute\n");
 	flags = FS_NOCOW_FL;
 	ret = ioctl(fd, FS_IOC_SETFLAGS, &flags);
 	if (ret < 0) {
@@ -1932,7 +1954,7 @@ static int cmd_filesystem_mkswapfile(const struct cmd_struct *cmd, int argc, cha
 		ret = 1;
 		goto out;
 	}
-	page_count = size / SZ_4K;
+	page_count = size / page_size;
 	if (page_count <= 10) {
 		error("file too short");
 		ret = 1;
@@ -1945,24 +1967,29 @@ static int cmd_filesystem_mkswapfile(const struct cmd_struct *cmd, int argc, cha
 		ret = 1;
 		goto out;
 	}
-	size = round_down(size, SZ_4K);
-	pr_verbose(LOG_INFO, "fallocate to size %llu, page size %u, %llu pages\n",
-			size, SZ_4K, page_count);
+	size = round_down(size, page_size);
+	pr_info("fallocate to size %llu, page size %u, %llu pages\n",
+			size, page_size, page_count);
 	ret = fallocate(fd, 0, 0, size);
 	if (ret < 0) {
 		error("cannot fallocate file: %m");
 		ret = 1;
 		goto out;
 	}
-	pr_verbose(LOG_INFO, "write swap signature\n");
-	ret = write_swap_signature(fd, page_count, uuid);
+	pr_info("write swap signature\n");
+	ret = write_swap_signature(fd, page_size, page_count, uuid);
 	if (ret < 0) {
 		error("cannot write swap signature: %m");
 		ret = 1;
 		goto out;
 	}
-	pr_verbose(LOG_DEFAULT, "create swapfile %s size %s (%llu)\n",
-			fname, pretty_size_mode(size, UNITS_HUMAN), size);
+	if (page_size != system_page_size)
+		pr_default("NOTE: specified page size %u different from system value %u\n",
+			   page_size, system_page_size);
+
+	pr_default("create swapfile %s size %s (%llu) page size %u\n",
+			fname, pretty_size_mode(size, UNITS_HUMAN), size,
+			page_size);
 out:
 	close(fd);
 
@@ -1974,7 +2001,7 @@ static const char * const cmd_filesystem_commit_stats_usage[] = {
 	"btrfs filesystem commit-stats <file>",
 	"Print number of commits and time stats since mount",
 	"",
-	OPTLINE("-z|--reset", "print stats and reset 'max_commit_ms' (needs root)"),
+	OPTLINE("-z, --reset", "print stats and reset 'max_commit_ms' (needs root)"),
 	NULL
 };
 
@@ -2043,10 +2070,10 @@ static int cmd_filesystem_commit_stats(const struct cmd_struct *cmd, int argc, c
 		char fsid_str[BTRFS_UUID_UNPARSED_SIZE];
 
 		uuid_unparse(fsid, fsid_str);
-		pr_verbose(LOG_DEFAULT, "UUID: %s\n", fsid_str);
+		pr_default("UUID: %s\n", fsid_str);
 	}
 	ptr = buf;
-	pr_verbose(LOG_DEFAULT, "Commit stats since mount:\n");
+	pr_default("Commit stats since mount:\n");
 	while (1) {
 		const char *units = NULL;
 
@@ -2063,12 +2090,12 @@ static int cmd_filesystem_commit_stats(const struct cmd_struct *cmd, int argc, c
 			}
 		}
 		/* Print unknown as-is */
-		pr_verbose(LOG_DEFAULT, "  %-28s", tmp);
+		pr_default("  %-28s", tmp);
 
 		tmp = strtok_r(ptr, " \n", &savepos);
 		if (!tmp)
 			break;
-		pr_verbose(LOG_DEFAULT, "%8s%s", tmp, (units ?: ""));
+		pr_default("%8s%s", tmp, (units ?: ""));
 		putchar('\n');
 	}
 
@@ -2078,7 +2105,7 @@ static int cmd_filesystem_commit_stats(const struct cmd_struct *cmd, int argc, c
 		if (ret < 0)
 			warning("cannot reset stats: %m");
 		else
-			pr_verbose(LOG_DEFAULT, "NOTE: Max commit duration has been reset\n");
+			pr_default("NOTE: Max commit duration has been reset\n");
 	}
 
 out:

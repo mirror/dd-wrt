@@ -20,15 +20,16 @@
 #include "kernel-shared/disk-io.h"
 #include "kernel-shared/uuid-tree.h"
 #include "kernel-shared/transaction.h"
-#include "common/root-tree-utils.h"
 #include "common/messages.h"
+#include "common/reproducible.h"
+#include "common/root-tree-utils.h"
 
 int btrfs_make_root_dir(struct btrfs_trans_handle *trans,
 			struct btrfs_root *root, u64 objectid)
 {
 	int ret;
 	struct btrfs_inode_item inode_item;
-	time_t now = time(NULL);
+	time_t now = reproducible_now();
 
 	memset(&inode_item, 0, sizeof(inode_item));
 	btrfs_set_stack_inode_generation(&inode_item, trans->transid);
@@ -102,6 +103,16 @@ int btrfs_make_subvolume(struct btrfs_trans_handle *trans, u64 objectid,
 	if (ret < 0)
 		goto error;
 
+	if (objectid != BTRFS_DATA_RELOC_TREE_OBJECTID) {
+		time_t now = time(NULL);
+		uuid_t uuid;
+
+		uuid_generate(uuid);
+		memcpy(root->root_item.uuid, uuid, BTRFS_UUID_SIZE);
+		btrfs_set_stack_timespec_sec(&root->root_item.otime, now);
+		btrfs_set_stack_timespec_sec(&root->root_item.ctime, now);
+	}
+
 	btrfs_set_stack_inode_flags(&root->root_item.inode,
 				    BTRFS_INODE_ROOT_ITEM_INIT);
 
@@ -119,7 +130,7 @@ error:
 }
 
 /*
- * Link subvoume @subvol as @name under directory inode @parent_dir of
+ * Link subvolume @subvol as @name under directory inode @parent_dir of
  * subvolume @parent_root.
  */
 int btrfs_link_subvolume(struct btrfs_trans_handle *trans,
@@ -136,7 +147,10 @@ int btrfs_link_subvolume(struct btrfs_trans_handle *trans,
 	u32 imode;
 	int ret;
 
-	UASSERT(namelen && namelen <= BTRFS_NAME_LEN);
+	if (namelen <= 0 || namelen > BTRFS_NAME_LEN) {
+		error("invalidate name length %d", namelen);
+		return -EINVAL;
+	}
 
 	/* Make sure @parent_dir is a directory. */
 	key.objectid = parent_dir;
@@ -280,7 +294,10 @@ static int rescan_subvol_uuid(struct btrfs_trans_handle *trans,
 	}
 	/* The uuid is not set, regenerate one. */
 	if (uuid_is_null(subvol->root_item.uuid)) {
-		uuid_generate(subvol->root_item.uuid);
+		reproducible_uuid_generate(fs_info->super_copy->fsid,
+					   REPRODUCIBLE_UUID_ROLE_SUBVOL,
+					   subvol_key->objectid,
+					   subvol->root_item.uuid);
 		ret = btrfs_update_root(trans, fs_info->tree_root, &subvol->root_key,
 					&subvol->root_item);
 		if (ret < 0) {

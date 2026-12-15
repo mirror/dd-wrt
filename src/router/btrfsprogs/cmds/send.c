@@ -185,16 +185,15 @@ out:
 
 static int add_clone_source(struct btrfs_send *sctx, u64 root_id)
 {
-	void *tmp;
+	u64 *tmp;
 
-	tmp = sctx->clone_sources;
-	sctx->clone_sources = realloc(sctx->clone_sources,
-		sizeof(*sctx->clone_sources) * (sctx->clone_sources_count + 1));
-
-	if (!sctx->clone_sources) {
-		free(tmp);
+	tmp = reallocarray(sctx->clone_sources, sctx->clone_sources_count + 1,
+			   sizeof(*sctx->clone_sources));
+	if (!tmp) {
+		free(sctx->clone_sources);
 		return -ENOMEM;
 	}
+	sctx->clone_sources = tmp;
 	sctx->clone_sources[sctx->clone_sources_count++] = root_id;
 
 	return 0;
@@ -304,7 +303,7 @@ static int do_send(struct btrfs_send *send, u64 parent_root_id,
 		goto out;
 	}
 	pr_stderr(LOG_INFO, "BTRFS_IOC_SEND returned %d\n", ret);
-	pr_stderr(LOG_DEBUG, "joining genl thread\n");
+	pr_stderr(LOG_DEBUG, "joining main thread\n");
 
 	close(pipefd[1]);
 	pipefd[1] = -1;
@@ -475,9 +474,9 @@ static const char * const cmd_send_usage[] = {
 	"clone sources itself.",
 	"",
 	OPTLINE("-e", "if sending multiple subvols at once, use the new format and omit the end-cmd between the subvols"),
-	OPTLINE("-p <parent>", "send an incremental stream from <parent> to <subvol>"),
-	OPTLINE("-c <clone-src>", "Use this snapshot as a clone source for an incremental send (multiple allowed)"),
-	OPTLINE("-f <outfile>", "Output is normally written to stdout. To write to "
+	OPTLINE("-p PARENTID", "send an incremental stream from PARENTID to <subvol>"),
+	OPTLINE("-c CLONEID", "Use this snapshot as a clone source ID for an incremental send (multiple allowed)"),
+	OPTLINE("-f FILE", "Output is normally written to stdout. To write to "
 		"a file, use this option. An alternative would be to use pipes."),
 	OPTLINE("--no-data", "send in NO_FILE_DATA mode, Note: the output stream "
 		"does not contain any file data and thus cannot be used "
@@ -486,8 +485,8 @@ static const char * const cmd_send_usage[] = {
 	OPTLINE("--proto N", "use protocol version N, or 0 to use the highest version "
 		"supported by the sending kernel (default: 1)"),
 	OPTLINE("--compressed-data", "send data that is compressed on the filesystem directly without decompressing it"),
-	OPTLINE("-v|--verbose", "deprecated, alias for global -v option"),
-	OPTLINE("-q|--quiet", "deprecated, alias for global -q option"),
+	OPTLINE("-v, --verbose", "deprecated, alias for global -v option"),
+	OPTLINE("-q, --quiet", "deprecated, alias for global -q option"),
 	HELPINFO_INSERT_GLOBALS,
 	HELPINFO_INSERT_VERBOSE,
 	HELPINFO_INSERT_QUIET,
@@ -516,7 +515,7 @@ static int cmd_send(const struct cmd_struct *cmd, int argc, char **argv)
 	outname[0] = 0;
 
 	/*
-	 * For send, verbose default is 1 (insteasd of 0) for historical reasons,
+	 * For send, verbose default is 1 (instead of 0) for historical reasons,
 	 * changing may break scripts that expect the 'At subvol' message. But do
 	 * it only when bconf.verbose is unset (-1) and also adjust the value,
 	 * if global verbose is already set.
