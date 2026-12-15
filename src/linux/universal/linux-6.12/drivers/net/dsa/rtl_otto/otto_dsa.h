@@ -57,36 +57,6 @@ typedef enum {
 	COPY2CPU,
 } action_type_t;
 
-struct rtldsa_93xx_lag_entry {
-	u32 trk_port0:6;
-	u32 trk_dev0:4;
-	u32 trk_port1:6;
-	u32 trk_dev1:4;
-	u32 trk_port2:6;
-	u32 trk_dev2:4;
-	u32 trk_port3:6;
-	u32 trk_dev3:4;
-	u32 trk_port4:6;
-	u32 trk_dev4:4;
-	u32 trk_port5:6;
-	u32 trk_dev5:4;
-	u32 trk_port6:6;
-	u32 trk_dev6:4;
-	u32 trk_port7:6;
-	u32 trk_dev7:4;
-	u32 sep_kwn_mc_en:1;
-	union {
-		// for rtl930x
-		u32 sep_dlf_bcast_en:1;
-		// for rtl931x
-		u32 sep_flood_en:1;
-	} flood_dlf_bcast;
-	u32 ip6_hash_mask_idx:1;
-	u32 ip4_hash_mask_idx:1;
-	u32 l2_hash_mask_idx:1;
-	u32 num_tx_candi:4;
-};
-
 struct otto_dsa_qdisc_stats {
 	u64 tx_bytes;
 	u64 tx_packets;
@@ -144,6 +114,8 @@ struct otto_dsa_port {
 	bool vlan_filtering:1;
 	unsigned long rate_police_egress;
 	unsigned long rate_police_ingress;
+	unsigned long storm_bcast;
+	u32 storm_bcast_police;
 	unsigned long sample_cookie;
 	struct psample_group __rcu *sample_group;
 	u32 sample_rate;
@@ -151,6 +123,7 @@ struct otto_dsa_port {
 	u8 sample_user_cookie[TC_COOKIE_MAX_SIZE];
 	u8 sample_user_cookie_len;
 	u16 pie_rules;
+	u16 pie_bcast;
 	u8 ingress_mirrors;
 	u32 ets_handle;
 	u16 ets_children;
@@ -562,6 +535,11 @@ struct otto_dsa_cfg {
 				    u64 rate_bytes_ps, u32 burst);
 	u32 tc_max_burst;
 	int sflow_ctrl;
+	void (*storm_init)(struct otto_dsa_priv *priv);
+	int (*storm_bcast_set)(struct otto_dsa_priv *priv, int port, u32 rate, u32 burst);
+	u32 storm_milli_pkts;
+	u32 storm_max_rate;
+	u32 storm_max_burst;
 	void (*qos_init)(struct otto_dsa_priv *priv);
 	int (*trk_mbr_ctr)(int group);
 	void (*lag_switch_init)(struct otto_dsa_priv *priv);
@@ -586,8 +564,8 @@ struct otto_dsa_cfg {
 					      u32 algomask);
 	void (*lag_set_local_group_id)(struct otto_dsa_priv *priv,
 				       int local_group, int global_group, bool valid);
-	void (*lag_write_data)(u32 data[], struct rtldsa_93xx_lag_entry *e);
-	void (*lag_fill_data)(u32 data[], struct rtldsa_93xx_lag_entry *e);
+	void (*lag_write_data)(u32 data[], struct otto_lag_93xx_entry *e);
+	void (*lag_fill_data)(u32 data[], struct otto_lag_93xx_entry *e);
 	void (*lag_set_local_port2group)(struct otto_dsa_priv *priv,
 					 int group, int port, bool valid);
 	void (*lag_set_port2group)(int group, int port, bool valid);
@@ -697,10 +675,7 @@ struct fdb_update_work {
 
 int otto_dsa_fast_age(struct otto_dsa_priv *priv, int port, int vid);
 void rtldsa_port_fast_age(struct dsa_switch *ds, int port);
-int rtl83xx_port_is_under(const struct net_device *dev, struct otto_dsa_priv *priv);
-
-/* RTL930x-specific */
-u32 otto_l2_930x_hash(struct otto_dsa_priv *priv, u64 seed);
+int otto_dsa_port_from_netdev(const struct net_device *dev, struct otto_dsa_priv *priv);
 
 /*
  * TODO: The following functions are currently not in use. So compiler will complain if
