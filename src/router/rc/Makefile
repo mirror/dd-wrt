@@ -1232,7 +1232,7 @@ endif
 endif
 endif
 ifeq ($(CONFIG_ADM5120),y)
-	install watchdog $(INSTALLDIR)/sbin
+	-install watchdog $(INSTALLDIR)/sbin
 endif
 
 ifeq ($(CONFIG_QTN),y)
