@@ -556,11 +556,13 @@ rewrite:;
 		count += safe_fread(&buf[off], 1, len - off, fp);
 		if (!ptr && !pos) {
 			fwheader *header = (fwheader *)&buf[0];
+#if !defined(HAVE_X86) && !defined(HAVE_EROUTER) && !defined(HAVE_VENICE)
 			if (!nvram_match("DD_BOARD", header->devname)) {
 				dd_logerror("flash", "image for \"%s\" is incompatible with device \"%s\"", header->devname,
 					    nvram_safe_get("DD_BOARD"));
 				goto fail;
 			}
+#endif
 			memcpy(kernelname, header->partitions[0].name, 32);
 			f_kernellen = le64_to_cpu(header->partitions[0].partsize);
 			memcpy(rootfsname, header->partitions[1].name, 32);
