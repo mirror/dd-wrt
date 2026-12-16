@@ -275,7 +275,7 @@
 			};
 		};
 
-		mdio_aux: mdio-aux {
+		mdio_aux_ctrl: mdio-aux {
 			compatible = "realtek,rtl9310-aux-mdio";
 			#address-cells = <1>;
 			#size-cells = <0>;
@@ -283,6 +283,12 @@
 			pinctrl-names = "default";
 
 			status = "disabled";
+
+			mdio_aux_bus0: mdio@0 {
+				reg = <0>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+			};
 		};
 
 		mdio_serdes: mdio-serdes {

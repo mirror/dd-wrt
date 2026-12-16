@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 #include <linux/bitops.h>
+#include <linux/build_bug.h>
 #include <linux/cleanup.h>
 #include <linux/debugfs.h>
 #include <linux/etherdevice.h>
@@ -344,30 +345,18 @@ int otto_fdb_nexthop_add(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh,
 	return 0;
 }
 
-/* Whether the row of @nh still holds the entry it took, as a next hop */
-static bool otto_fdb_nexthop_entry(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh,
-				   struct otto_l2_entry *e)
-{
-	return otto_fdb_nexthop_hold(priv, nh) &&
-	       otto_l2_holds(priv, nh->l2_id, nh->l2_seed, e) && e->next_hop;
-}
-
-bool otto_fdb_nexthop_present(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
-{
-	struct otto_l2_entry e = {};
-
-	guard(mutex)(&priv->reg_mutex);
-
-	return otto_fdb_nexthop_entry(priv, nh, &e);
-}
-
+/* Whether the row of @nh still holds the entry it took, as a next hop on the
+ * same port
+ */
 bool otto_fdb_nexthop_current(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
 {
 	struct otto_l2_entry e = {};
 
 	guard(mutex)(&priv->reg_mutex);
 
-	return otto_fdb_nexthop_entry(priv, nh, &e) && e.port == nh->port;
+	return otto_fdb_nexthop_hold(priv, nh) &&
+	       otto_l2_holds(priv, nh->l2_id, nh->l2_seed, &e) &&
+	       e.next_hop && e.port == nh->port;
 }
 
 void otto_fdb_nexthop_del(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
@@ -750,6 +739,15 @@ static const u8 ipv6_all_hosts_mcast_addr_mask[ETH_ALEN] = {
 	0xff, 0xff, 0xff, 0xff, 0xff, 0xff
 };
 
+/* All allocatable port masks must fit in the per-group state. */
+static_assert(MC_PMASK_FRONT_PORTS_IDX <= MAX_MC_GROUPS);
+
+static bool otto_fdb_mdb_entry_valid(const struct otto_l2_entry *e)
+{
+	return e->type == L2_MULTICAST &&
+	       e->mc_portmask_index < MC_PMASK_FRONT_PORTS_IDX;
+}
+
 static int otto_fdb_mc_group_alloc(struct otto_dsa_priv *priv, int port)
 {
 	/* Reserve the two highest indices for ALL_PORTS / FRONT_PORTS floods. */
@@ -888,6 +886,9 @@ int otto_fdb_port_mdb_add(struct dsa_switch *ds, int port,
 		return idx;
 
 	if (e.valid) {
+		if (!otto_fdb_mdb_entry_valid(&e))
+			return -EIO;
+
 		otto_fdb_mc_group_add_port(priv, e.mc_portmask_index, port);
 		return 0;
 	}
@@ -928,6 +929,9 @@ int otto_fdb_port_mdb_del(struct dsa_switch *ds, int port,
 	idx = otto_l2_find(priv, seed, &e);
 	if (idx < 0)
 		return 0; /* TODO: Re-enable with a newer kernel: return idx; */
+
+	if (!otto_fdb_mdb_entry_valid(&e))
+		return -EIO;
 
 	portmask = otto_fdb_mc_group_del_lag_port(priv, e.mc_portmask_index, port);
 	if (!portmask) {

@@ -298,6 +298,8 @@ static int otto_l2_838x_port_new_sa_fwd(int p)
 /* Fills an L2 entry structure from the SoC registers */
 static void otto_l2_838x_fill_entry(u32 r[], struct otto_l2_entry *e)
 {
+	memset(e, 0, sizeof(*e));
+
 	/* Table contains different entry types, we need to identify the right one:
 	 * Check for MC entries, first
 	 * In contrast to the RTL93xx SoCs, there is no valid bit, use heuristics to
@@ -380,15 +382,17 @@ static void otto_l2_838x_fill_row(u32 r[], struct otto_l2_entry *e)
 		if (!(e->mac[0] & 1)) {
 			r[0] |= e->is_static ? BIT(19) : 0;
 			r[0] |= (e->port & 0x1f) << 12;
-			r[0] |= e->vid;
 			r[1] |= e->block_da ? BIT(30) : 0;
 			r[1] |= e->block_sa ? BIT(31) : 0;
 			r[1] |= e->suspended ? BIT(29) : 0;
 			r[2] |= e->rvid & 0xfff;
+			/* A next hop holds its ROUTING row where others hold the VID */
 			if (e->next_hop) {
 				r[1] |= BIT(28);
 				r[0] |= e->nh_vlan_target ? BIT(9) : 0;
 				r[0] |= e->nh_route_id & 0x1ff;
+			} else {
+				r[0] |= e->vid;
 			}
 			r[0] |= (e->age & 0x3) << 17;
 		} else { /* L2 Multicast */
@@ -650,6 +654,8 @@ static int otto_l2_839x_port_new_sa_fwd(int p)
 
 static void otto_l2_839x_fill_entry(u32 r[], struct otto_l2_entry *e)
 {
+	memset(e, 0, sizeof(*e));
+
 	/* Table contains different entry types, we need to identify the right one:
 	 * Check for MC entries, first
 	 */
@@ -1096,6 +1102,8 @@ u32 otto_l2_930x_hash_key(struct otto_dsa_priv *priv, u64 seed)
 /* Fills an L2 entry structure from the SoC registers */
 static void otto_l2_930x_fill_entry(u32 r[], struct otto_l2_entry *e)
 {
+	memset(e, 0, sizeof(*e));
+
 	pr_debug("In %s valid?\n", __func__);
 	e->valid = !!(r[2] & BIT(31));
 	if (!e->valid)
@@ -1414,6 +1422,8 @@ u32 otto_l2_931x_hash_key(struct otto_dsa_priv *priv, u64 seed)
 /* Fills an L2 entry structure from the SoC registers */
 static void otto_l2_931x_fill_entry(u32 r[], struct otto_l2_entry *e)
 {
+	memset(e, 0, sizeof(*e));
+
 	pr_debug("In %s valid?\n", __func__);
 	e->valid = !!(r[0] & BIT(31));
 	if (!e->valid)

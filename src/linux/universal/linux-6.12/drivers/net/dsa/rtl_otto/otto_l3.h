@@ -7,6 +7,7 @@
 #ifndef _OTTO_L3_H
 #define _OTTO_L3_H
 
+#include <linux/bitmap.h>
 #include <net/inet_dscp.h>
 
 #include "otto_dsa.h"
@@ -21,6 +22,7 @@ struct seq_file;
 #define SWITCH_MAC_FREE 0xfffffffffffeULL
 #define MAX_HOST_ROUTES		1536
 #define MAX_ROUTES		512
+#define OTTO_L3_GATE_RULES	256	/* the most PIE entries a family keeps for the tag gate */
 
 #define HASH_PICK(val, lsb, len) ((val & (((1 << len) - 1) << lsb)) >> lsb)
 
@@ -106,6 +108,7 @@ struct otto_l3_route {
 	int switch_mac_id;		/* Switch MAC entry it routes with, RTL839x */
 	u64 switch_mac;			/* MAC of its device, which that entry holds */
 	bool l2_taken;			/* its gateway's L2 entry names another row */
+	u64 ingress_blocked;		/* ports its PIE rule leaves to the CPU, RTL83xx */
 	struct otto_l3_nexthop nh;
 	struct pie_rule pr;
 	struct fib_info *fi;
@@ -130,12 +133,17 @@ struct otto_l3_config {
 	 * need a PIE rule to match the destination and point at the next hop.
 	 */
 	bool use_l3_tables;
-	/* RTL839x: a route holds the source MAC entry of the device it goes
-	 * out of, which its DMAC entry names, and the source MAC entries are
-	 * also the MACs whose frames are routed. RTL930x reaches its source MAC
-	 * through the egress interface of a next hop instead.
+	/* RTL83xx: a route holds the source MAC entry of the device it goes
+	 * out of, which its DMAC entry names on RTL839x, and the source MAC
+	 * entries are also the MACs whose frames are routed. A route whose
+	 * device has a MAC no entry holds stays in software. RTL930x reaches
+	 * its source MAC through the egress interface of a next hop instead.
 	 */
 	bool smac_per_route;
+	/* Source MAC entries, at most MAX_SWITCH_MACS. Entry 0 is the switch's
+	 * own MAC; RTL838x has only that one.
+	 */
+	int n_switch_macs;
 	int (*find_slot)(struct otto_l3_ctrl *ctrl, struct otto_l3_route *rt, bool must_exist);
 	void (*get_egress_intf)(struct otto_l3_ctrl *ctrl, int idx, struct otto_l3_intf *intf);
 	int (*set_egress_intf)(struct otto_l3_ctrl *ctrl, int idx, struct otto_l3_intf *intf);
@@ -147,6 +155,8 @@ struct otto_l3_config {
 	int (*set_smac)(struct otto_l3_ctrl *ctrl, u32 idx, u64 mac);
 	int (*get_dmac)(struct otto_l3_ctrl *ctrl, u32 idx, struct otto_l3_dmac *dmac);
 	int (*set_dmac)(struct otto_l3_ctrl *ctrl, u32 idx, const struct otto_l3_dmac *dmac);
+	/* DMAC entries the next hop field of an L2 entry can name, at most MAX_DMACS */
+	int n_dmacs;
 	int (*host_route_write)(struct otto_l3_ctrl *ctrl, int idx, struct otto_l3_route *rt);
 	void (*get_router_mac)(struct otto_l3_ctrl *ctrl, u32 idx, struct otto_l3_router_mac *m);
 	void (*set_router_mac)(struct otto_l3_ctrl *ctrl, u32 idx, struct otto_l3_router_mac *m);
@@ -166,10 +176,21 @@ struct otto_l3_config {
 	 */
 	int (*route_matches)(struct otto_l3_ctrl *ctrl, int row, struct otto_l3_route *rt);
 	int (*route_write)(struct otto_l3_ctrl *ctrl, int idx, struct otto_l3_route *rt);
+	/* Rows of the prefix route table, in every family that moves them */
+	int prefix_rows;
+	/* ROUTING_EXCPT_CTRL of a family that routes through the PIE */
+	u32 excpt_ctrl;
 	int (*setup)(struct otto_l3_ctrl *ctrl);
 	void (*dbgfs_init)(struct otto_l3_ctrl *ctrl);
 	/* Print the router MAC table as the hardware holds it */
 	int (*router_mac_dump)(struct otto_l3_ctrl *ctrl, struct seq_file *s);
+};
+
+/* A VID the tag gate lets through from some ports, only tagged or all frames */
+struct otto_l3_gate_rule {
+	u64 ports;
+	u16 vid;
+	bool tagged;
 };
 
 struct otto_l3_ctrl {
@@ -179,16 +200,23 @@ struct otto_l3_ctrl {
 	struct notifier_block fib_nb;
 	struct notifier_block ne_nb;
 	struct notifier_block nd_nb;
+	struct notifier_block sw_nb;	/* VLANs of bridges themselves, for the tag gate */
 	struct delayed_work resync_work;
 	unsigned int resync_delay;
 	bool resync_wanted;
 	struct work_struct fast_age_work;
 	struct work_struct port_work;	/* places the routes of ports again */
 	atomic64_t ports_changed;
+	struct delayed_work isolation_work;	/* writes PIE routes again */
+	struct otto_l3_gate_rule gate_want[OTTO_L3_GATE_RULES];	/* for the tag gate */
+	struct otto_l3_gate_rule gate_have[OTTO_L3_GATE_RULES];	/* what it lets through now */
+	int gate_rules;		/* how many, or -1 when unknown */
+	u64 gate_tag_ports;	/* ports it traps the other tagged frames of */
+	u64 gate_any_ports;	/* ports it traps the other frames of */
 	struct list_head routes_list;
 	struct list_head rmac_devs;	/* devices router MACs follow */
-	unsigned long route_use_bm[MAX_ROUTES / 32];
-	unsigned long host_route_use_bm[MAX_HOST_ROUTES / 32];
+	DECLARE_BITMAP(route_use_bm, MAX_ROUTES);
+	DECLARE_BITMAP(host_route_use_bm, MAX_HOST_ROUTES);
 	struct otto_l3_intf interfaces[MAX_SMACS];
 	unsigned int intf_refs[MAX_SMACS];	/* routes holding each */
 	struct otto_l3_dmac *dmacs;		/* what each DMAC entry holds */
@@ -209,6 +237,7 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv);
 void otto_l3_remove(struct otto_dsa_priv *priv);
 void otto_l3_fast_aged(struct otto_dsa_priv *priv);
 void otto_l3_port_changed(struct otto_dsa_priv *priv, int port);
+void otto_l3_isolation_changed(struct otto_dsa_priv *priv);
 /* Get requires RTNL. Put needs no RTNL; remove the PIE rule before calling it. */
 int otto_l3_flow_nexthop_get(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh,
 			     u64 smac, u64 dmac, u16 vlan, int port);

@@ -68,7 +68,10 @@ static inline int rtl838x_port_iso_ctrl(int p)
 
 static void rtl838x_traffic_set(struct otto_dsa_priv *priv, int source, u64 dest_matrix)
 {
-	regmap_write(priv->map, rtl838x_port_iso_ctrl(source), (u32)dest_matrix);
+	/* As on RTL839x: a frame routed in hardware may have to leave through
+	 * the port it came in on, and the isolation mask applies to it.
+	 */
+	regmap_write(priv->map, rtl838x_port_iso_ctrl(source), (u32)dest_matrix | BIT(source));
 }
 
 static void rtl838x_traffic_enable(struct otto_dsa_priv *priv, int source, int dest)
@@ -112,11 +115,13 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
 	.stp_init = otto_stp_838x_init,
 	.l2_bucket_size = 4,
 	.n_mst = 64,
+	.msti_tbl = RTL8380_TBL_MSTI,
+	.msti_words = 2,
+	.msti_port_offset = 0,
 	.num_lag_ids = 8,
 	.cpu_port = RTL838X_CPU_PORT,
 	.l2_uc_tbl = RTL8380_TBL_L2_UC,
 	.l2_cam_tbl = RTL8380_TBL_L2_CAM_UC,
-	.stat_port_rst = RTL838X_STAT_PORT_RST,
 	.stat_rst = RTL838X_STAT_RST,
 	.stat_init = otto_stats_838x_init,
 	.stat_port_std_mib = RTL838X_STAT_PORT_STD_MIB,
@@ -126,7 +131,6 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
 	.stat_counters_unlock = otto_stats_counters_unlock_register,
 	.stat_update_counters_atomically = otto_stats_update_counters_atomically,
 	.stat_counter_poll_interval = OTTO_STATS_COUNTERS_POLL_INTERVAL,
-	.port_iso_ctrl = rtl838x_port_iso_ctrl,
 	.traffic_enable = rtl838x_traffic_enable,
 	.traffic_disable = rtl838x_traffic_disable,
 	.traffic_set = rtl838x_traffic_set,
@@ -141,6 +145,7 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
 	.imr_glb = RTL838X_IMR_GLB,
 	.n_counters = 128,
 	.n_pie_blocks = 12,
+	.pie = &otto_pie_838x_cfg,
 	.pie_cls_flower = true,
 	.port_ignore = 0x1f,
 	.vlan_tables_read = otto_vlan_838x_tables_read,
@@ -156,7 +161,6 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
 	},
 	.mac_force_mode_ctrl = otto_mac_838x_force_mode_ctrl,
 	.mac_link_sts = RTL838X_MAC_LINK_STS,
-	.vlan_profile_get = otto_vlan_838x_profile_get,
 	.vlan_profile_dump = otto_vlan_838x_profile_dump,
 	.vlan_profile_setup = otto_vlan_838x_profile_setup,
 	.vlan_port_aft = RTL838X_VLAN_PORT_AFT,
@@ -177,8 +181,6 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
 	.l2_write_entry_using_hash = otto_l2_838x_write_entry_using_hash,
 	.l2_write_mcast_pmask = otto_l2_838x_write_mcast_pmask,
 	.set_static_move_action = otto_l2_838x_set_static_move_action,
-	.stp_get = otto_stp_838x_get,
-	.stp_set = otto_stp_838x_set,
 	.mac_port_ctrl = otto_mac_838x_port_ctrl,
 	.mac_capabilities = MAC_ASYM_PAUSE | MAC_SYM_PAUSE | MAC_10 | MAC_100 | MAC_1000FD,
 	.mac_max_len_ctrl = RTL838X_MAC_MAX_LEN_CTRL,
@@ -189,7 +191,6 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
 	.print_matrix = rtldsa_838x_print_matrix,
 	.vlan_port_keep_tag_set = otto_vlan_838x_port_keep_tag_set,
 	.vlan_port_qinq_set = otto_vlan_838x_port_qinq_set,
-	.vlan_port_pvidmode_set = otto_vlan_838x_port_pvid_mode_set,
 	.vlan_port_pvid_set = otto_vlan_838x_port_pvid_set,
 	.trk_mbr_ctr = otto_lag_838x_trk_mbr_ctr,
 	.rma_bpdu_fld_pmask = RTL838X_RMA_BPDU_FLD_PMSK,
@@ -199,16 +200,12 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
 	.l2_hash_seed = otto_l2_838x_hash_seed,
 	.l2_hash_key = otto_l2_838x_hash_key,
 	.pie_init = otto_pie_838x_init,
-	.pie_rule_read = otto_pie_838x_rule_read,
-	.pie_rule_write = otto_pie_838x_rule_write,
 	.pie_rule_add = otto_pie_838x_rule_add,
 	.pie_rule_rm = otto_pie_838x_rule_rm,
 	.l2_learning_setup = otto_l2_838x_learning_setup,
 	.packet_cntr_read = otto_stats_838x_packet_cntr_read,
 	.packet_cntr_clear = otto_stats_838x_packet_cntr_clear,
 	.set_receive_management_action = rtl838x_set_receive_management_action,
-	.get_egress_rate = otto_qos_838x_get_egress_rate,
-	.set_egress_rate = otto_qos_838x_set_egress_rate,
 	.qos_init = otto_qos_838x_init,
 	.lag_set_distribution_algorithm = otto_lag_838x_set_distribution_algorithm,
 	.lag_set_port_members = otto_lag_83xx_set_port_members,

@@ -5,7 +5,7 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_mdio.h>
-#include <linux/of_platform.h>
+#include <linux/mod_devicetable.h>
 #include <linux/phy.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
@@ -87,6 +87,10 @@ static int realtek_aux_mdio_cmd(struct realtek_aux_mdio_ctrl *ctrl, int addr, in
 	if (err)
 		return err;
 
+	/*
+	 * Use busy-wait polling to avoid scheduler wakeup latency between reads.
+	 * Sleeping polls caused a significant slowdown during repeated MDIO accesses.
+	 */
 	err = regmap_read_poll_timeout_atomic(ctrl->map, ctrl->info->cmd_reg, cmd,
 			!(cmd & REALTEK_AUX_MDIO_EXEC), 3, ctrl->info->timeout_us);
 	if (err)
