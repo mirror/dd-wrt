@@ -741,6 +741,7 @@ struct source_descriptor {
 	dev_t st_dev;
 };
 
+#ifdef FICLONERANGE
 static int do_reflink_write(struct btrfs_fs_info *info,
 			    const struct source_descriptor *source, u64 logical,
 			    u64 file_pos, u64 bytes)
@@ -808,6 +809,7 @@ static int do_reflink_write(struct btrfs_fs_info *info,
 
 	return 0;
 }
+#endif
 
 static s32 read_from_source(const struct btrfs_fs_info *fs_info, const char *path,
 			    int fd, char *buf, u64 filepos, u32 length)
@@ -1130,10 +1132,13 @@ fallback:
 
 	logical = key.objectid;
 
+#ifdef FICLONERANGE	
 	if (do_reflink) {
 		ret = do_reflink_write(root->fs_info, source, logical, file_pos,
 				       to_read);
-	} else {
+	} else
+#endif
+	 {
 		if (!data_ready) {
 			ret = read_from_source(root->fs_info, source->path_name,
 					       source->fd, source->buf, file_pos, to_read);
