@@ -450,6 +450,7 @@ include rules/dante.mk
 include rules/hostapd-s1g.mk
 include rules/wpa_supplicant-s1g.mk
 include rules/wavemon.mk
+include rules/darkstat.mk
 
 #
 # Generic rules

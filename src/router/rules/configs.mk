@@ -781,6 +781,7 @@ obj-$(CONFIG_REALTEK) += libubox json-c ubus realtek-poe
 obj-$(CONFIG_REALTEKPOE) += libubox json-c ubus realtek-poe
 obj-$(CONFIG_BRIDGER) += musl-fts argp-standalone elfutils libbpf libubox ubus libnl-tiny bridger
 obj-$(CONFIG_MORSE) += morse_cli hostapd-s1g wpa_supplicant-s1g ncurses libnl wavemon
+obj-$(CONFIG_DARKSTAT) += libpcap zlib darkstat
 
 ifneq ($(CONFIG_DIST),"micro")
 obj-y+=wrtbwmon 
