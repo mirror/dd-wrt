@@ -1,4 +1,4 @@
-
+-include $(LINUXDIR)/.config
 CONFIG_WR941=
 CONFIG_SWCONFIG=
 CONFIG_WILLY=
