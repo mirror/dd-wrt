@@ -111,6 +111,17 @@ static void otto_dsa_port_set_salrn(struct otto_dsa_priv *priv,
 			  SALRN_MODE_MASK << shift, val << shift);
 }
 
+/* Can be called in atomic context */
+static void otto_dsa_port_set_host_flood(struct dsa_switch *ds, int port, bool uc, bool mc)
+{
+	struct otto_dsa_priv *priv = ds->priv;
+
+	scoped_guard(spinlock_bh, &priv->uc_lm_lock)
+		priv->ports[port].host_uc_flood = uc;
+
+	otto_l2_port_sync_uc_lm(priv, port);
+}
+
 static int otto_dsa_83xx_setup(struct dsa_switch *ds)
 {
 	struct otto_dsa_priv *priv = ds->priv;
@@ -244,10 +255,7 @@ static int otto_dsa_port_enable(struct dsa_switch *ds, int port, struct phy_devi
 	pr_debug("%s: %x %d", __func__, (u32)priv, port);
 	priv->ports[port].enable = true;
 
-	if (priv->ports[port].qinq)
-		priv->r->vlan_port_qinq_set(priv, port, true);
-	else
-		priv->r->vlan_port_keep_tag_set(priv, port, 0, 1);
+	otto_vlan_port_commit_tags(priv, port);
 
 	if (dsa_is_cpu_port(ds, port))
 		return 0;
@@ -336,7 +344,7 @@ static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa
 				     bool *tx_fwd_offload, struct netlink_ext_ack *extack)
 {
 	struct otto_dsa_priv *priv = ds->priv;
-	int proto;
+	int proto, err;
 
 	pr_debug("%s %x: %d", __func__, (u32)priv, port);
 
@@ -344,24 +352,28 @@ static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa
 	if (proto < 0)
 		return proto;
 
+	mutex_lock(&priv->reg_mutex);
+
+	err = otto_vlan_bridge_vid_get(priv, bridge.num, extack);
+	if (err) {
+		mutex_unlock(&priv->reg_mutex);
+		return err;
+	}
+
 	/* reset to default flags for new net_bridge_port */
 	priv->ports[port].isolated = false;
 	priv->ports[port].cached_flags = 0;
-
-	mutex_lock(&priv->reg_mutex);
 
 	if (proto == ETH_P_8021AD) {
 		priv->r->vlan_port_qinq_set(priv, port, true);
 		priv->ports[port].qinq = true;
 	}
 
-	if (!br_vlan_enabled(bridge.dev))
-		otto_fdb_vlan_macs_drop(priv, 0);
-
-	priv->ports[port].bridged = true;
+	scoped_guard(spinlock_bh, &priv->uc_lm_lock)
+		priv->ports[port].bridged = true;
 	priv->ports[port].bridge_dev = bridge.dev;
 	otto_fdb_port_nexthops_unpin(priv, port);
-	otto_vlan_port_untagged_set(priv, port);
+	otto_vlan_port_commit_pvid(priv, port);
 
 	otto_dsa_update_port_member(priv, port, bridge.dev, true);
 
@@ -374,6 +386,7 @@ static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa
 	otto_stp_port_non_cist_states_set(priv, port, BR_STATE_DISABLED);
 
 	mutex_unlock(&priv->reg_mutex);
+	otto_l3_bridge_changed(priv);
 
 	return 0;
 }
@@ -393,10 +406,11 @@ static void otto_dsa_port_bridge_leave(struct dsa_switch *ds, int port, struct d
 		priv->ports[port].qinq = false;
 	}
 
-	priv->ports[port].bridged = false;
+	scoped_guard(spinlock_bh, &priv->uc_lm_lock)
+		priv->ports[port].bridged = false;
 	priv->ports[port].bridge_dev = NULL;
 	otto_l3_port_changed(priv, port);
-	otto_vlan_port_untagged_set(priv, port);
+	otto_vlan_port_commit_pvid(priv, port);
 
 	if (priv->r->set_static_move_action)
 		priv->r->set_static_move_action(priv, port, true);
@@ -406,7 +420,9 @@ static void otto_dsa_port_bridge_leave(struct dsa_switch *ds, int port, struct d
 	/* Set to forwarding in all MSTs, common code will take care of CIST */
 	otto_stp_port_non_cist_states_set(priv, port, BR_STATE_FORWARDING);
 
+	otto_vlan_bridge_vid_put(priv, bridge.num);
 	mutex_unlock(&priv->reg_mutex);
+	otto_l3_bridge_changed(priv);
 	otto_fdb_vlan_macs_changed(priv);
 }
 
@@ -593,6 +609,7 @@ const struct dsa_switch_ops rtldsa_83xx_switch_ops = {
 
 	.port_pre_bridge_flags	= otto_dsa_port_pre_bridge_flags,
 	.port_bridge_flags	= otto_dsa_port_bridge_flags,
+	.port_set_host_flood	= otto_dsa_port_set_host_flood,
 
 	.cls_flower_add		= otto_tc_cls_flower_add,
 	.cls_flower_del		= otto_tc_cls_flower_del,
@@ -651,6 +668,7 @@ const struct dsa_switch_ops rtldsa_93xx_switch_ops = {
 
 	.port_pre_bridge_flags	= otto_dsa_port_pre_bridge_flags,
 	.port_bridge_flags	= otto_dsa_port_bridge_flags,
+	.port_set_host_flood	= otto_dsa_port_set_host_flood,
 
 	.port_setup_tc		= otto_tc_port_setup_tc,
 	.cls_flower_add		= otto_tc_cls_flower_add,
@@ -925,7 +943,10 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	priv->r = r;
+	priv->mirror = r->mirror;
 	priv->pie = r->pie;
+	priv->stats = r->stats;
+	priv->storm = r->storm;
 	priv->map = syscon_node_to_regmap(dev->of_node);
 	if (IS_ERR(priv->map))
 		return dev_err_probe(dev, PTR_ERR(priv->map),
@@ -945,7 +966,18 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 	priv->ds->dev = dev;
 	priv->ds->priv = priv;
-	priv->ds->needs_standalone_vlan_filtering = true;
+	/* VLAN-unaware bridges have an FDB of their own each, in their reserved VID.
+	 * VLAN-aware bridges do not: the switch looks addresses up by VID and MAC,
+	 * so those with the same VID share its entries. An address that shows up in
+	 * two of them is found behind the port it was last seen on, and port
+	 * isolation drops the frames the other bridge has for it.
+	 */
+	priv->ds->fdb_isolation = true;
+	/* Bridge numbers stay below the user ports and the arrays; the pool of
+	 * reserved VIDs is what limits the offloaded bridges
+	 */
+	priv->ds->max_num_bridges = min_t(unsigned int, priv->r->cpu_port,
+					  OTTO_DSA_MAX_BRIDGES - 1);
 	priv->ds->ops = priv->r->switch_ops;
 	priv->ds->phylink_mac_ops = priv->r->phylink_mac_ops;
 	priv->ds->num_lag_ids = priv->r->num_lag_ids;
@@ -953,6 +985,8 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 	priv->dev = dev;
 	dev_set_drvdata(dev, priv);
+
+	spin_lock_init(&priv->uc_lm_lock);
 
 	err = devm_mutex_init(dev, &priv->reg_mutex);
 	if (err)

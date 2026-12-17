@@ -113,6 +113,9 @@ struct otto_l3_route {
 	struct pie_rule pr;
 	struct fib_info *fi;
 	bool hw_forward;
+	bool vid_lost;			/* its device has no VID to route in any more */
+	bool waits_for_dev;	/* trapped until its device has a switch port and a VID */
+	bool l2_wait;		/* trapped until the switch learns its gateway */
 	dscp_t dscp;
 	u8 fib_type;
 	struct otto_l3_route_attr attr;
@@ -206,6 +209,10 @@ struct otto_l3_ctrl {
 	bool resync_wanted;
 	struct work_struct fast_age_work;
 	struct work_struct port_work;	/* places the routes of ports again */
+	struct work_struct bridge_work;	/* follows the VIDs of bridges */
+	struct delayed_work l2_wait_work;	/* looks for gateways not learnt yet */
+	unsigned long l2_wait_delay;
+	unsigned long l2_wait_due;	/* when it looks next */
 	atomic64_t ports_changed;
 	struct delayed_work isolation_work;	/* writes PIE routes again */
 	struct otto_l3_gate_rule gate_want[OTTO_L3_GATE_RULES];	/* for the tag gate */
@@ -237,6 +244,7 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv);
 void otto_l3_remove(struct otto_dsa_priv *priv);
 void otto_l3_fast_aged(struct otto_dsa_priv *priv);
 void otto_l3_port_changed(struct otto_dsa_priv *priv, int port);
+void otto_l3_bridge_changed(struct otto_dsa_priv *priv);
 void otto_l3_isolation_changed(struct otto_dsa_priv *priv);
 /* Get requires RTNL. Put needs no RTNL; remove the PIE rule before calling it. */
 int otto_l3_flow_nexthop_get(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh,

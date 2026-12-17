@@ -22,6 +22,7 @@
 #include <linux/pkt_sched.h>
 #include <linux/regmap.h>
 #include <linux/rtnetlink.h>
+#include <linux/unaligned.h>
 #include <linux/workqueue.h>
 #include <net/dsa.h>
 #include <net/dst_metadata.h>
@@ -999,64 +1000,26 @@ static void rteth_839x_set_rx_mode(struct net_device *dev)
 	regmap_write(ctrl->map, RTETH_839X_RMA_CTRL_2, rma_actions);
 }
 
-static void rteth_930x_set_rx_mode(struct net_device *dev)
+static void rteth_93xx_set_rx_mode(struct net_device *dev)
 {
 	struct rteth_ctrl *ctrl = netdev_priv(dev);
+	u32 base = ctrl->cfg->rma_ctrl_base;
 	u32 rma_actions = 0;
 	u32 rma0;
 
-	/* Trap all classes of RMA addresses (01-80-C2-00-00-{01..2F}) to the
-	 * CPU. On RTL93xx, 3 in an RMA action field traps to the master CPU,
-	 * which on a standalone switch is this one; unlike RTL838x, there is
-	 * no flood action for these addresses.
-	 * CTRL_0_FULL = GENMASK(31, 2) = 0xFFFFFFFC
-	 * Lower two bits are reserved, corresponding to RMA 01-80-C2-00-00-00
-	 * CTRL_1_FULL = CTRL_2_FULL = GENMASK(31, 0)
-	 */
+	/* Action 3 traps all RMA classes to the master CPU. */
 	if (dev->flags & (IFF_ALLMULTI | IFF_PROMISC))
 		rma_actions = GENMASK(31, 0);
 
-	/*
-	 * Always trap slow protocols (01-80-C2-00-00-02, e.g. LACP) to the
-	 * CPU. A trapped slow-protocol frame bypasses STP and VLAN filtering.
-	 * Bits 1:0 of RMA_CTRL_0 are reserved.
+	/* Always trap slow protocols (01-80-C2-00-00-02) to the CPU,
+	 * bypassing STP and VLAN filtering. Bits 1:0 are reserved.
 	 */
 	rma0 = (rma_actions & GENMASK(31, 2) & ~RTETH_93XX_RMA_02_ACT) |
 	       RTETH_93XX_RMA_CTRL_0_SLOW_TRAP;
 
-	regmap_update_bits(ctrl->map, RTETH_930X_RMA_CTRL_0, GENMASK(31, 2), rma0);
-	regmap_write(ctrl->map, RTETH_930X_RMA_CTRL_1, rma_actions);
-	regmap_write(ctrl->map, RTETH_930X_RMA_CTRL_2, rma_actions);
-}
-
-static void rteth_931x_set_rx_mode(struct net_device *dev)
-{
-	struct rteth_ctrl *ctrl = netdev_priv(dev);
-	u32 rma_actions = 0;
-	u32 rma0;
-
-	/* Trap all classes of RMA addresses (01-80-C2-00-00-{01..2F}) to the
-	 * CPU. On RTL93xx, 3 in an RMA action field traps to the master CPU,
-	 * which on a standalone switch is this one; unlike RTL838x, there is
-	 * no flood action for these addresses.
-	 * CTRL_0_FULL = GENMASK(31, 2) = 0xFFFFFFFC
-	 * Lower two bits are reserved, corresponding to RMA 01-80-C2-00-00-00.
-	 * CTRL_1_FULL = CTRL_2_FULL = GENMASK(31, 0)
-	 */
-	if (dev->flags & (IFF_ALLMULTI | IFF_PROMISC))
-		rma_actions = GENMASK(31, 0);
-
-	/*
-	 * Always trap slow protocols (01-80-C2-00-00-02, e.g. LACP) to the
-	 * CPU. A trapped slow-protocol frame bypasses STP and VLAN filtering.
-	 * Bits 1:0 of RMA_CTRL_0 are reserved.
-	 */
-	rma0 = (rma_actions & GENMASK(31, 2) & ~RTETH_93XX_RMA_02_ACT) |
-	       RTETH_93XX_RMA_CTRL_0_SLOW_TRAP;
-
-	regmap_update_bits(ctrl->map, RTETH_931X_RMA_CTRL_0, GENMASK(31, 2), rma0);
-	regmap_write(ctrl->map, RTETH_931X_RMA_CTRL_1, rma_actions);
-	regmap_write(ctrl->map, RTETH_931X_RMA_CTRL_2, rma_actions);
+	regmap_update_bits(ctrl->map, base, GENMASK(31, 2), rma0);
+	regmap_write(ctrl->map, base + 4, rma_actions);
+	regmap_write(ctrl->map, base + 8, rma_actions);
 }
 
 static void rteth_reset_work(struct work_struct *work)
@@ -1407,13 +1370,11 @@ static void rteth_mac_link_up(struct phylink_config *config,
 	regmap_set_bits(ctrl->map, ctrl->cfg->mac_l2_port_ctrl, 0x3);
 }
 
-static void rteth_set_mac_hw(struct net_device *dev, u8 *mac)
+static void rteth_set_mac_hw(struct net_device *dev, const u8 *mac)
 {
-	u32 mac_lo = (mac[2] << 24) | (mac[3] << 16) | (mac[4] << 8) | mac[5];
-	u32 mac_hi = (mac[0] << 8) | mac[1];
-	struct rteth_ctrl *ctrl;
-
-	ctrl = netdev_priv(dev);
+	struct rteth_ctrl *ctrl = netdev_priv(dev);
+	u32 mac_hi = get_unaligned_be16(mac);
+	u32 mac_lo = get_unaligned_be32(mac + 2);
 
 	for (int i = 0; i < RTETH_MAX_MAC_REGS; i++)
 		if (ctrl->cfg->mac_reg[i]) {
@@ -1425,13 +1386,12 @@ static void rteth_set_mac_hw(struct net_device *dev, u8 *mac)
 static int rteth_set_mac_address(struct net_device *dev, void *p)
 {
 	const struct sockaddr *addr = p;
-	u8 *mac = (u8 *)(addr->sa_data);
 
 	if (!is_valid_ether_addr(addr->sa_data))
 		return -EADDRNOTAVAIL;
 
 	dev_addr_set(dev, addr->sa_data);
-	rteth_set_mac_hw(dev, mac);
+	rteth_set_mac_hw(dev, dev->dev_addr);
 
 	pr_info("Using MAC %pM\n", dev->dev_addr);
 
@@ -1648,6 +1608,7 @@ static const struct rteth_cfg rteth_930x_cfg = {
 	.tx_rx_enable		= 0x30,
 	.tx_trigger_mask	= GENMASK(3, 2),
 	.mac_l2_port_ctrl	= RTETH_930X_MAC_L2_PORT_CTRL,
+	.rma_ctrl_base		= RTETH_930X_RMA_CTRL_0,
 	.qm_rsn2cpuqid_ctrl	= RTETH_930X_QM_RSN2CPUQID_CTRL_0,
 	.qm_rsn2cpuqid_cnt	= RTETH_930X_QM_RSN2CPUQID_CTRL_CNT,
 	.dma_if_ctrl		= RTETH_930X_DMA_IF_CTRL,
@@ -1675,7 +1636,7 @@ static const struct rteth_cfg rteth_930x_cfg = {
 	.init_mac		= rteth_930x_init_mac,
 	.set_hol		= rteth_93xx_set_hol,
 	.set_max_packet_length	= rteth_930x_set_max_packet_length,
-	.set_rx_mode		= rteth_930x_set_rx_mode,
+	.set_rx_mode		= rteth_93xx_set_rx_mode,
 };
 
 static const struct rteth_cfg rteth_931x_cfg = {
@@ -1685,6 +1646,7 @@ static const struct rteth_cfg rteth_931x_cfg = {
 	.tx_rx_enable		= 0x30,
 	.tx_trigger_mask	= GENMASK(3, 2),
 	.mac_l2_port_ctrl	= RTETH_931X_MAC_L2_PORT_CTRL,
+	.rma_ctrl_base		= RTETH_931X_RMA_CTRL_0,
 	.qm_rsn2cpuqid_ctrl	= RTETH_931X_QM_RSN2CPUQID_CTRL_0,
 	.qm_rsn2cpuqid_cnt	= RTETH_931X_QM_RSN2CPUQID_CTRL_CNT,
 	.dma_if_ctrl		= RTETH_931X_DMA_IF_CTRL,
@@ -1711,7 +1673,7 @@ static const struct rteth_cfg rteth_931x_cfg = {
 	.init_mac		= rteth_931x_init_mac,
 	.set_hol		= rteth_93xx_set_hol,
 	.set_max_packet_length	= rteth_931x_set_max_packet_length,
-	.set_rx_mode		= rteth_931x_set_rx_mode,
+	.set_rx_mode		= rteth_93xx_set_rx_mode,
 };
 
 static const struct phylink_mac_ops rteth_mac_ops = {
@@ -1851,23 +1813,16 @@ static int rteth_probe(struct platform_device *pdev)
 		regmap_read(ctrl->map, ctrl->cfg->mac_reg[0], &mac_hi);
 		regmap_read(ctrl->map, ctrl->cfg->mac_reg[0] + 4, &mac_lo);
 
-		mac_addr[0] = (mac_hi >> 8) & 0xff;
-		mac_addr[1] = mac_hi & 0xff;
-		mac_addr[2] = (mac_lo >> 24) & 0xff;
-		mac_addr[3] = (mac_lo >> 16) & 0xff;
-		mac_addr[4] = (mac_lo >> 8) & 0xff;
-		mac_addr[5] = mac_lo & 0xff;
+		put_unaligned_be16(mac_hi, mac_addr);
+		put_unaligned_be32(mac_lo, mac_addr + 2);
 	}
-	dev_addr_set(dev, mac_addr);
-	/* if the address is invalid, use a random value */
-	if (!is_valid_ether_addr(dev->dev_addr)) {
-		struct sockaddr sa = { AF_UNSPEC };
 
+	if (is_valid_ether_addr(mac_addr)) {
+		dev_addr_set(dev, mac_addr);
+	} else {
 		dev_warn(&pdev->dev, "Invalid MAC address, using random\n");
 		eth_hw_addr_random(dev);
-		memcpy(sa.sa_data, dev->dev_addr, ETH_ALEN);
-		if (rteth_set_mac_address(dev, &sa))
-			dev_warn(&pdev->dev, "Failed to set MAC address.\n");
+		rteth_set_mac_hw(dev, dev->dev_addr);
 	}
 	dev_info(&pdev->dev, "Using MAC %pM\n", dev->dev_addr);
 	strscpy(dev->name, "eth%d", sizeof(dev->name));
