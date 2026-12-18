@@ -29,5 +29,5 @@ darkstat-clean:
 darkstat-install:
 	$(MAKE) -C darkstat install DESTDIR=$(INSTALLDIR)/darkstat
 	rm -rf $(INSTALLDIR)/darkstat/usr/share
-	install -D $(TOP)/darkstat/config/darkstat.nvramconfig $(INSTALLDIR)/etc/config/darkstat.nvramconfig
-	install -D $(TOP)/darkstat/config/darkstat.webservices $(INSTALLDIR)/etc/config/darkstat.webservices
+	install -D $(TOP)/darkstat/config/darkstat.nvramconfig $(INSTALLDIR)/darkstat/etc/config/darkstat.nvramconfig
+	install -D $(TOP)/darkstat/config/darkstat.webservices $(INSTALLDIR)/darkstat/etc/config/darkstat.webservices
