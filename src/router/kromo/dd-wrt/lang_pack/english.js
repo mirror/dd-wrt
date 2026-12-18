@@ -1675,7 +1675,8 @@ networking.arpd_max_retry="Maximum request retry";
 networking.arpd_cache_timeout="Timeout of negative cache";
 networking.arpd_steady_rate="Steady rate of broadcasts (pkt/s)";
 networking.arpd_num_of_bcast="Number of broadcasts";
-
+networking.darkstat="Darkstat Realtime Network Statistics";
+networking.darkstat_en="Enable darkstat";
 
 //help container
 var hnetworking=new Object();
