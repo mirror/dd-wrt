@@ -3724,6 +3724,9 @@ struct nvram_param srouter_defaults[] = {
 	{ "smartdns_use_dns", "0" },	// 0 = use dns-list from router e.g. from WAN, Static DNS, WireGuard or VPN; 1 = use only SmartDNS servers from Addtional Options
 	{ "smartdns_custom", "0" },
 #endif
+#ifdef HAVE_DARKSTAT
+	{ "darkstat_enable", "0" },
+#endif
 #ifdef HAVE_MDNS
 	{ "mdns_enable", "0" },
 	{ "mdns_domain", "local" },

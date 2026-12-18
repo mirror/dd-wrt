@@ -1003,6 +1003,9 @@ endif
 ifeq ($(CONFIG_ZEBRA),y)
 CFLAGS += -DHAVE_ZEBRA
 endif
+ifeq ($(CONFIG_DARKSTAT),y)
+CFLAGS += -DHAVE_DARKSTAT
+endif
 
 ifeq ($(CONFIG_WSHAPER),y)
 CFLAGS += -DHAVE_WSHAPER

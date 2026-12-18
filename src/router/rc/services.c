@@ -280,11 +280,17 @@ static int start_services_main(int argc, char **argv)
 #ifdef HAVE_SMCROUTE
 	start_service_f("smcrouted");
 #endif
+#ifdef HAVE_DARKSTAT
+	start_service_f("darkstat");
+#endif
 	return 0;
 }
 
 static int stop_services_main(int argc, char **argv)
 {
+#ifdef HAVE_DARKSTAT
+	stop_service_f("darkstat");
+#endif
 #ifdef HAVE_P910ND
 	stop_service_f("printer");
 #endif

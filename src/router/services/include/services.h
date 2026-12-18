@@ -63,6 +63,11 @@ DECLARE_SERVICE(configurewifi);
 DECLARE_SERVICE(conntrack);
 DECLARE_SERVICE(crashtest);
 DECLARE_SERVICE(cron);
+#ifdef HAVE_DARKSTAT
+DECLARE_SERVICE(darkstat);
+#else
+DISABLE_SERVICE(darkstat);
+#endif
 DECLARE_SERVICE(ddns);
 DECLARE_SERVICE(deconfigurewifi);
 DECLARE_SERVICE(defaults);
