@@ -20,9 +20,11 @@
 
 #include "otto_l2.h"
 #include "otto_lag.h"
+#include "otto_led.h"
 #include "otto_mac.h"
 #include "otto_mirror.h"
 #include "otto_pie.h"
+#include "otto_qos.h"
 #include "otto_stats.h"
 #include "otto_storm.h"
 #include "otto_stp.h"
@@ -157,8 +159,7 @@ struct otto_dsa_port {
 	bool eee_tx_lpi;
 	bool has_pcs;
 	bool inband;
-	int led_set;
-	int leds_on_this_port;
+	struct otto_led_port led;
 	struct otto_stats_counter_state counters;
 	const struct dsa_port *dp;
 };
@@ -382,30 +383,16 @@ struct otto_dsa_cfg {
 	int isr_port_link_sts_chg;
 	int imr_port_link_sts_chg;
 	int imr_glb;
-	int n_pie_blocks;
-	const struct otto_pie_cfg *pie;
-	/* PIE rule ID doubles as the LOG-table counter ID (RTL930x) */
-	bool pie_rule_id_is_log_counter;
-	/* The PIE takes ingress tc flower rules */
-	bool pie_cls_flower;
 	u8 num_lag_ids;
 	u8 cpu_port;
 	u8 port_ignore;
 	u8 l2_bucket_size;
-	u16 n_mst;
-	enum otto_table_id msti_tbl;
-	u8 msti_words;
-	u8 msti_port_offset;
 	enum otto_table_id l2_uc_tbl;
 	enum otto_table_id l2_cam_tbl;
 	/* An L3 next hop can name a CAM entry by its L2 index */
 	bool l2_cam_nexthop;
 	int trk_ctrl;
 	int trk_hash_ctrl;
-	int pri_sel_port_pri;
-	int pri_sel_remap_dscp;
-	int pri_sel_port_tbl_idx;
-	void (*stp_init)(struct otto_dsa_priv *priv);
 	void (*vlan_tables_read)(u32 vlan, struct otto_vlan_info *info);
 	void (*vlan_set_tagged)(u32 vlan, struct otto_vlan_info *info);
 	void (*vlan_set_untagged)(u32 vlan, u64 portmask);
@@ -474,9 +461,13 @@ struct otto_dsa_cfg {
 	 * register.
 	 */
 	int max_frame;
+	const struct otto_led_cfg *led;
 	const struct otto_mirror_cfg *mirror;
+	const struct otto_pie_cfg *pie;
+	const struct otto_qos_cfg *qos;
 	const struct otto_stats_cfg *stats;
 	const struct otto_storm_cfg *storm;
+	const struct otto_stp_cfg *stp;
 
 	int  (*l2_port_new_salrn)(int port);
 	int (*set_ageing_time)(struct otto_dsa_priv *priv, unsigned long msec);
@@ -500,23 +491,13 @@ struct otto_dsa_cfg {
 	void (*vlan_fwd_on_inner)(struct otto_dsa_priv *priv, int port, bool is_set);
 	void (*vlan_qinq_setup)(struct otto_dsa_priv *priv);
 	void (*vlan_port_qinq_set)(struct otto_dsa_priv *priv, int port, bool enable);
-	int (*pie_init)(struct otto_dsa_priv *priv);
-	int (*pie_rule_add)(struct otto_dsa_priv *priv, struct pie_rule *rule);
-	void (*pie_rule_rm)(struct otto_dsa_priv *priv, struct pie_rule *rule);
 	void (*l2_learning_setup)(struct otto_dsa_priv *priv);
 	void (*set_receive_management_action)(struct otto_dsa_priv *priv, int port,
 					      rma_ctrl_t type, action_type_t action);
-	void (*led_init)(struct otto_dsa_priv *priv);
-	void (*qos_queue_sched_set)(struct otto_dsa_priv *priv, int port, int queue, u32 weight,
-				    bool strict);
-	int (*qos_red_set)(struct otto_dsa_priv *priv, int port,
-			   const struct tc_red_qopt_offload_params **p);
-	void (*qos_queue_drops_update)(struct otto_dsa_priv *priv, int port);
 	int (*tc_egress_shaper_set)(struct otto_dsa_priv *priv, int port, int queue,
 				    u64 rate_bytes_ps, u32 burst);
 	u32 tc_max_burst;
 	int sflow_ctrl;
-	void (*qos_init)(struct otto_dsa_priv *priv);
 	int (*trk_mbr_ctr)(int group);
 	void (*lag_switch_init)(struct otto_dsa_priv *priv);
 	void (*prepare_lag_fdb)(struct otto_l2_entry *e, int lag_group);
@@ -567,10 +548,13 @@ struct otto_dsa_priv {
 	int mirror_group_ports[4];
 	int mirror_group_flower[4];	/* flower rules mirroring through each group */
 	const struct otto_dsa_cfg *r;
+	const struct otto_led_cfg *led;
 	const struct otto_mirror_cfg *mirror;
 	const struct otto_pie_cfg *pie;
+	const struct otto_qos_cfg *qos;
 	const struct otto_stats_cfg *stats;
 	const struct otto_storm_cfg *storm;
+	const struct otto_stp_cfg *stp;
 	struct otto_l3_ctrl *l3_ctrl;
 	u64 irq_mask;
 	struct dentry *stats_dbgfs_dir;

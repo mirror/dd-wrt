@@ -418,7 +418,7 @@ static void otto_tc_drops_poll(struct work_struct *work)
 
 	for (int port = 0; port < priv->r->cpu_port; port++)
 		if (priv->drops_ports & BIT_ULL(port))
-			priv->r->qos_queue_drops_update(priv, port);
+			priv->qos->queue_drops_update(priv, port);
 
 	if (priv->drops_ports)
 		queue_delayed_work(priv->wq, &priv->drops_work, OTTO_TC_DROPS_POLL_INTERVAL);
@@ -467,7 +467,7 @@ static void otto_tc_packet_cntr_clear(struct otto_dsa_priv *priv, int counter)
 static void otto_tc_packet_cntr_put(struct otto_dsa_priv *priv, int counter)
 {
 	otto_tc_packet_cntr_clear(priv, counter);
-	if (!priv->r->pie_rule_id_is_log_counter)
+	if (!priv->pie->rule_id_is_log_counter)
 		otto_stats_packet_cntr_free(priv, counter);
 }
 
@@ -476,7 +476,7 @@ static void otto_tc_flow_free(void *ptr, void *arg)
 	struct rtl83xx_flow *flow = ptr;
 	struct otto_dsa_priv *priv = arg;
 
-	priv->r->pie_rule_rm(priv, &flow->rule);
+	priv->pie->rule_rm(priv, &flow->rule);
 	otto_tc_packet_cntr_put(priv, flow->rule.packet_cntr);
 	if (flow->rule.mir_sel)
 		otto_mirror_group_put(priv, flow->rule.mir_data);
@@ -605,7 +605,7 @@ static int otto_tc_configure_flower(struct otto_dsa_priv *priv,
 	 * Elsewhere the rule logs into a counter of its own from the allocator.
 	 */
 	flow->rule.log_sel = true;
-	if (!priv->r->pie_rule_id_is_log_counter) {
+	if (!priv->pie->rule_id_is_log_counter) {
 		flow->rule.packet_cntr = otto_stats_packet_cntr_alloc(priv);
 		if (flow->rule.packet_cntr < 0) {
 			err = -ENOSPC;
@@ -614,11 +614,11 @@ static int otto_tc_configure_flower(struct otto_dsa_priv *priv,
 		flow->rule.log_data = flow->rule.packet_cntr;
 	}
 
-	err = priv->r->pie_rule_add(priv, &flow->rule);
+	err = priv->pie->rule_add(priv, &flow->rule);
 	if (err)
 		goto out_remove;
 
-	if (priv->r->pie_rule_id_is_log_counter)
+	if (priv->pie->rule_id_is_log_counter)
 		flow->rule.packet_cntr = flow->rule.id;
 	if (flow->may_match_bcast)
 		p->pie_bcast++;
@@ -673,7 +673,7 @@ static int otto_tc_delete_flower(struct otto_dsa_priv *priv,
 	if (err)
 		goto out_unlock;
 
-	priv->r->pie_rule_rm(priv, &flow->rule);
+	priv->pie->rule_rm(priv, &flow->rule);
 	priv->ports[flow->rule.spn].pie_rules--;
 	if (flow->may_match_bcast)
 		priv->ports[flow->rule.spn].pie_bcast--;
@@ -739,7 +739,7 @@ out_unlock:
 static int otto_tc_pie_cls_flower_add(struct otto_dsa_priv *priv, int port,
 				      struct flow_cls_offload *cls, bool ingress)
 {
-	if (!ingress || !priv->r->pie_cls_flower)
+	if (!ingress || !priv->pie->cls_flower)
 		return -EOPNOTSUPP;
 
 	/* No goto chain is offloaded, so in hardware a rule of another chain
@@ -756,7 +756,7 @@ static int otto_tc_pie_cls_flower_add(struct otto_dsa_priv *priv, int port,
 static int otto_tc_pie_cls_flower_del(struct otto_dsa_priv *priv,
 				      struct flow_cls_offload *cls, bool ingress)
 {
-	if (!ingress || !priv->r->pie_cls_flower)
+	if (!ingress || !priv->pie->cls_flower)
 		return -ENOENT;
 
 	return otto_tc_delete_flower(priv, cls);
@@ -765,7 +765,7 @@ static int otto_tc_pie_cls_flower_del(struct otto_dsa_priv *priv,
 static int otto_tc_pie_cls_flower_stats(struct otto_dsa_priv *priv,
 					struct flow_cls_offload *cls, bool ingress)
 {
-	if (!ingress || !priv->r->pie_cls_flower)
+	if (!ingress || !priv->pie->cls_flower)
 		return -ENOENT;
 
 	return otto_tc_stats_flower(priv, cls);
@@ -1084,10 +1084,10 @@ static void otto_tc_qdisc_stats(struct otto_dsa_priv *priv, int port, int queue,
 	struct rtnl_link_stats64 hw, sw;
 	struct Qdisc *root;
 
-	if (!priv->r->qos_queue_drops_update)
+	if (!priv->qos->queue_drops_update)
 		return;
 
-	priv->r->qos_queue_drops_update(priv, port);
+	priv->qos->queue_drops_update(priv, port);
 	for (int q = 0; q < MAX_PRIOS; q++)
 		if (queue < 0 || q == queue)
 			drops += pp->queues[q].drops;
@@ -1125,7 +1125,7 @@ static void otto_tc_drops_track(struct otto_dsa_priv *priv, int port)
 	struct otto_dsa_port *pp = &priv->ports[port];
 	bool track = pp->tbf.offloaded || pp->red.offloaded || pp->ets_offloaded;
 
-	if (!priv->r->qos_queue_drops_update)
+	if (!priv->qos->queue_drops_update)
 		return;
 
 	for (int queue = 0; queue < MAX_PRIOS; queue++)
@@ -1512,7 +1512,7 @@ static void otto_tc_red_apply(struct otto_dsa_priv *priv, int port, bool queues)
 	bool root = otto_tc_red_usable(&pp->red);
 	int ret;
 
-	if (!priv->r->qos_red_set)
+	if (!priv->qos->red_set)
 		return;
 
 	for (int queue = 0; queue < MAX_PRIOS; queue++) {
@@ -1522,7 +1522,7 @@ static void otto_tc_red_apply(struct otto_dsa_priv *priv, int port, bool queues)
 			params[queue] = &pp->queue_red[queue].params;
 	}
 
-	ret = priv->r->qos_red_set(priv, port, params);
+	ret = priv->qos->red_set(priv, port, params);
 
 	if (root && !ret && !pp->red.offloaded)
 		otto_tc_qdisc_stats(priv, port, -1, &pp->red.stats, NULL, true);
@@ -1570,10 +1570,10 @@ static void otto_tc_ets_apply(struct otto_dsa_priv *priv, int port)
 		if (!offload)
 			otto_tc_tbf_apply(priv, port, queue, false);
 		else if (pp->queues[queue].ets_weight)
-			priv->r->qos_queue_sched_set(priv, port, queue,
-						     pp->queues[queue].ets_weight, false);
+			priv->qos->queue_sched_set(priv, port, queue,
+						   pp->queues[queue].ets_weight, false);
 		else
-			priv->r->qos_queue_sched_set(priv, port, queue, 1, true);
+			priv->qos->queue_sched_set(priv, port, queue, 1, true);
 
 		if (offload && (priv->red_ports & BIT_ULL(port)) && !pp->red.offloaded &&
 		    !pp->queue_red[queue].offloaded)
@@ -1646,7 +1646,7 @@ static int otto_tc_setup_qdisc_ets(struct otto_dsa_priv *priv, int port,
 	unsigned int band;
 	u32 child;
 
-	if (!priv->r->qos_queue_sched_set || qopt->parent != TC_H_ROOT)
+	if (!priv->qos->queue_sched_set || qopt->parent != TC_H_ROOT)
 		return -EOPNOTSUPP;
 
 	switch (qopt->command) {
@@ -1722,7 +1722,7 @@ static int otto_tc_setup_qdisc_red(struct otto_dsa_priv *priv, int port,
 	struct otto_dsa_red *red, *prev;
 	int queue = -1;
 
-	if (!priv->r->qos_red_set)
+	if (!priv->qos->red_set)
 		return -EOPNOTSUPP;
 
 	if (qopt->parent == TC_H_ROOT) {
