@@ -30,7 +30,7 @@
 		};
 	};
 
-	keys {
+/*	keys {
 		compatible = "gpio-keys-polled";
 		poll-interval = <20>;
 
@@ -40,7 +40,7 @@
 			linux,code = <KEY_RESTART>;
 			debounce-interval = <100>;
 		};
-	};
+	};*/
 
 	/* i2c of the left SFP cage: port 49 */
 	i2c0: i2c-gpio-0 {
