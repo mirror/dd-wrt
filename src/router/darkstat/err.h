@@ -26,7 +26,11 @@ void errx(const int code, const char *format, ...)
 void warn(const char *format, ...) _printflike_(1, 2);
 void warnx(const char *format, ...) _printflike_(1, 2);
 
-void verbosef(const char *format, ...) _printflike_(1, 2);
-void dverbosef(const char *format _unused_, ...) _printflike_(1, 2);
+static void verbosef(const char *format, ...) {
+
+}
+static void dverbosef(const char *format _unused_, ...) {
+
+}
 
 /* vim:set ts=3 sw=3 tw=78 expandtab: */

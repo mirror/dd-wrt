@@ -388,8 +388,8 @@ static void callback(u_char *user,
    const struct cap_iface * const iface = (struct cap_iface *)user;
    struct pktsummary sm;
 
-   if (opt_want_hexdump)
-      hexdump(pdata, pheader->caplen, iface->linkhdr);
+//   if (opt_want_hexdump)
+//      hexdump(pdata, pheader->caplen, iface->linkhdr);
    memset(&sm, 0, sizeof(sm));
    if (iface->linkhdr->decoder(pheader, pdata, &sm))
       acct_for(&sm, &iface->local_ips);

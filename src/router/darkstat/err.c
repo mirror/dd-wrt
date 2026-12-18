@@ -167,7 +167,7 @@ unlock(void)
       exit(1);
    }
 }
-
+#if 0
 void
 verbosef(const char *format, ...)
 {
@@ -186,11 +186,11 @@ verbosef(const char *format, ...)
    }
    va_end(va);
 }
-
 void
 dverbosef(const char *format _unused_, ...)
 {
    /* disabled / do-nothing verbosef */
 }
+#endif
 
 /* vim:set ts=3 sw=3 tw=78 expandtab: */

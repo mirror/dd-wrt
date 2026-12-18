@@ -89,8 +89,8 @@ static void cb_pppoe(const char *arg _unused_) { opt_want_pppoe = 1; }
 int opt_want_syslog = 0;
 static void cb_syslog(const char *arg _unused_) { opt_want_syslog = 1; }
 
-int opt_want_verbose = 0;
-static void cb_verbose(const char *arg _unused_) { opt_want_verbose = 1; }
+//int opt_want_verbose = 0;
+//static void cb_verbose(const char *arg _unused_) { opt_want_verbose = 1; }
 
 static int opt_want_daemonize = 1;
 static void cb_no_daemon(const char *arg _unused_) { opt_want_daemonize = 0; }
@@ -169,9 +169,9 @@ int opt_wait_secs = -1;
 static void cb_wait_secs(const char *arg)
 { opt_wait_secs = (int)parsenum(arg, 0); }
 
-int opt_want_hexdump = 0;
-static void cb_hexdump(const char *arg _unused_)
-{ opt_want_hexdump = 1; }
+//int opt_want_hexdump = 0;
+//static void cb_hexdump(const char *arg _unused_)
+//{ opt_want_hexdump = 1; }
 
 static int opt_want_help = 0;
 static void cb_help(const char *arg _unused_)
@@ -199,7 +199,7 @@ static struct cmdline_arg cmdline_args[] = {
    {"--snaplen",      "bytes",           cb_snaplen,      0},
    {"--pppoe",        NULL,              cb_pppoe,        0},
    {"--syslog",       NULL,              cb_syslog,       0},
-   {"--verbose",      NULL,              cb_verbose,      0},
+//   {"--verbose",      NULL,              cb_verbose,      0},
    {"--no-daemon",    NULL,              cb_no_daemon,    0},
    {"--no-promisc",   NULL,              cb_no_promisc,   0},
    {"--no-dns",       NULL,              cb_no_dns,       0},
@@ -217,7 +217,7 @@ static struct cmdline_arg cmdline_args[] = {
    {"--ports-keep",   "count",           cb_ports_keep,   0},
    {"--highest-port", "port",            cb_highest_port, 0},
    {"--wait",         "secs",            cb_wait_secs,    0},
-   {"--hexdump",      NULL,              cb_hexdump,      0},
+//   {"--hexdump",      NULL,              cb_hexdump,      0},
    {"--version",      NULL,              cb_version,      0},
    {"--help",         NULL,              cb_help,         0},
    {NULL,             NULL,              NULL,            0}
@@ -333,15 +333,15 @@ static void parse_cmdline(const int argc, char * const *argv) {
    verbosef("max %u ports per host, cutting down to %u when exceeded",
       opt_ports_max, opt_ports_keep);
 
-   if (opt_want_hexdump && !opt_want_verbose) {
-      opt_want_verbose = 1;
-      verbosef("--hexdump implies --verbose");
-   }
+//   if (opt_want_hexdump && !opt_want_verbose) {
+//      opt_want_verbose = 1;
+//      verbosef("--hexdump implies --verbose");
+//   }
 
-   if (opt_want_hexdump && opt_want_daemonize) {
-      opt_want_daemonize = 0;
-      verbosef("--hexdump implies --no-daemon");
-   }
+//   if (opt_want_hexdump && opt_want_daemonize) {
+//      opt_want_daemonize = 0;
+//      verbosef("--hexdump implies --no-daemon");
+//   }
 
    if (opt_want_local_only && !is_localnet_specified)
       verbosef("WARNING: --local-only without -l only matches the local host");
