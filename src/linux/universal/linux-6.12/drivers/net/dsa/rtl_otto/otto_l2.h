@@ -56,6 +56,9 @@ enum otto_l2_action {
 #define RTL931X_MC_PMASK_FRONT_PORTS (GENMASK_ULL(RTL931X_CPU_PORT - 1, 0))
 #define MC_PMASK_ALL_PORTS_IDX		(MAX_MC_PMASKS - 1)
 #define MC_PMASK_FRONT_PORTS_IDX	(MAX_MC_PMASKS - 2)
+#define MC_PMASK_UNKN_MC_IDX		(MAX_MC_PMASKS - 3)
+/* The multicast groups use the portmasks below the ones for flooding */
+#define MC_PMASK_GROUPS			MC_PMASK_UNKN_MC_IDX
 
 /* Returns the L2 ageing time in seconds. */
 int otto_l2_get_ageing_time(struct otto_dsa_priv *priv);
@@ -68,6 +71,9 @@ int otto_l2_find(struct otto_dsa_priv *priv, u64 seed, struct otto_l2_entry *e);
 int otto_l2_find_slot(struct otto_dsa_priv *priv, u64 seed, struct otto_l2_entry *e);
 bool otto_l2_holds(struct otto_dsa_priv *priv, int idx, u64 seed, struct otto_l2_entry *e);
 bool otto_l2_nexthop_reaches(struct otto_dsa_priv *priv, int idx);
+void otto_l2_enable_flood(struct otto_dsa_priv *priv, int port, bool enable);
+void otto_l2_enable_mcast_flood(struct otto_dsa_priv *priv, int port, bool enable);
+void otto_l2_enable_bcast_flood(struct otto_dsa_priv *priv, int port, bool enable);
 
 u64 otto_l2_838x_hash_seed(u64 mac, u32 vid);
 u32 otto_l2_838x_hash_key(struct otto_dsa_priv *priv, u64 seed);
@@ -83,9 +89,6 @@ void otto_l2_838x_learning_setup(struct otto_dsa_priv *priv);
 void otto_l2_838x_enable_learning(struct otto_dsa_priv *priv, int port, bool enable);
 void otto_l2_838x_set_port_new_sa_trap(struct otto_dsa_priv *priv, int port, bool trap);
 void otto_l2_838x_set_uc_lm_act(struct otto_dsa_priv *priv, int port, u32 action);
-void otto_l2_838x_enable_flood(struct otto_dsa_priv *priv, int port, bool enable);
-void otto_l2_838x_enable_mcast_flood(struct otto_dsa_priv *priv, int port, bool enable);
-void otto_l2_838x_enable_bcast_flood(struct otto_dsa_priv *priv, int port, bool enable);
 void otto_l2_838x_set_static_move_action(struct otto_dsa_priv *priv,
 					 int port, bool forward);
 int otto_l2_838x_fast_age(struct otto_dsa_priv *priv, int port, int vid);
@@ -104,9 +107,6 @@ void otto_l2_839x_learning_setup(struct otto_dsa_priv *priv);
 void otto_l2_839x_enable_learning(struct otto_dsa_priv *priv, int port, bool enable);
 void otto_l2_839x_set_port_new_sa_trap(struct otto_dsa_priv *priv, int port, bool trap);
 void otto_l2_839x_set_uc_lm_act(struct otto_dsa_priv *priv, int port, u32 action);
-void otto_l2_839x_enable_flood(struct otto_dsa_priv *priv, int port, bool enable);
-void otto_l2_839x_enable_mcast_flood(struct otto_dsa_priv *priv, int port, bool enable);
-void otto_l2_839x_enable_bcast_flood(struct otto_dsa_priv *priv, int port, bool enable);
 void otto_l2_839x_set_static_move_action(struct otto_dsa_priv *priv,
 					 int port, bool forward);
 int otto_l2_839x_fast_age(struct otto_dsa_priv *priv, int port, int vid);
