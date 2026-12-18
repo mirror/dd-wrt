@@ -221,16 +221,6 @@ config MDIO_REALTEK_OTTO
 	help
 	  This driver supports the MDIO bus on RTL83xx/RTL93xx SoCs.
 
-config MDIO_REALTEK_OTTO_AUX
-	tristate "Realtek Otto auxiliary MDIO interface support"
-	default MACH_REALTEK_RTL
-	depends on MACH_REALTEK_RTL
-	depends on MFD_SYSCON
-	select MDIO_DEVRES
-	help
-	  This driver supports the auxilairy MDIO bus on RTL838x SoCs. This bus
-	  is typically used to attach RTL8231 GPIO extenders.
-
 config MDIO_REALTEK_OTTO_SERDES
         tristate "Realtek Otto MDIO SerDes interface support"
         default MACH_REALTEK_RTL
@@ -244,6 +234,16 @@ config MDIO_REALTEK_OTTO_RTL960X
 	depends on (MACH_REALTEK_RTL && RTL960X) || COMPILE_TEST
 	help
 	  This driver supports the internal MDIO bus on RTL960x SoCs.
+
+config MDIO_REALTEK_OTTO_AUX
+	tristate "Realtek Otto auxiliary MDIO interface support"
+	default MACH_REALTEK_RTL
+	depends on MACH_REALTEK_RTL || ARCH_REALTEK
+	depends on MFD_SYSCON
+	help
+	  This driver supports the auxiliary MDIO interface on RTL838x, RTL839x,
+	  RTL930x, RTL931x and RTL933x SoCs. It is typically used to attach RTL8231
+	  GPIO expanders.
 
 config MDIO_THUNDER
 	tristate "ThunderX SOCs MDIO buses"
