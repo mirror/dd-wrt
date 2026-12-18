@@ -32,7 +32,7 @@ void start_darkstat(void)
 {
 	if (nvram_match("darkstat_enable","1")) {
 	if (pidof("darkstat") <= 0)
-		log_eval("darkstat");
+		log_eval("darkstat", "-i", "br0");
 	}
 	return;
 }
