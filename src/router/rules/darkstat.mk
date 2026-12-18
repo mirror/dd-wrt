@@ -12,8 +12,8 @@ darkstat-configure:
 	ac_cv_search_setproctitle=no \
 	ac_cv_search_strlcpy=no \
 	ac_cv_search_strlcat=no \
-	CFLAGS="-I$(TOP)/zlib -I$(TOP)/libpcap -DNEED_PRINTF" \
-	LDFLAGS="-L$(TOP)/zlib -L$(TOP)/libpcap"
+	CFLAGS="-I$(TOP)/zlib -I$(TOP)/libpcap -DNEED_PRINTF $(LTO)" \
+	LDFLAGS="-L$(TOP)/zlib -L$(TOP)/libpcap  $(LDLTO)"
 
 darkstat:
 	gcc $(TOP)/darkstat/static/hex-ify.c -o $(TOP)/darkstat/hex-ify
