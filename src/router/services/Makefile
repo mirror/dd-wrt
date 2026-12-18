@@ -379,7 +379,7 @@ OBJS += smartd.o
 endif
 ifeq ($(CONFIG_DARKSTAT),y)
 CFLAGS_EXTRA += -DHAVE_DARKSTAT
-OBJS += starstat.o
+OBJS += darkstat.o
 endif
 CFLAGS_EXTRA += -DARCH_$(ARCHITECTURE)
 ifeq ($(CONFIG_BRCMFMAC),y)
