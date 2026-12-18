@@ -12,7 +12,7 @@ darkstat-configure:
 	ac_cv_search_setproctitle=no \
 	ac_cv_search_strlcpy=no \
 	ac_cv_search_strlcat=no \
-	CFLAGS="-I$(TOP)/zlib -I$(TOP)/libpcap -DNEED_PRINTF $(LTO)" \
+	CFLAGS="-I$(TOP)/zlib -I$(TOP)/libpcap -DNEED_PRINTF $(LTO) $(MIPS16_OPT)" \
 	LDFLAGS="-L$(TOP)/zlib -L$(TOP)/libpcap  $(LDLTO)"
 
 darkstat:
