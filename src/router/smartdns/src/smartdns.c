@@ -193,10 +193,6 @@ static int _smartdns_prepare_server_flags(struct client_dns_server_flags *flags,
 {
 	memset(flags, 0, sizeof(*flags));
 	switch (server->type) {
-	case DNS_SERVER_UDP: {
-		struct client_dns_server_flag_udp *flag_udp = &flags->udp;
-		flag_udp->ttl = server->ttl;
-	} break;
 #ifdef HAVE_OPENSSL
 	case DNS_SERVER_HTTP3:
 	case DNS_SERVER_HTTPS: {
@@ -233,6 +229,7 @@ static int _smartdns_prepare_server_flags(struct client_dns_server_flags *flags,
 		flag_tls->skip_check_cert = server->skip_check_cert;
 	} break;
 #endif
+	case DNS_SERVER_UDP:
 	case DNS_SERVER_TCP:
 		break;
 	default:

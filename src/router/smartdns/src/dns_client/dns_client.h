@@ -84,7 +84,6 @@ struct dns_server_info {
 	struct list_head list;
 	struct list_head check_list;
 	/* server ping handle */
-	struct ping_host_struct *ping_host;
 
 	char host[DNS_HOSTNAME_LEN];
 	char ip[DNS_MAX_HOSTNAME];
@@ -97,8 +96,6 @@ struct dns_server_info {
 
 	/* client socket */
 	int fd;
-	int ttl;
-	int ttl_range;
 #ifdef HAVE_OPENSSL
 	SSL *ssl;
 	int ssl_write_len;
@@ -260,6 +257,7 @@ struct dns_conn_stream {
 #ifdef HAVE_OPENSSL
 	SSL *quic_stream;
 	struct http2_stream *http2_stream;
+	int http2_refused;
 	dns_server_type_t type;
 #endif
 };
