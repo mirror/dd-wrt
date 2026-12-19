@@ -392,6 +392,8 @@ EJ_VISIBLE void ej_show_roaming(webs_t wp, int argc, char_t **argv)
 		showInputNum(wp, "roaming.min_snr", "usteer_min_snr", 4, 4, 15);
 		showInputNum(wp, "roaming.min_snr_kick_delay", "usteer_min_snr_kick_delay", 6, 6, 5000);
 		showInputNum(wp, "roaming.steer_reject_timeout", "usteer_steer_reject_timeout", 6, 6, 60000);
+		showInputNum(wp, "roaming.aggressiveness", "usteer_aggressiveness", 1, 1, 3);
+		showInputNum(wp, "roaming.reassociation_delay", "usteer_reassociation_delay", 6, 6, 30);		
 		showInputNum(wp, "roaming.roam_process_timeout", "usteer_roam_process_timeout", 6, 6, 5000);
 		showInputNum(wp, "roaming.roam_scan_snr", "usteer_roam_scan_snr", 4, 4, 20);
 		showInputNum(wp, "roaming.roam_scan_tries", "usteer_roam_scan_tries", 2, 2, 6);

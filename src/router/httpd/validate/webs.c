@@ -1458,6 +1458,8 @@ void roaming_save(webs_t wp)
 	copytonv(wp, "usteer_min_snr");
 	copytonv(wp, "usteer_min_snr_kick_delay");
 	copytonv(wp, "usteer_steer_reject_timeout");
+	copytonv(wp, "usteer_aggressiveness");
+	copytonv(wp, "usteer_reassociation_delay");
 	copytonv(wp, "usteer_roam_process_timeout");
 	copytonv(wp, "usteer_roam_scan_snr");
 	copytonv(wp, "usteer_roam_scan_tries");

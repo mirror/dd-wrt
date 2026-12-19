@@ -124,6 +124,8 @@ void start_usteer(void)
 		 "\"min_snr\": %d," // todo: config
 		 "\"min_snr_kick_delay\": %d," //
 		 "\"steer_reject_timeout\": %d," //
+		 "\"aggressiveness\": %d," //
+		 "\"reassociation_delay\": %d," //
 		 "\"roam_process_timeout\": %d," //
 		 "\"roam_scan_snr\": %d," // modded
 		 "\"roam_scan_tries\": %d," // modded
@@ -180,6 +182,8 @@ void start_usteer(void)
 		 nvram_default_geti("usteer_min_snr", 15), //
 		 nvram_default_geti("usteer_min_snr_kick_delay", 5000), //
 		 nvram_default_geti("usteer_steer_reject_timeout", 60000), //
+		 nvram_default_geti("usteer_aggressiveness", 3), //
+		 nvram_default_geti("usteer_reassociation_delay", 30), //
 		 nvram_default_geti("usteer_roam_process_timeout", 5000), //
 		 nvram_default_geti("usteer_roam_scan_snr", 20), //
 		 nvram_default_geti("usteer_roam_scan_tries", 6), //
