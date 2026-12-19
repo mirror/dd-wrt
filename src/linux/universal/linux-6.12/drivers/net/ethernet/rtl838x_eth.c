@@ -609,7 +609,7 @@ static bool rteth_reclaim_tx_rings(struct rteth_ctrl *ctrl, bool skip_idle)
  */
 static void rteth_tx_timer(struct timer_list *t)
 {
-	struct rteth_ctrl *ctrl = timer_container_of(ctrl, t, tx_timer);
+	struct rteth_ctrl *ctrl = from_timer(ctrl, t, tx_timer);
 
 	/* Read the counts under the lock: xmit counts a frame and then checks
 	 * timer_pending() under it, so one of the two sees the other
