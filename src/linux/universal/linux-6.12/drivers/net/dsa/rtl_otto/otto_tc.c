@@ -168,8 +168,23 @@ static int otto_tc_parse_flow_rule(struct otto_dsa_priv *priv,
 		if (match.mask->vlan_tpid &&
 		    match.key->vlan_tpid != htons(ETH_P_8021Q))
 			return -EOPNOTSUPP;
-		flow->rule.itag = match.key->vlan_id;
-		flow->rule.itag_m = match.mask->vlan_id;
+		if (match.mask->vlan_id && match.mask->vlan_id != VLAN_VID_MASK)
+			return -EOPNOTSUPP;
+
+		/* An inner tag, and no S-tag before it */
+		flow->rule.itag_exist = true;
+		flow->rule.itag_exist_m = true;
+		flow->rule.otag_exist_m = true;
+
+		/* The VID field holds the PVID for a priority tag (VID 0) */
+		if (match.mask->vlan_id) {
+			flow->rule.itag_fmt = !match.key->vlan_id;
+			flow->rule.itag_fmt_m = true;
+		}
+		if (match.key->vlan_id) {
+			flow->rule.itag = match.key->vlan_id;
+			flow->rule.itag_m = match.mask->vlan_id;
+		}
 	}
 
 	/* cls_flower keeps IPv4 and IPv6 addresses in one union, so an IPv4
@@ -912,7 +927,7 @@ int otto_tc_930x_port_rate_police_add(struct dsa_switch *ds, int port,
 			return err;
 	} else {
 		/* the bucket is 16 bit wide and has to hold the burst and one frame */
-		burst = min_t(u32, act->police.burst, U16_MAX - priv->r->max_frame);
+		burst = min_t(u32, act->police.burst, U16_MAX - priv->mac->max_frame);
 
 		err = regmap_write(priv->map, addr + 4, burst);
 		if (err)

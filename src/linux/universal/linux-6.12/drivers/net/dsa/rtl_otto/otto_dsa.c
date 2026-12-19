@@ -70,22 +70,6 @@ static enum dsa_tag_protocol otto_dsa_get_tag_protocol(struct dsa_switch *ds,
 	return DSA_TAG_PROTO_RTL_OTTO;
 }
 
-static void otto_dsa_83xx_mc_pmasks_setup(struct otto_dsa_priv *priv)
-{
-	/* RTL8380 and RTL8390 use an index into the portmask table to set the
-	 * unknown multicast, broadcast and unknown unicast portmasks, which the
-	 * flood flags of the bridge ports change. ALL_PORTS for broadcast and
-	 * UNKN_MC include the CPU port. FRONT_PORTS does not, so that unknown
-	 * unicast is not sent to the CPU.
-	 * On RTL93XX, the portmasks are directly set in the profile and in
-	 * L2_UNKN_UC_FLD_PMSK, see e.g. rtl9300_vlan_profile_setup
-	 */
-	priv->r->l2_write_mcast_pmask(MC_PMASK_ALL_PORTS_IDX, ~0);
-	priv->r->l2_write_mcast_pmask(MC_PMASK_UNKN_MC_IDX, ~0);
-	priv->r->l2_write_mcast_pmask(MC_PMASK_FRONT_PORTS_IDX,
-				      GENMASK_ULL(priv->r->cpu_port - 1, 0));
-}
-
 static void otto_dsa_setup_bpdu_traps(struct otto_dsa_priv *priv)
 {
 	for (int i = 0; i < priv->r->cpu_port; i++)
@@ -153,16 +137,15 @@ static int otto_dsa_83xx_setup(struct dsa_switch *ds)
 	/* For standalone ports, forward packets even if a static fdb
 	 * entry for the source address exists on another port.
 	 */
-	if (priv->r->set_static_move_action) {
-		for (int i = 0; i <= priv->r->cpu_port; i++)
-			priv->r->set_static_move_action(priv, i, true);
-	}
+	for (int i = 0; i <= priv->r->cpu_port; i++)
+		otto_l2_port_action_set(priv, priv->r->l2_port_static_mv_act, i,
+					OTTO_L2_ACTION_FORWARD);
 
 	priv->r->print_matrix(priv);
 	otto_stats_init(priv);
 	otto_stats_init_counters(priv);
 
-	otto_dsa_83xx_mc_pmasks_setup(priv);
+	otto_l2_83xx_flood_setup(priv);
 	otto_vlan_setup(priv);
 
 	otto_dsa_setup_bpdu_traps(priv);
@@ -343,9 +326,67 @@ static void otto_dsa_update_port_member(struct otto_dsa_priv *priv, int port,
 	otto_l3_isolation_changed(priv);
 }
 
+/* On a locked port, trap frames with an unknown source address to the CPU, so that
+ * an authenticator can inspect them and add an FDB entry. With MAB, the bridge adds
+ * a locked entry for such an address itself. Drop frames whose source address was
+ * learned on another port: the bridge drops them as well, without moving the entry.
+ * The switch does not know a locked entry, so with MAB in the bridge the learning
+ * ports trap the first frame of an address that is new to them or moves to them.
+ * It shows the bridge that the address has moved there.
+ */
+static void otto_dsa_port_sync_sa_action(struct otto_dsa_priv *priv, int port, bool mab)
+{
+	unsigned long flags = priv->ports[port].cached_flags;
+	enum otto_l2_action new_sa = OTTO_L2_ACTION_FORWARD;
+	enum otto_l2_action move = OTTO_L2_ACTION_FORWARD;
+
+	if (flags & BR_PORT_LOCKED) {
+		new_sa = OTTO_L2_ACTION_TRAP2CPU;
+		move = OTTO_L2_ACTION_DROP;
+	} else if (mab && (flags & BR_LEARNING)) {
+		new_sa = OTTO_L2_ACTION_TRAP2CPU;
+		move = OTTO_L2_ACTION_TRAP2CPU;
+	}
+
+	otto_l2_port_action_set(priv, priv->r->l2_port_new_sa_fwd, port, new_sa);
+	otto_l2_port_action_set(priv, priv->r->l2_port_mv_act, port, move);
+}
+
+/* Each port of the bridge once, with the MAB state of the whole bridge */
+static void otto_dsa_bridge_sync_sa_action(struct otto_dsa_priv *priv, const struct net_device *br)
+{
+	struct dsa_port *dp;
+	bool mab = false;
+
+	dsa_switch_for_each_user_port(dp, priv->ds)
+		if (priv->ports[dp->index].bridge_dev == br &&
+		    priv->ports[dp->index].cached_flags & BR_PORT_MAB)
+			mab = true;
+
+	dsa_switch_for_each_user_port(dp, priv->ds)
+		if (priv->ports[dp->index].bridge_dev == br)
+			otto_dsa_port_sync_sa_action(priv, dp->index, mab);
+}
+
+/* The addresses of the switch itself are static entries of the CPU port. While a
+ * port is locked, trap frames from them, or they would pass that port.
+ */
+static void otto_dsa_sync_own_sa_trap(struct otto_dsa_priv *priv)
+{
+	bool locked = false;
+
+	for (int i = 0; i < priv->r->cpu_port; i++)
+		if (priv->ports[i].cached_flags & BR_PORT_LOCKED)
+			locked = true;
+
+	otto_l2_port_action_set(priv, priv->r->l2_port_static_mv_act, priv->r->cpu_port,
+				locked ? OTTO_L2_ACTION_TRAP2CPU : OTTO_L2_ACTION_FORWARD);
+}
+
 static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa_bridge bridge,
 				     bool *tx_fwd_offload, struct netlink_ext_ack *extack)
 {
+	struct net_device *brport = dsa_port_to_bridge_port(dsa_to_port(ds, port));
 	struct otto_dsa_priv *priv = ds->priv;
 	int proto, err;
 
@@ -366,6 +407,9 @@ static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa
 	/* reset to default flags for new net_bridge_port */
 	priv->ports[port].isolated = false;
 	priv->ports[port].cached_flags = 0;
+	/* DSA does not hand down MAB, which a LAG can have before this member joins */
+	if (brport && br_port_flag_is_set(brport, BR_PORT_MAB))
+		priv->ports[port].cached_flags = BR_PORT_MAB;
 
 	if (proto == ETH_P_8021AD) {
 		priv->r->vlan_port_qinq_set(priv, port, true);
@@ -380,8 +424,9 @@ static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa
 
 	otto_dsa_update_port_member(priv, port, bridge.dev, true);
 
-	if (priv->r->set_static_move_action)
-		priv->r->set_static_move_action(priv, port, false);
+	/* The bridge moves a static entry unless it is sticky: let it see the frame */
+	otto_l2_port_action_set(priv, priv->r->l2_port_static_mv_act, port,
+				OTTO_L2_ACTION_TRAP2CPU);
 
 	otto_l2_port_sync_uc_lm(priv, port);
 
@@ -415,8 +460,8 @@ static void otto_dsa_port_bridge_leave(struct dsa_switch *ds, int port, struct d
 	otto_l3_port_changed(priv, port);
 	otto_vlan_port_commit_pvid(priv, port);
 
-	if (priv->r->set_static_move_action)
-		priv->r->set_static_move_action(priv, port, true);
+	otto_l2_port_action_set(priv, priv->r->l2_port_static_mv_act, port,
+				OTTO_L2_ACTION_FORWARD);
 
 	otto_l2_port_sync_uc_lm(priv, port);
 
@@ -426,6 +471,13 @@ static void otto_dsa_port_bridge_leave(struct dsa_switch *ds, int port, struct d
 	otto_vlan_bridge_vid_put(priv, bridge.num);
 	mutex_unlock(&priv->reg_mutex);
 	otto_l3_bridge_changed(priv);
+
+	/* A failed join leaves without DSA clearing the flags of the port */
+	priv->ports[port].cached_flags = 0;
+	otto_dsa_port_sync_sa_action(priv, port, false);
+	otto_dsa_sync_own_sa_trap(priv);
+	/* The port may have been the last one with MAB */
+	otto_dsa_bridge_sync_sa_action(priv, bridge.dev);
 	otto_fdb_vlan_macs_changed(priv);
 }
 
@@ -530,11 +582,16 @@ static int otto_dsa_port_bridge_flags(struct dsa_switch *ds, int port,
 	if ((flags.mask & BR_FLOOD) && priv->r->l2_enable_flood)
 		priv->r->l2_enable_flood(priv, port, !!(cached_flags & BR_FLOOD));
 
-	/* Trap frames with an unknown source address on a locked port to the
-	 * CPU, so that an authenticator can inspect them and add an FDB entry.
-	 * With MAB, the bridge adds a locked entry for such an address itself.
-	 */
-	priv->r->l2_set_port_new_sa_trap(priv, port, !!(cached_flags & BR_PORT_LOCKED));
+	if (flags.mask & (BR_PORT_LOCKED | BR_PORT_MAB | BR_LEARNING)) {
+		const struct net_device *br = priv->ports[port].bridge_dev;
+
+		if (br)
+			otto_dsa_bridge_sync_sa_action(priv, br);
+		else
+			otto_dsa_port_sync_sa_action(priv, port, false);
+	}
+	if (flags.mask & BR_PORT_LOCKED)
+		otto_dsa_sync_own_sa_trap(priv);
 
 	priv->r->l2_enable_learning(priv, port, !!(cached_flags & BR_LEARNING));
 
@@ -730,9 +787,9 @@ static irqreturn_t otto_dsa_switch_irq(int irq, void *dev_id)
 			break;
 
 		/* read latched */
-		if (regmap_read(priv->map, priv->r->mac_link_sts + i * 4, &link))
+		if (regmap_read(priv->map, priv->mac->link_sts + i * 4, &link))
 			break;
-		if (regmap_read(priv->map, priv->r->mac_link_sts + i * 4, &link))
+		if (regmap_read(priv->map, priv->mac->link_sts + i * 4, &link))
 			break;
 
 		for (int port = i * 32; port < (i + 1) * 32 && port < priv->r->cpu_port; port++)
@@ -937,6 +994,7 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 	priv->r = r;
 	priv->led = r->led;
+	priv->mac = r->mac;
 	priv->mirror = r->mirror;
 	priv->pie = r->pie;
 	priv->qos = r->qos;
@@ -975,7 +1033,7 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 	priv->ds->max_num_bridges = min_t(unsigned int, priv->r->cpu_port,
 					  OTTO_DSA_MAX_BRIDGES - 1);
 	priv->ds->ops = priv->r->switch_ops;
-	priv->ds->phylink_mac_ops = priv->r->phylink_mac_ops;
+	priv->ds->phylink_mac_ops = priv->mac->phylink_ops;
 	priv->ds->num_lag_ids = priv->r->num_lag_ids;
 	priv->ds->num_ports = priv->r->cpu_port + 1;
 
