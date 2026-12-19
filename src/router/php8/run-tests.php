@@ -608,7 +608,7 @@ function main(): void
                     $show_progress = false;
                     break;
                 case '--version':
-                    echo '$Id: fb06b8f9619296c1ab00c6091df5f61d561ac501 $' . "\n";
+                    echo '$Id: a31c4804b50f247124088e2197755811663982f6 $' . "\n";
                     exit(1);
 
                 default:
@@ -2314,6 +2314,9 @@ TEST $file
         if (isset($ini_settings['opcache.opt_debug_level'])) {
             if ($num_repeats > 1) {
                 return skip_test($tested, $tested_file, $shortname, 'opt_debug_level tests are not repeatable');
+            }
+            if ($file_cache) {
+                return skip_test($tested, $tested_file, $shortname, 'opt_debug_level tests don\'t work with file cache');
             }
         }
     }

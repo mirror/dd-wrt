@@ -847,9 +847,11 @@ zend_result zend_call_function(zend_fcall_info *fci, zend_fcall_info_cache *fci_
 		return FAILURE; /* executor is already inactive */
 	}
 	if (ZEND_HAS_OOM()) {
-		/* Callers expect SUCCESS || EG(exception), so let's throw right now */
+		/* Throws UnwindExit if the OOM is pending. If not pending, acts as if executor is inactive. */
 		zend_handle_delayed_oom();
-		return FAILURE;
+		if (!EG(exception)) {
+			return FAILURE;
+		}
 	}
 	if (EG(exception)) {
 		if (fci_cache) {
@@ -1583,6 +1585,9 @@ static void zend_timeout_handler(int dummy) /* {{{ */
 		output_len = snprintf(log_buffer, sizeof(log_buffer), "\nFatal error: Maximum execution time of " ZEND_LONG_FMT "+" ZEND_LONG_FMT " seconds exceeded (terminated) in %s on line %d\n", EG(timeout_seconds), EG(hard_timeout), error_filename, error_lineno);
 		if (output_len > 0) {
 			zend_quiet_write(2, log_buffer, MIN(output_len, sizeof(log_buffer)));
+		}
+		if (zend_on_hard_exit) {
+			zend_on_hard_exit();
 		}
 		_exit(124);
 	}

@@ -534,6 +534,8 @@ static PHP_RSHUTDOWN_FUNCTION(sockets)
 		SOCKETS_G(strerror_buf) = NULL;
 	}
 
+	SOCKETS_G(last_error) = 0;
+
 	return SUCCESS;
 }
 /* }}} */
@@ -883,6 +885,8 @@ PHP_FUNCTION(socket_close)
 		}
 	}
 
+	/* Release the stream resource, it would stay in the resource list otherwise */
+	zval_ptr_dtor(&socket->zstream);
 	ZVAL_UNDEF(&socket->zstream);
 	socket->bsd_socket = -1;
 }
@@ -1240,6 +1244,11 @@ PHP_FUNCTION(socket_connect)
 			sin6.sin6_family = AF_INET6;
 			sin6.sin6_port   = htons((unsigned short int)port);
 
+			if (zend_str_has_nul_byte(addr)) {
+				zend_argument_value_error(2, "must not contain any null bytes");
+				RETURN_THROWS();
+			}
+
 			if (! php_set_inet6_addr(&sin6, addr, php_sock)) {
 				RETURN_FALSE;
 			}
@@ -1258,6 +1267,11 @@ PHP_FUNCTION(socket_connect)
 
 			sin.sin_family = AF_INET;
 			sin.sin_port   = htons((unsigned short int)port);
+
+			if (zend_str_has_nul_byte(addr)) {
+				zend_argument_value_error(2, "must not contain any null bytes");
+				RETURN_THROWS();
+			}
 
 			if (! php_set_inet_addr(&sin, addr, php_sock)) {
 				RETURN_FALSE;
@@ -1365,6 +1379,11 @@ PHP_FUNCTION(socket_bind)
 				sa->sin_family = AF_INET;
 				sa->sin_port = htons((unsigned short) objint);
 
+				if (zend_str_has_nul_byte(addr)) {
+					zend_argument_value_error(2, "must not contain any null bytes");
+					RETURN_THROWS();
+				}
+
 				if (! php_set_inet_addr(sa, addr, php_sock)) {
 					RETURN_FALSE;
 				}
@@ -1379,6 +1398,11 @@ PHP_FUNCTION(socket_bind)
 
 				sa->sin6_family = AF_INET6;
 				sa->sin6_port = htons((unsigned short) objint);
+
+				if (zend_str_has_nul_byte(addr)) {
+					zend_argument_value_error(2, "must not contain any null bytes");
+					RETURN_THROWS();
+				}
 
 				if (! php_set_inet6_addr(sa, addr, php_sock)) {
 					RETURN_FALSE;
@@ -1770,6 +1794,11 @@ PHP_FUNCTION(socket_sendto)
 			sin.sin_family = AF_INET;
 			sin.sin_port = htons((unsigned short) port);
 
+			if (zend_str_has_nul_byte(addr)) {
+				zend_argument_value_error(5, "must not contain any null bytes");
+				RETURN_THROWS();
+			}
+
 			if (! php_set_inet_addr(&sin, addr, php_sock)) {
 				RETURN_FALSE;
 			}
@@ -1786,6 +1815,11 @@ PHP_FUNCTION(socket_sendto)
 			memset(&sin6, 0, sizeof(sin6));
 			sin6.sin6_family = AF_INET6;
 			sin6.sin6_port = htons((unsigned short) port);
+
+			if (zend_str_has_nul_byte(addr)) {
+				zend_argument_value_error(5, "must not contain any null bytes");
+				RETURN_THROWS();
+			}
 
 			if (! php_set_inet6_addr(&sin6, addr, php_sock)) {
 				RETURN_FALSE;
@@ -2826,9 +2860,9 @@ PHP_FUNCTION(socket_addrinfo_lookup)
 	php_addrinfo *res;
 
 	ZEND_PARSE_PARAMETERS_START(1, 4)
-		Z_PARAM_STR(hostname)
+		Z_PARAM_PATH_STR(hostname)
 		Z_PARAM_OPTIONAL
-		Z_PARAM_STR_OR_NULL(service)
+		Z_PARAM_PATH_STR_OR_NULL(service)
 		Z_PARAM_ARRAY(zhints)
 		Z_PARAM_ZVAL_OR_NULL(error_code)
 	ZEND_PARSE_PARAMETERS_END();
@@ -2841,7 +2875,7 @@ PHP_FUNCTION(socket_addrinfo_lookup)
 #  endif
 #endif
 
-	if (zhints) {
+	if (zhints && zend_hash_num_elements(Z_ARRVAL_P(zhints)) > 0) {
 		if (UNEXPECTED(HT_IS_PACKED(Z_ARRVAL_P(zhints)))) {
 			zend_argument_value_error(3, "must only contain array keys \"ai_flags\", \"ai_socktype\", "
 					"\"ai_protocol\", or \"ai_family\"");

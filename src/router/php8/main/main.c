@@ -78,6 +78,7 @@
 #include "zend_observer.h"
 #include "zend_system_id.h"
 #include "zend_smart_string.h"
+#include "zend_smart_str.h"
 
 #include "php_content_types.h"
 #include "php_ticks.h"
@@ -949,6 +950,24 @@ PHPAPI bool php_get_module_initialized(void)
 }
 /* }}} */
 
+/* Log sinks take C strings, so escape NUL bytes instead of truncating at them. */
+static zend_string *php_escape_nul_for_log(zend_string *message)
+{
+	if (!memchr(ZSTR_VAL(message), '\0', ZSTR_LEN(message))) {
+		return zend_string_copy(message);
+	}
+
+	smart_str buf = {0};
+	for (size_t i = 0; i < ZSTR_LEN(message); i++) {
+		if (ZSTR_VAL(message)[i] == '\0') {
+			smart_str_appendl(&buf, "\\0", 2);
+		} else {
+			smart_str_appendc(&buf, ZSTR_VAL(message)[i]);
+		}
+	}
+	return smart_str_extract(&buf);
+}
+
 /* {{{ php_log_err_with_severity */
 PHPAPI ZEND_COLD void php_log_err_with_severity(const char *log_message, int syslog_type_int)
 {
@@ -1430,19 +1449,21 @@ static ZEND_COLD void php_error_cb(int orig_type, zend_string *error_filename, c
 		if (PG(log_errors)
 				|| (!module_initialized && (!PG(display_startup_errors) || !PG(display_errors)))) {
 			char *log_buffer;
+			zend_string *log_message = php_escape_nul_for_log(message);
 #ifdef PHP_WIN32
 			if (type == E_CORE_ERROR || type == E_CORE_WARNING) {
-				syslog(LOG_ALERT, "PHP %s: %s (%s)", error_type_str, ZSTR_VAL(message), GetCommandLine());
+				syslog(LOG_ALERT, "PHP %s: %s (%s)", error_type_str, ZSTR_VAL(log_message), GetCommandLine());
 			}
 #endif
-			spprintf(&log_buffer, 0, "PHP %s:  %s in %s on line %" PRIu32 "%s%s", error_type_str, ZSTR_VAL(message), ZSTR_VAL(error_filename), error_lineno, ZSTR_LEN(backtrace) ? "\nStack trace:\n" : "", ZSTR_VAL(backtrace));
+			spprintf(&log_buffer, 0, "PHP %s:  %s in %s on line %" PRIu32 "%s%s", error_type_str, ZSTR_VAL(log_message), ZSTR_VAL(error_filename), error_lineno, ZSTR_LEN(backtrace) ? "\nStack trace:\n" : "", ZSTR_VAL(backtrace));
+			zend_string_release(log_message);
 			php_log_err_with_severity(log_buffer, syslog_type_int);
 			efree(log_buffer);
 		}
 
 		if (PG(display_errors) && ((module_initialized && !PG(during_request_startup)) || (PG(display_startup_errors)))) {
 			if (PG(xmlrpc_errors)) {
-				php_printf("<?xml version=\"1.0\"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>" ZEND_LONG_FMT "</int></value></member><member><name>faultString</name><value><string>%s:%s in %s on line %" PRIu32 "%s%s</string></value></member></struct></value></fault></methodResponse>", PG(xmlrpc_error_number), error_type_str, ZSTR_VAL(message), ZSTR_VAL(error_filename), error_lineno, ZSTR_LEN(backtrace) ? "\nStack trace:\n" : "", ZSTR_VAL(backtrace));
+				php_printf("<?xml version=\"1.0\"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>" ZEND_LONG_FMT "</int></value></member><member><name>faultString</name><value><string>%s:%pS in %s on line %" PRIu32 "%s%s</string></value></member></struct></value></fault></methodResponse>", PG(xmlrpc_error_number), error_type_str, message, ZSTR_VAL(error_filename), error_lineno, ZSTR_LEN(backtrace) ? "\nStack trace:\n" : "", ZSTR_VAL(backtrace));
 			} else {
 				const char *prepend_string = zend_ini_string_literal("error_prepend_string");
 				const char *append_string = zend_ini_string_literal("error_append_string");
@@ -1450,7 +1471,7 @@ static ZEND_COLD void php_error_cb(int orig_type, zend_string *error_filename, c
 				if (PG(html_errors)) {
 					if (type == E_ERROR || type == E_PARSE) {
 						zend_string *buf = escape_html(ZSTR_VAL(message), ZSTR_LEN(message));
-						php_printf("%s<br />\n<b>%s</b>:  %s in <b>%s</b> on line <b>%" PRIu32 "</b><br />\n%s", STR_PRINT(prepend_string), error_type_str, ZSTR_VAL(buf), ZSTR_VAL(error_filename), error_lineno, STR_PRINT(append_string));
+						php_printf("%s<br />\n<b>%s</b>:  %pS in <b>%s</b> on line <b>%" PRIu32 "</b><br />\n%s", STR_PRINT(prepend_string), error_type_str, buf, ZSTR_VAL(error_filename), error_lineno, STR_PRINT(append_string));
 						zend_string_free(buf);
 					} else {
 						php_printf_unchecked("%s<br />\n<b>%s</b>:  %S in <b>%s</b> on line <b>%" PRIu32 "</b><br />%s%s\n%s", STR_PRINT(prepend_string), error_type_str, message, ZSTR_VAL(error_filename), error_lineno, ZSTR_LEN(backtrace) ? "\nStack trace:\n" : "", ZSTR_VAL(backtrace), STR_PRINT(append_string));
@@ -1918,6 +1939,14 @@ zend_result php_request_startup(void)
 		PG(modules_activated)=1;
 	} zend_catch {
 		retval = FAILURE;
+		/* cgi, fpm and litespeed skip php_request_shutdown() when startup fails */
+		if (SG(rfc1867_uploaded_files)) {
+			destroy_uploaded_files_hash();
+		}
+		if (SG(request_info).request_body) {
+			php_stream_close(SG(request_info).request_body);
+			SG(request_info).request_body = NULL;
+		}
 	} zend_end_try();
 
 	SG(sapi_started) = 1;
@@ -2237,6 +2266,7 @@ zend_result php_module_startup(sapi_module_struct *sf, zend_module_entry *additi
 	zuf.random_bytes_function = php_random_bytes_ex;
 	zuf.random_bytes_insecure_function = php_random_bytes_insecure_for_zend;
 	zend_startup(&zuf);
+	php_startup_tracked_temporary_files();
 	zend_reset_lc_ctype_locale();
 	zend_update_current_locale();
 
@@ -2506,6 +2536,8 @@ void php_module_shutdown(void)
 
 	/* Destroys filter & transport registries too */
 	php_shutdown_stream_wrappers(module_number);
+
+	php_shutdown_tracked_temporary_files();
 
 	zend_unregister_ini_entries_ex(module_number, MODULE_PERSISTENT);
 

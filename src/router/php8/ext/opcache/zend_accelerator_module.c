@@ -76,7 +76,9 @@ static bool validate_api_restriction(void)
 
 static ZEND_INI_MH(OnUpdateMemoryConsumption)
 {
-	if (accel_startup_ok) {
+	/* On ZTS, each new thread runs the on_modify handlers at STAGE_STARTUP to
+	 * populate its own globals; that is thread init, not a post-startup change. */
+	if (accel_startup_ok && stage != ZEND_INI_STAGE_STARTUP) {
 		if (strcmp(sapi_module.name, "fpm-fcgi") == 0) {
 			zend_accel_error(ACCEL_LOG_WARNING, "opcache.memory_consumption cannot be changed when OPcache is already set up. Are you using php_admin_value[opcache.memory_consumption] in an individual pool's configuration?\n");
 		} else {
@@ -377,6 +379,12 @@ ZEND_INI_END()
 static bool filename_is_in_cache(zend_string *filename)
 {
 	zend_string *key;
+	bool ret = 0;
+
+	/* The hash may be cleaned by a restart: only look it up while holding the read lock */
+	if (!ZCG(accelerator_enabled) || accelerator_shm_read_lock() != SUCCESS) {
+		return false;
+	}
 
 	key = accel_make_persistent_key(filename);
 	if (key != NULL) {
@@ -384,19 +392,19 @@ static bool filename_is_in_cache(zend_string *filename)
 		if (persistent_script && !persistent_script->corrupted) {
 			if (ZCG(accel_directives).validate_timestamps) {
 				zend_file_handle handle;
-				bool ret;
 
 				zend_stream_init_filename_ex(&handle, filename);
 				ret = validate_timestamp_and_record_ex(persistent_script, &handle) == SUCCESS;
 				zend_destroy_file_handle(&handle);
-				return ret;
+			} else {
+				ret = true;
 			}
-
-			return true;
 		}
 	}
 
-	return false;
+	accelerator_shm_read_unlock();
+
+	return ret;
 }
 
 static bool filename_is_in_file_cache(zend_string *filename)
@@ -642,14 +650,13 @@ static int accelerator_get_scripts(zval *return_value)
 
 	array_init(return_value);
 	for (i = 0; i<ZCSG(hash).max_num_entries; i++) {
-		for (cache_entry = ZCSG(hash).hash_table[i]; cache_entry; cache_entry = cache_entry->next) {
+		for (cache_entry = zend_accel_hash_load_entry(&ZCSG(hash).hash_table[i]); cache_entry; cache_entry = cache_entry->next) {
 			zend_persistent_script *script;
 			char *str;
 			size_t len;
 
-			if (cache_entry->indirect) continue;
-
-			script = (zend_persistent_script *)cache_entry->data;
+			script = zend_accel_hash_direct_data(cache_entry);
+			if (!script) continue;
 
 			array_init(&persistent_script_report);
 			add_assoc_str(&persistent_script_report, "full_path", zend_string_dup(script->script.filename, 0));
