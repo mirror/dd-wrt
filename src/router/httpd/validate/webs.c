@@ -1474,6 +1474,7 @@ void roaming_save(webs_t wp)
 	copytonv(wp, "usteer_load_kick_min_clients");
 	copytonv(wp, "usteer_load_kick_reason_code");
 	copytonv(wp, "usteer_band_steering_interval");
+	copytonv(wp, "usteer_band_steering_threshold");
 	copytonv(wp, "usteer_band_steering_min_snr");
 	copytonv(wp, "usteer_link_measurement_interval");
 	copytonv(wp, "usteer_budget_5ghz");
