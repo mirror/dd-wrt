@@ -69,6 +69,30 @@ static void usteer_sta_info_timeout(struct usteer_timeout_queue *q, struct ustee
 	usteer_sta_info_del(si);
 }
 
+static void
+usteer_sta_update_aggressiveness(struct sta *sta)
+{
+	struct blob_attr *cur;
+	int rem;
+	char sta_mac[18];
+	char config_entry[20];
+	char config_mac[18];
+	
+	sprintf(sta_mac, MAC_ADDR_FMT, MAC_ADDR_DATA(sta->addr));
+	sta->aggressiveness = config.aggressiveness;
+	blobmsg_for_each_attr(cur, config.aggressiveness_mac_list, rem) {
+		strcpy(config_entry, blobmsg_get_string(cur));
+		if (strlen(config_entry) != 19)
+			continue;
+		strncpy(config_mac, config_entry, 18);
+		config_mac[17] = '\0';
+		if (strcmp(config_mac, sta_mac) != 0)
+			continue;
+		sta->aggressiveness = config_entry[18] - '0';
+		break;
+	}
+}
+
 struct sta_info *usteer_sta_info_get(struct sta *sta, struct usteer_node *node, bool *create)
 {
 	struct sta_info *si;
@@ -95,6 +119,8 @@ struct sta_info *usteer_sta_info_get(struct sta *sta, struct usteer_node *node, 
 	list_add(&si->node_list, &node->sta_info);
 	si->created = current_time;
 	*create = true;
+
+	usteer_sta_update_aggressiveness(sta);
 
 	/* Node is by default not connected. */
 	usteer_sta_disconnected(si);

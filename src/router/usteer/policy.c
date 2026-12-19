@@ -148,7 +148,7 @@ static uint32_t is_better_candidate(struct sta_info *si_cur, struct sta_info *si
 	if (better_signal_strength(usteer_signal_to_snr(current_node, current_signal), usteer_signal_to_snr(new_node, new_signal)))
 		reasons |= (1 << UEV_SELECT_REASON_SIGNAL);
 
-	if (has_better_load(current_node, new_node) && !has_better_load(current_node, new_node))
+	if (has_better_load(current_node, new_node) && !has_better_load(new_node, current_node))
 		reasons |= (1 << UEV_SELECT_REASON_LOAD);
 
 	return reasons;
@@ -378,6 +378,8 @@ static struct sta_info *usteer_roam_sm_found_better_node(struct sta_info *si, st
 static bool usteer_roam_trigger_sm(struct usteer_local_node *ln, struct sta_info *si)
 {
 	struct sta_info *candidate;
+	uint32_t disassoc_timer;
+	uint32_t validity_period;
 	struct uevent ev = {
 		.si_cur = si,
 	};
@@ -399,10 +401,9 @@ static bool usteer_roam_trigger_sm(struct usteer_local_node *ln, struct sta_info
 		/* Check if no node was found within roam_scan_tries tries */
 		if (config.roam_scan_tries && si->roam_tries >= config.roam_scan_tries) {
 			if (!config.roam_scan_timeout) {
-				/* Prepare to kick client */
 				usteer_roam_set_state(si, ROAM_TRIGGER_SCAN_DONE, &ev);
 			} else {
-				/* Kick in scan timeout */
+				/* Set timeout until roam_scans are paused */
 				si->roam_scan_timeout_start = current_time;
 				usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, &ev);
 			}
@@ -419,6 +420,13 @@ static bool usteer_roam_trigger_sm(struct usteer_local_node *ln, struct sta_info
 		break;
 
 	case ROAM_TRIGGER_SCAN_DONE:
+		/* Roaming time over, switch back to ROAM_TRIGGER_IDLE */
+		if (si->roam_transition_start && current_time - si->roam_transition_start > config.roam_kick_delay) {
+			si->roam_transition_start = 0;
+			usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, &ev);
+			break;
+		}
+
 		candidate = usteer_roam_sm_found_better_node(si, &ev, ROAM_TRIGGER_SCAN_DONE);
 		/* Kick back in case no better node is found */
 		if (!candidate) {
@@ -426,9 +434,30 @@ static bool usteer_roam_trigger_sm(struct usteer_local_node *ln, struct sta_info
 			break;
 		}
 
-		usteer_ubus_bss_transition_request(si, 1, false, false, 100, candidate->node);
-		si->kick_time = current_time + config.roam_kick_delay;
-		usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, &ev);
+		if (!candidate->node->rrm_nr)
+			MSG(VERBOSE, "Candidates node rrm nr not returned from hostapd. Neighbor list empty!");
+
+		if (!si->roam_transition_start)
+			si->roam_transition_start = current_time;
+		si->roam_transition_request_validity_end = current_time + 10000;
+		validity_period = 10000 / usteer_local_node_get_beacon_interval(ln); /* ~ 10 seconds */
+		if (si->sta->aggressiveness >= 2) {
+			if (!si->kick_time)
+				si->kick_time = current_time + config.roam_kick_delay;
+			if (si->sta->aggressiveness >= 3)
+				disassoc_timer = (si->kick_time - current_time) / usteer_local_node_get_beacon_interval(ln);
+			else
+				disassoc_timer = 0;
+			usteer_ubus_bss_transition_request(si, 1, true, disassoc_timer, true, validity_period, candidate->node);
+			/* Countdown end */
+			if (disassoc_timer < validity_period) {
+				si->roam_transition_start = 0;
+				usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, &ev);
+			}
+		} else {
+			usteer_ubus_bss_transition_request(si, 1, false, 0, true, validity_period, candidate->node);
+			usteer_roam_set_state(si, ROAM_TRIGGER_IDLE, &ev);
+		}
 		break;
 	}
 
@@ -441,13 +470,25 @@ bool usteer_policy_can_perform_roam(struct sta_info *si)
 	if (si->connected != STA_CONNECTED)
 		return false;
 
+	/* Only trigger for STA with active roaming */
+	if (!si->sta->aggressiveness)
+		return false;
+
 	/* Skip on pending kick */
-	if (si->kick_time)
+	if (si->kick_time && si->kick_time <= current_time)
+		return false;
+
+	/* Skip if in validity period */
+	if (current_time < si->roam_transition_request_validity_end)
 		return false;
 
 	/* Skip on rejected transition */
 	if (si->bss_transition_response.status_code &&
 	    current_time - si->bss_transition_response.timestamp < config.steer_reject_timeout)
+		return false;
+
+	/* Skip if transition accepted */
+	if (!si->bss_transition_response.status_code && current_time - si->bss_transition_response.timestamp < config.roam_kick_delay)
 		return false;
 
 	/* Skip on previous kick attempt */
@@ -538,7 +579,7 @@ static void usteer_local_node_snr_kick(struct usteer_local_node *ln)
 		usteer_event(&ev);
 		MSG(INFO, "kick client " MAC_ADDR_FMT " by snr (signal %d)\n", MAC_ADDR_DATA(si->sta->addr),
 		    usteer_signal_to_snr(si->node, si->signal));
-		usteer_ubus_kick_client(si);
+		usteer_ubus_kick_client(si, KICK_REASON_UNSPECIFIED);
 		return;
 	}
 }
@@ -622,7 +663,7 @@ static void usteer_local_node_load_kick(struct usteer_local_node *ln)
 
 	MSG(INFO, "kick client " MAC_ADDR_FMT " by load (signal %d)\n", MAC_ADDR_DATA(kick1->sta->addr),
 	    usteer_signal_to_snr(kick1->node, kick1->signal));
-	usteer_ubus_kick_client(kick1);
+	usteer_ubus_kick_client(kick1, config.load_kick_reason_code);
 
 out:
 	usteer_event(&ev);
@@ -637,7 +678,7 @@ static void usteer_local_node_perform_kick(struct usteer_local_node *ln)
 			continue;
 
 		MSG(INFO, "kick client " MAC_ADDR_FMT " kick time %lld reached\n", MAC_ADDR_DATA(si->sta->addr), si->kick_time);
-		usteer_ubus_kick_client(si);
+		usteer_ubus_kick_client(si, KICK_REASON_BSS_TRANSITION);
 	}
 }
 

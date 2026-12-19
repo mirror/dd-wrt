@@ -70,6 +70,13 @@ enum usteer_beacon_measurement_mode {
 	BEACON_MEASUREMENT_TABLE = 2,
 };
 
+enum usteer_kick_reason_code
+{
+	KICK_REASON_UNSPECIFIED = 1,
+	KICK_REASON_LOAD = 5,
+	KICK_REASON_BSS_TRANSITION = 12,
+};
+
 struct sta_info;
 struct usteer_local_node;
 struct usteer_remote_host;
@@ -183,6 +190,10 @@ struct usteer_config {
 	uint32_t remote_update_interval;
 	uint32_t remote_node_timeout;
 
+	uint32_t aggressiveness;
+	struct blob_attr *aggressiveness_mac_list;
+	uint32_t aggressive_disassoc_timer;
+
 	int32_t min_snr;
 	uint32_t min_snr_kick_delay;
 	int32_t min_connect_snr;
@@ -267,6 +278,8 @@ struct sta_info {
 	enum roam_trigger_state roam_state;
 	uint8_t roam_tries;
 	uint64_t roam_event;
+	uint64_t roam_transition_request_validity_end;
+	uint64_t roam_transition_start;
 	uint64_t roam_kick;
 	uint64_t roam_scan_start;
 	uint64_t roam_scan_timeout_start;
@@ -298,6 +311,8 @@ struct sta {
 	uint8_t seen_2ghz : 1;
 	uint8_t seen_5ghz : 1;
 	uint8_t seen_6ghz : 1;
+
+	uint32_t aggressiveness;
 
 	uint8_t addr[6];
 };
@@ -348,11 +363,21 @@ void usteer_band_steering_sta_update(struct sta_info *si);
 bool usteer_band_steering_is_target(struct usteer_local_node *ln, struct usteer_node *node);
 
 void usteer_ubus_init(struct ubus_context *ctx);
-void usteer_ubus_kick_client(struct sta_info *si);
+void usteer_ubus_kick_client(struct sta_info *si, uint32_t kick_reason_code);
 int usteer_ubus_trigger_client_scan(struct sta_info *si);
-int usteer_ubus_band_steering_request(struct sta_info *si);
-int usteer_ubus_bss_transition_request(struct sta_info *si, uint8_t dialog_token, bool disassoc_imminent, bool abridged,
-				       uint8_t validity_period, struct usteer_node *target_node);
+int usteer_ubus_band_steering_request(struct sta_info *si,
+                                      uint8_t dialog_token,
+                                      bool disassoc_imminent,
+                                      uint32_t disassoc_timer,
+                                      bool abridged,
+                                      uint8_t validity_period);
+int usteer_ubus_bss_transition_request(struct sta_info *si, 
+                                       uint8_t dialog_token,
+                                       bool disassoc_imminent,
+                                       uint32_t disassoc_timer,
+                                       bool abridged,
+                                       uint8_t validity_period,
+                                       struct usteer_node *target_node);
 
 struct sta *usteer_sta_get(const uint8_t *addr, bool create);
 struct sta_info *usteer_sta_info_get(struct sta *sta, struct usteer_node *node, bool *create);
@@ -385,6 +410,9 @@ void config_get_node_up_script(struct blob_buf *buf);
 
 void config_set_ssid_list(struct blob_attr *data);
 void config_get_ssid_list(struct blob_buf *buf);
+
+void config_set_aggressiveness_mac_list(struct blob_attr *data);
+void config_get_aggressiveness_mac_list(struct blob_buf *buf);
 
 int usteer_interface_init(void);
 void usteer_interface_add(const char *name);

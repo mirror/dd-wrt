@@ -123,8 +123,10 @@ static int usteer_handle_bss_tm_query(struct usteer_local_node *ln, struct blob_
 	query->dialog_token = blobmsg_get_u8(tb[BSS_TM_QUERY_DIALOG_TOKEN]);
 
 	sta_addr = (uint8_t *)ether_aton(blobmsg_get_string(tb[BSS_TM_QUERY_ADDRESS]));
-	if (!sta_addr)
-		return 0;
+	if (!sta_addr) {
+		free(query);
+ 		return 0;
+	}
 
 	memcpy(query->sta_addr, sta_addr, 6);
 
@@ -166,9 +168,10 @@ static int usteer_handle_bss_tm_response(struct usteer_local_node *ln, struct bl
 	si->bss_transition_response.status_code = blobmsg_get_u8(tb[BSS_TM_RESPONSE_STATUS_CODE]);
 	si->bss_transition_response.timestamp = current_time;
 
-	if (si->bss_transition_response.status_code) {
+	if (si->bss_transition_response.status_code && si->kick_time && si->sta->aggressiveness) {
 		/* Cancel imminent kick in case BSS transition was rejected */
 		si->kick_time = 0;
+		MSG(VERBOSE, "Kick canceled because transition rejected by station " MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
 	}
 
 	return 0;
@@ -727,7 +730,7 @@ static void usteer_local_node_process_bss_tm_queries(struct uloop_timeout *timeo
 		if (!si)
 			continue;
 
-		usteer_ubus_bss_transition_request(si, query->dialog_token, false, false, validity_period, NULL);
+		usteer_ubus_bss_transition_request(si, query->dialog_token, false, 0, true, validity_period, NULL);
 	}
 
 	/* Free pending queries we can not handle */
@@ -944,6 +947,22 @@ void config_get_ssid_list(struct blob_buf *buf)
 {
 	if (config.ssid_list)
 		blobmsg_add_blob(buf, config.ssid_list);
+}
+
+void config_set_aggressiveness_mac_list(struct blob_attr *data)
+{
+	free(config.aggressiveness_mac_list);
+
+	if (data && blobmsg_len(data))
+		config.aggressiveness_mac_list = blob_memdup(data);
+	else
+		config.aggressiveness_mac_list = NULL;
+}
+
+void config_get_aggressiveness_mac_list(struct blob_buf *buf)
+{
+	if (config.aggressiveness_mac_list)
+		blobmsg_add_blob(buf, config.aggressiveness_mac_list);
 }
 
 void usteer_local_nodes_init(struct ubus_context *ctx)

@@ -101,6 +101,7 @@ void usteer_init_defaults(void)
 	config.remote_update_interval = 1000;
 	config.initial_connect_delay = 0;
 	config.remote_node_timeout = 10;
+	config.aggressiveness = 3;
 
 	config.steer_reject_timeout = 60000;
 

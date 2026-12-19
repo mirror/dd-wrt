@@ -153,7 +153,11 @@ struct cfg_item {
 		_cfg(U32, local_sta_timeout), _cfg(U32, local_sta_update), _cfg(U32, max_neighbor_reports),                        \
 		_cfg(U32, max_retry_band), _cfg(U32, seen_policy_timeout), _cfg(U32, measurement_report_timeout),                  \
 		_cfg(U32, load_balancing_threshold), _cfg(U32, band_steering_threshold), _cfg(U32, remote_update_interval),        \
-		_cfg(U32, remote_node_timeout), _cfg(BOOL, assoc_steering), _cfg(I32, min_connect_snr), _cfg(I32, min_snr),        \
+		_cfg(U32, remote_node_timeout), _cfg(BOOL, assoc_steering), \
+	_cfg(U32, aggressiveness), \
+	_cfg(ARRAY_CB, aggressiveness_mac_list), \
+	_cfg(U32, aggressive_disassoc_timer), \
+		_cfg(I32, min_connect_snr), _cfg(I32, min_snr),        \
 		_cfg(U32, min_snr_kick_delay), _cfg(U32, steer_reject_timeout), _cfg(U32, roam_process_timeout),                   \
 		_cfg(I32, roam_scan_snr), _cfg(U32, roam_scan_tries), _cfg(U32, roam_scan_timeout), _cfg(U32, roam_scan_interval), \
 		_cfg(I32, roam_trigger_snr), _cfg(U32, roam_trigger_interval), _cfg(U32, roam_kick_delay),                         \
@@ -615,8 +619,13 @@ static void usteer_ubus_disassoc_add_neighbors(struct sta_info *si)
 	blobmsg_close_array(&b, c);
 }
 
-int usteer_ubus_bss_transition_request(struct sta_info *si, uint8_t dialog_token, bool disassoc_imminent, bool abridged,
-				       uint8_t validity_period, struct usteer_node *target_node)
+int usteer_ubus_bss_transition_request(struct sta_info *si, 
+                                       uint8_t dialog_token,
+                                       bool disassoc_imminent,
+                                       uint32_t disassoc_timer,
+                                       bool abridged,
+                                       uint8_t validity_period,
+                                       struct usteer_node *target_node)
 {
 	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
 
@@ -624,17 +633,29 @@ int usteer_ubus_bss_transition_request(struct sta_info *si, uint8_t dialog_token
 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
 	blobmsg_add_u32(&b, "dialog_token", dialog_token);
 	blobmsg_add_u8(&b, "disassociation_imminent", disassoc_imminent);
+	if (disassoc_imminent) {
+		blobmsg_add_u32(&b, "disassociation_timer", disassoc_timer);
+	}
 	blobmsg_add_u8(&b, "abridged", abridged);
 	blobmsg_add_u32(&b, "validity_period", validity_period);
+
 	if (!target_node) {
+		/* Add all known neighbors if no specific target set */
+		MSG(VERBOSE, "roaming station " MAC_ADDR_FMT " without target\n", MAC_ADDR_DATA(si->sta->addr));
 		usteer_ubus_disassoc_add_neighbors(si);
 	} else {
+		MSG(VERBOSE, "roaming station " MAC_ADDR_FMT " to " MAC_ADDR_FMT " (%s) disassociation timer %u, signal %d\n", MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(target_node->bssid), usteer_node_name(target_node), disassoc_timer, si->signal);
 		usteer_ubus_disassoc_add_neighbor(si, target_node);
 	}
 	return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
 }
 
-int usteer_ubus_band_steering_request(struct sta_info *si)
+int usteer_ubus_band_steering_request(struct sta_info *si,
+                                      uint8_t dialog_token,
+                                      bool disassoc_imminent,
+                                      uint32_t disassoc_timer,
+                                      bool abridged,
+                                      uint8_t validity_period)
 {
 	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
 	struct usteer_node *node;
@@ -642,10 +663,13 @@ int usteer_ubus_band_steering_request(struct sta_info *si)
 
 	blob_buf_init(&b, 0);
 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
-	blobmsg_add_u32(&b, "dialog_token", 0);
-	blobmsg_add_u8(&b, "disassociation_imminent", false);
-	blobmsg_add_u8(&b, "abridged", false);
-	blobmsg_add_u32(&b, "validity_period", 100);
+	blobmsg_add_u32(&b, "dialog_token", dialog_token);
+	blobmsg_add_u8(&b, "disassociation_imminent", disassoc_imminent);
+	if (disassoc_imminent) {
+		blobmsg_add_u32(&b, "disassociation_timer", disassoc_timer);
+	}
+	blobmsg_add_u8(&b, "abridged", abridged);
+	blobmsg_add_u32(&b, "validity_period", validity_period);
 
 	c = blobmsg_open_array(&b, "neighbors");
 	for_each_local_node(node)
@@ -654,10 +678,14 @@ int usteer_ubus_band_steering_request(struct sta_info *si)
 			continue;
 
 		usteer_add_nr_entry(si->node, node);
+		MSG(DEBUG, "band steering station " MAC_ADDR_FMT " adding neighbor " MAC_ADDR_FMT " (%s)\n", MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(node->bssid), usteer_node_name(node));
 	}
 	blobmsg_close_array(&b, c);
-
-	return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
+	if (sizeof(si->node) > 0) {
+		MSG(VERBOSE, "band steering station " MAC_ADDR_FMT " disassociation timer %u, signal %d\n", MAC_ADDR_DATA(si->sta->addr), disassoc_timer, si->signal);
+		return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
+	} else
+		MSG(VERBOSE, "band steering no targets found for station " MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
 }
 
 int usteer_ubus_trigger_link_measurement(struct sta_info *si)
@@ -695,13 +723,13 @@ int usteer_ubus_trigger_client_scan(struct sta_info *si)
 	return ubus_invoke(ubus_ctx, ln->obj_id, "rrm_beacon_req", b.head, NULL, 0, 100);
 }
 
-void usteer_ubus_kick_client(struct sta_info *si)
+void usteer_ubus_kick_client(struct sta_info *si, uint32_t kick_reason_code)
 {
 	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
 
 	blob_buf_init(&b, 0);
 	blobmsg_printf(&b, "addr", MAC_ADDR_FMT, MAC_ADDR_DATA(si->sta->addr));
-	blobmsg_add_u32(&b, "reason", config.load_kick_reason_code);
+	blobmsg_add_u32(&b, "reason", kick_reason_code);
 	blobmsg_add_u8(&b, "deauth", 1);
 	ubus_invoke(ubus_ctx, ln->obj_id, "del_client", b.head, NULL, 0, 100);
 	usteer_sta_disconnected(si);
