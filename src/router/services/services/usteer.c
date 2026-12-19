@@ -140,6 +140,7 @@ void start_usteer(void)
 		 "\"load_kick_min_clients\": %d," //
 		 "\"load_kick_reason_code\": %d," //
 		 "\"band_steering_interval\": %d," //
+		 "\"band_steering_signal_threshold\": %d," //
 		 "\"band_steering_min_snr\": %d," //
 		 "\"link_measurement_interval\": %d," //
 		 "\"budget_5ghz\": %d," //
@@ -194,7 +195,8 @@ void start_usteer(void)
 		 nvram_default_geti("usteer_load_kick_delay", 10000), //
 		 nvram_default_geti("usteer_load_kick_min_clients", 10), //
 		 nvram_default_geti("usteer_load_kick_reason_code", 5), //
-		 nvram_default_geti("usteer_band_steering_interval", 120000), //
+		 nvram_default_geti("usteer_band_steering_interval", 30000), //
+		 nvram_default_geti("usteer_band_steering_signal_threshold", 5), //
 		 nvram_default_geti("usteer_band_steering_min_snr", 20), //
 		 nvram_default_geti("usteer_link_measurement_interval",
 				    30000), //

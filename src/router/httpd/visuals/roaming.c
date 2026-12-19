@@ -403,8 +403,9 @@ EJ_VISIBLE void ej_show_roaming(webs_t wp, int argc, char_t **argv)
 		showInputNum(wp, "roaming.signal_diff_threshold", "usteer_signal_diff_threshold", 4, 4, 12);
 		showInputNum(wp, "roaming.initial_connect_delay", "usteer_initial_connect_delay", 6, 6, 0);
 
-		showInputNum(wp, "roaming.band_steering_interval", "usteer_band_steering_interval", 6, 6, 120000);
+		showInputNum(wp, "roaming.band_steering_interval", "usteer_band_steering_interval", 6, 6, 30000);
 		showInputNum(wp, "roaming.band_steering_min_snr", "usteer_band_steering_min_snr", 4, 4, 20);
+		showInputNum(wp, "roaming.band_steering_signal_threshold", "usteer_band_steering_signal_threshold", 4, 4, 5);
 		showInputNum(wp, "roaming.link_measurement_interval", "usteer_link_measurement_interval", 6, 6, 30000);
 
 		websWrite(

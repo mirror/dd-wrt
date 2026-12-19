@@ -2812,6 +2812,7 @@ roaming.load_kick_delay="Load Kick Delay";
 roaming.load_kick_min_clients="Load Kick Min Clients";
 roaming.load_kick_reason_code="Load Kick Reason Code";
 roaming.band_steering_interval="Band Steering Interval";
+roaming.band_steering_signal_threshold="Band Steering Signal Threshold";
 roaming.band_steering_min_snr="Band Steering Min SNR";
 roaming.link_measurement_interval="Link Measurement Interval";
 roaming.s80211v="802.11v Support";
