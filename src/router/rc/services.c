@@ -849,6 +849,9 @@ static void handle_services(void)
 #ifdef HAVE_SMCROUTE
 	restart_f("smcrouted");
 #endif
+#ifdef HAVE_DARKSTAT
+	restart_f("darkstat");
+#endif
 
 #ifdef HAVE_CHRONY
 	stop_service("chronyd");
