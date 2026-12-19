@@ -193,6 +193,7 @@ struct usteer_config {
 	uint32_t aggressiveness;
 	struct blob_attr *aggressiveness_mac_list;
 	uint32_t aggressive_disassoc_timer;
+	uint32_t reassociation_delay;
 
 	int32_t min_snr;
 	uint32_t min_snr_kick_delay;
@@ -215,6 +216,7 @@ struct usteer_config {
 
 	uint32_t band_steering_interval;
 	int32_t band_steering_min_snr;
+	uint32_t band_steering_signal_threshold;
 
 	uint32_t link_measurement_interval;
 
@@ -291,6 +293,7 @@ struct sta_info {
 
 	struct {
 		bool below_snr;
+		int signal_threshold;
 	} band_steering;
 
 	uint64_t kick_time;

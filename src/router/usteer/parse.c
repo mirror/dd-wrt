@@ -20,6 +20,54 @@
 #include "usteer.h"
 #include "remote.h"
 
+/*
+ * Maximum number of nested table and array levels in host_info and
+ * node_info. The ubus replies wrap them in three more levels, this keeps
+ * the JSON output well below the default depth limit of 32 in json-c.
+ */
+#define APMSG_BLOBMSG_MAX_DEPTH	16
+
+static bool
+check_blobmsg_list(struct blob_attr *data, size_t len, bool table, int depth)
+{
+	struct blob_attr *cur;
+	size_t rem = len;
+
+	if (depth > APMSG_BLOBMSG_MAX_DEPTH)
+		return false;
+
+	__blob_for_each_attr(cur, data, rem) {
+		if (!blobmsg_check_attr_len(cur, table, rem))
+			return false;
+
+		if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE &&
+		    blobmsg_type(cur) != BLOBMSG_TYPE_ARRAY)
+			continue;
+
+		if (!check_blobmsg_list(blobmsg_data(cur), blobmsg_data_len(cur),
+					blobmsg_type(cur) == BLOBMSG_TYPE_TABLE,
+					depth + 1))
+			return false;
+	}
+
+	return true;
+}
+
+/*
+ * host_info and node_info carry the entries of a blobmsg table in a plain
+ * blob attribute. Validate them before they are used with the blobmsg
+ * accessors or passed on to ubus clients.
+ */
+static struct blob_attr *
+get_blobmsg_table_data(struct blob_attr *attr)
+{
+	if (!attr || blob_is_extended(attr) ||
+	    !check_blobmsg_list(blob_data(attr), blob_len(attr), true, 0))
+		return NULL;
+
+	return attr;
+}
+
 bool parse_apmsg(struct apmsg *msg, struct blob_attr *data)
 {
 	static const struct blob_attr_info policy[__APMSG_MAX] = {
@@ -30,14 +78,16 @@ bool parse_apmsg(struct apmsg *msg, struct blob_attr *data)
 	};
 	struct blob_attr *tb[__APMSG_MAX];
 
-	blob_parse(data, tb, policy, __APMSG_MAX);
+	if (!blob_parse_untrusted(data, blob_raw_len(data), tb, policy, __APMSG_MAX))
+		return false;
+
 	if (!tb[APMSG_ID] || !tb[APMSG_SEQ] || !tb[APMSG_NODES])
 		return false;
 
 	msg->id = blob_get_int32(tb[APMSG_ID]);
 	msg->seq = blob_get_int32(tb[APMSG_SEQ]);
 	msg->nodes = tb[APMSG_NODES];
-	msg->host_info = tb[APMSG_HOST_INFO];
+	msg->host_info = get_blobmsg_table_data(tb[APMSG_HOST_INFO]);
 
 	return true;
 }
@@ -53,7 +103,9 @@ static int get_int32(struct blob_attr *attr)
 bool parse_apmsg_node(struct apmsg_node *msg, struct blob_attr *data)
 {
 	static const struct blob_attr_info policy[__APMSG_NODE_MAX] = {
-		[APMSG_NODE_NAME] = { .type = BLOB_ATTR_STRING },     [APMSG_NODE_BSSID] = { .type = BLOB_ATTR_BINARY },
+		[APMSG_NODE_NAME] = { .type = BLOB_ATTR_STRING },     
+		[APMSG_NODE_SSID] = { .type = BLOB_ATTR_STRING },
+		[APMSG_NODE_BSSID] = { .type = BLOB_ATTR_BINARY },
 		[APMSG_NODE_FREQ] = { .type = BLOB_ATTR_INT32 },      [APMSG_NODE_N_ASSOC] = { .type = BLOB_ATTR_INT32 },
 		[APMSG_NODE_MAX_ASSOC] = { .type = BLOB_ATTR_INT32 }, [APMSG_NODE_STATIONS] = { .type = BLOB_ATTR_NESTED },
 		[APMSG_NODE_NOISE] = { .type = BLOB_ATTR_INT32 },     [APMSG_NODE_LOAD] = { .type = BLOB_ATTR_INT32 },
@@ -65,7 +117,8 @@ bool parse_apmsg_node(struct apmsg_node *msg, struct blob_attr *data)
 	struct blob_attr *tb[__APMSG_NODE_MAX];
 	struct blob_attr *cur;
 
-	blob_parse(data, tb, policy, __APMSG_NODE_MAX);
+	if (!blob_parse_untrusted(data, blob_raw_len(data), tb, policy, __APMSG_NODE_MAX))
+		return false;
 	if (!tb[APMSG_NODE_NAME] || !tb[APMSG_NODE_BSSID] || blob_len(tb[APMSG_NODE_BSSID]) != 6 || !tb[APMSG_NODE_FREQ] ||
 	    !tb[APMSG_NODE_N_ASSOC] || !tb[APMSG_NODE_STATIONS] || !tb[APMSG_NODE_SSID])
 		return false;
@@ -99,26 +152,13 @@ bool parse_apmsg_node(struct apmsg_node *msg, struct blob_attr *data)
 	}
 
 	cur = tb[APMSG_NODE_RRM_NR];
-	if (cur && blob_len(cur) >= sizeof(struct blob_attr) && blob_len(cur) >= blob_pad_len(blob_data(cur))) {
-		int rem;
-
+	if (cur &&
+	    blobmsg_check_array_len(blob_data(cur), BLOBMSG_TYPE_STRING,
+				    blob_len(cur)) >= 0 &&
+	    blobmsg_type(blob_data(cur)) == BLOBMSG_TYPE_ARRAY)
 		msg->rrm_nr = blob_data(cur);
 
-		blobmsg_for_each_attr(cur, msg->rrm_nr, rem)
-		{
-			if (blobmsg_check_attr(cur, false))
-				continue;
-			if (blobmsg_type(cur) == BLOBMSG_TYPE_STRING)
-				continue;
-			msg->rrm_nr = NULL;
-			break;
-		}
-
-		if (msg->rrm_nr && blobmsg_type(msg->rrm_nr) != BLOBMSG_TYPE_ARRAY)
-			msg->rrm_nr = NULL;
-	}
-
-	msg->node_info = tb[APMSG_NODE_NODE_INFO];
+	msg->node_info = get_blobmsg_table_data(tb[APMSG_NODE_NODE_INFO]);
 
 	return true;
 }
@@ -132,7 +172,8 @@ bool parse_apmsg_sta(struct apmsg_sta *msg, struct blob_attr *data)
 	};
 	struct blob_attr *tb[__APMSG_STA_MAX];
 
-	blob_parse(data, tb, policy, __APMSG_STA_MAX);
+	if (!blob_parse_untrusted(data, blob_raw_len(data), tb, policy, __APMSG_STA_MAX))
+		return false;
 	if (!tb[APMSG_STA_ADDR] || !tb[APMSG_STA_SIGNAL] || !tb[APMSG_STA_SEEN] || !tb[APMSG_STA_TIMEOUT] ||
 	    !tb[APMSG_STA_CONNECTED] || !tb[APMSG_STA_LAST_CONNECTED])
 		return false;
