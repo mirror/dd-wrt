@@ -125,7 +125,7 @@ static int usteer_handle_bss_tm_query(struct usteer_local_node *ln, struct blob_
 	sta_addr = (uint8_t *)ether_aton(blobmsg_get_string(tb[BSS_TM_QUERY_ADDRESS]));
 	if (!sta_addr) {
 		free(query);
- 		return 0;
+		return 0;
 	}
 
 	memcpy(query->sta_addr, sta_addr, 6);
@@ -171,7 +171,8 @@ static int usteer_handle_bss_tm_response(struct usteer_local_node *ln, struct bl
 	if (si->bss_transition_response.status_code && si->kick_time && si->sta->aggressiveness) {
 		/* Cancel imminent kick in case BSS transition was rejected */
 		si->kick_time = 0;
-		MSG(VERBOSE, "Kick canceled because transition rejected by station " MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
+		MSG(VERBOSE, "Kick canceled because transition rejected by station " MAC_ADDR_FMT "\n",
+		    MAC_ADDR_DATA(si->sta->addr));
 	}
 
 	return 0;

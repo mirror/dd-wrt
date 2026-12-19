@@ -25,10 +25,9 @@
  * node_info. The ubus replies wrap them in three more levels, this keeps
  * the JSON output well below the default depth limit of 32 in json-c.
  */
-#define APMSG_BLOBMSG_MAX_DEPTH	16
+#define APMSG_BLOBMSG_MAX_DEPTH 16
 
-static bool
-check_blobmsg_list(struct blob_attr *data, size_t len, bool table, int depth)
+static bool check_blobmsg_list(struct blob_attr *data, size_t len, bool table, int depth)
 {
 	struct blob_attr *cur;
 	size_t rem = len;
@@ -36,16 +35,15 @@ check_blobmsg_list(struct blob_attr *data, size_t len, bool table, int depth)
 	if (depth > APMSG_BLOBMSG_MAX_DEPTH)
 		return false;
 
-	__blob_for_each_attr(cur, data, rem) {
+	__blob_for_each_attr(cur, data, rem)
+	{
 		if (!blobmsg_check_attr_len(cur, table, rem))
 			return false;
 
-		if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE &&
-		    blobmsg_type(cur) != BLOBMSG_TYPE_ARRAY)
+		if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE && blobmsg_type(cur) != BLOBMSG_TYPE_ARRAY)
 			continue;
 
-		if (!check_blobmsg_list(blobmsg_data(cur), blobmsg_data_len(cur),
-					blobmsg_type(cur) == BLOBMSG_TYPE_TABLE,
+		if (!check_blobmsg_list(blobmsg_data(cur), blobmsg_data_len(cur), blobmsg_type(cur) == BLOBMSG_TYPE_TABLE,
 					depth + 1))
 			return false;
 	}
@@ -58,11 +56,9 @@ check_blobmsg_list(struct blob_attr *data, size_t len, bool table, int depth)
  * blob attribute. Validate them before they are used with the blobmsg
  * accessors or passed on to ubus clients.
  */
-static struct blob_attr *
-get_blobmsg_table_data(struct blob_attr *attr)
+static struct blob_attr *get_blobmsg_table_data(struct blob_attr *attr)
 {
-	if (!attr || blob_is_extended(attr) ||
-	    !check_blobmsg_list(blob_data(attr), blob_len(attr), true, 0))
+	if (!attr || blob_is_extended(attr) || !check_blobmsg_list(blob_data(attr), blob_len(attr), true, 0))
 		return NULL;
 
 	return attr;
@@ -103,16 +99,15 @@ static int get_int32(struct blob_attr *attr)
 bool parse_apmsg_node(struct apmsg_node *msg, struct blob_attr *data)
 {
 	static const struct blob_attr_info policy[__APMSG_NODE_MAX] = {
-		[APMSG_NODE_NAME] = { .type = BLOB_ATTR_STRING },     
-		[APMSG_NODE_SSID] = { .type = BLOB_ATTR_STRING },
-		[APMSG_NODE_BSSID] = { .type = BLOB_ATTR_BINARY },
-		[APMSG_NODE_FREQ] = { .type = BLOB_ATTR_INT32 },      [APMSG_NODE_N_ASSOC] = { .type = BLOB_ATTR_INT32 },
-		[APMSG_NODE_MAX_ASSOC] = { .type = BLOB_ATTR_INT32 }, [APMSG_NODE_STATIONS] = { .type = BLOB_ATTR_NESTED },
-		[APMSG_NODE_NOISE] = { .type = BLOB_ATTR_INT32 },     [APMSG_NODE_LOAD] = { .type = BLOB_ATTR_INT32 },
-		[APMSG_NODE_RRM_NR] = { .type = BLOB_ATTR_NESTED },   [APMSG_NODE_NODE_INFO] = { .type = BLOB_ATTR_NESTED },
-		[APMSG_NODE_CHANNEL] = { .type = BLOB_ATTR_INT32 },   [APMSG_NODE_OP_CLASS] = { .type = BLOB_ATTR_INT32 },
-		[APMSG_NODE_N] = { .type = BLOB_ATTR_INT32 },	      [APMSG_NODE_VHT] = { .type = BLOB_ATTR_INT32 },
-		[APMSG_NODE_HE] = { .type = BLOB_ATTR_INT32 },	      [APMSG_NODE_EHT] = { .type = BLOB_ATTR_INT32 },
+		[APMSG_NODE_NAME] = { .type = BLOB_ATTR_STRING },      [APMSG_NODE_SSID] = { .type = BLOB_ATTR_STRING },
+		[APMSG_NODE_BSSID] = { .type = BLOB_ATTR_BINARY },     [APMSG_NODE_FREQ] = { .type = BLOB_ATTR_INT32 },
+		[APMSG_NODE_N_ASSOC] = { .type = BLOB_ATTR_INT32 },    [APMSG_NODE_MAX_ASSOC] = { .type = BLOB_ATTR_INT32 },
+		[APMSG_NODE_STATIONS] = { .type = BLOB_ATTR_NESTED },  [APMSG_NODE_NOISE] = { .type = BLOB_ATTR_INT32 },
+		[APMSG_NODE_LOAD] = { .type = BLOB_ATTR_INT32 },       [APMSG_NODE_RRM_NR] = { .type = BLOB_ATTR_NESTED },
+		[APMSG_NODE_NODE_INFO] = { .type = BLOB_ATTR_NESTED }, [APMSG_NODE_CHANNEL] = { .type = BLOB_ATTR_INT32 },
+		[APMSG_NODE_OP_CLASS] = { .type = BLOB_ATTR_INT32 },   [APMSG_NODE_N] = { .type = BLOB_ATTR_INT32 },
+		[APMSG_NODE_VHT] = { .type = BLOB_ATTR_INT32 },	       [APMSG_NODE_HE] = { .type = BLOB_ATTR_INT32 },
+		[APMSG_NODE_EHT] = { .type = BLOB_ATTR_INT32 },
 	};
 	struct blob_attr *tb[__APMSG_NODE_MAX];
 	struct blob_attr *cur;
@@ -152,9 +147,7 @@ bool parse_apmsg_node(struct apmsg_node *msg, struct blob_attr *data)
 	}
 
 	cur = tb[APMSG_NODE_RRM_NR];
-	if (cur &&
-	    blobmsg_check_array_len(blob_data(cur), BLOBMSG_TYPE_STRING,
-				    blob_len(cur)) >= 0 &&
+	if (cur && blobmsg_check_array_len(blob_data(cur), BLOBMSG_TYPE_STRING, blob_len(cur)) >= 0 &&
 	    blobmsg_type(blob_data(cur)) == BLOBMSG_TYPE_ARRAY)
 		msg->rrm_nr = blob_data(cur);
 

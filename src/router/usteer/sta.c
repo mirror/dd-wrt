@@ -69,18 +69,18 @@ static void usteer_sta_info_timeout(struct usteer_timeout_queue *q, struct ustee
 	usteer_sta_info_del(si);
 }
 
-static void
-usteer_sta_update_aggressiveness(struct sta *sta)
+static void usteer_sta_update_aggressiveness(struct sta *sta)
 {
 	struct blob_attr *cur;
 	int rem;
 	char sta_mac[18];
 	char config_entry[20];
 	char config_mac[18];
-	
+
 	sprintf(sta_mac, MAC_ADDR_FMT, MAC_ADDR_DATA(sta->addr));
 	sta->aggressiveness = config.aggressiveness;
-	blobmsg_for_each_attr(cur, config.aggressiveness_mac_list, rem) {
+	blobmsg_for_each_attr(cur, config.aggressiveness_mac_list, rem)
+	{
 		strcpy(config_entry, blobmsg_get_string(cur));
 		if (strlen(config_entry) != 19)
 			continue;

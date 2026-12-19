@@ -70,8 +70,7 @@ enum usteer_beacon_measurement_mode {
 	BEACON_MEASUREMENT_TABLE = 2,
 };
 
-enum usteer_kick_reason_code
-{
+enum usteer_kick_reason_code {
 	KICK_REASON_UNSPECIFIED = 1,
 	KICK_REASON_LOAD = 5,
 	KICK_REASON_BSS_TRANSITION = 12,
@@ -368,19 +367,10 @@ bool usteer_band_steering_is_target(struct usteer_local_node *ln, struct usteer_
 void usteer_ubus_init(struct ubus_context *ctx);
 void usteer_ubus_kick_client(struct sta_info *si, uint32_t kick_reason_code);
 int usteer_ubus_trigger_client_scan(struct sta_info *si);
-int usteer_ubus_band_steering_request(struct sta_info *si,
-                                      uint8_t dialog_token,
-                                      bool disassoc_imminent,
-                                      uint32_t disassoc_timer,
-                                      bool abridged,
-                                      uint8_t validity_period);
-int usteer_ubus_bss_transition_request(struct sta_info *si, 
-                                       uint8_t dialog_token,
-                                       bool disassoc_imminent,
-                                       uint32_t disassoc_timer,
-                                       bool abridged,
-                                       uint8_t validity_period,
-                                       struct usteer_node *target_node);
+int usteer_ubus_band_steering_request(struct sta_info *si, uint8_t dialog_token, bool disassoc_imminent, uint32_t disassoc_timer,
+				      bool abridged, uint8_t validity_period);
+int usteer_ubus_bss_transition_request(struct sta_info *si, uint8_t dialog_token, bool disassoc_imminent, uint32_t disassoc_timer,
+				       bool abridged, uint8_t validity_period, struct usteer_node *target_node);
 
 struct sta *usteer_sta_get(const uint8_t *addr, bool create);
 struct sta_info *usteer_sta_info_get(struct sta *sta, struct usteer_node *node, bool *create);

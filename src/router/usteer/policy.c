@@ -488,7 +488,8 @@ bool usteer_policy_can_perform_roam(struct sta_info *si)
 		return false;
 
 	/* Skip if transition accepted */
-	if (!si->bss_transition_response.status_code && current_time - si->bss_transition_response.timestamp < config.roam_kick_delay)
+	if (!si->bss_transition_response.status_code &&
+	    current_time - si->bss_transition_response.timestamp < config.roam_kick_delay)
 		return false;
 
 	/* Skip on previous kick attempt */

@@ -148,34 +148,30 @@ struct cfg_item {
 	} ptr;
 };
 
-#define __config_items                                                                                                             \
-	_cfg(BOOL, syslog), _cfg(U32, debug_level), _cfg(BOOL, ipv6), _cfg(BOOL, local_mode), _cfg(U32, sta_block_timeout),        \
-		_cfg(U32, local_sta_timeout), _cfg(U32, local_sta_update), _cfg(U32, max_neighbor_reports),                        \
-		_cfg(U32, max_retry_band), _cfg(U32, seen_policy_timeout), _cfg(U32, measurement_report_timeout),                  \
-		_cfg(U32, load_balancing_threshold), _cfg(U32, band_steering_threshold), _cfg(U32, remote_update_interval),        \
-		_cfg(U32, remote_node_timeout), _cfg(BOOL, assoc_steering), \
-	_cfg(U32, aggressiveness), \
-	_cfg(ARRAY_CB, aggressiveness_mac_list), \
-	_cfg(U32, aggressive_disassoc_timer), \
-		_cfg(I32, min_connect_snr), _cfg(I32, min_snr),        \
-		_cfg(U32, min_snr_kick_delay), _cfg(U32, steer_reject_timeout), _cfg(U32, roam_process_timeout),                   \
-		_cfg(I32, roam_scan_snr), _cfg(U32, roam_scan_tries), _cfg(U32, roam_scan_timeout), _cfg(U32, roam_scan_interval), \
-		_cfg(I32, roam_trigger_snr), _cfg(U32, roam_trigger_interval), _cfg(U32, roam_kick_delay),                         \
-		_cfg(U32, signal_diff_threshold), _cfg(U32, initial_connect_delay), _cfg(I32, budget_5ghz),                        \
-		_cfg(BOOL, prefer_5ghz),_cfg(BOOL, prefer_eht), _cfg(I32, budget_6ghz), _cfg(BOOL, prefer_6ghz), \
-		_cfg(BOOL, prefer_he), _cfg(BOOL, load_kick_enabled), \
-		_cfg(U32, load_kick_threshold), _cfg(U32, load_kick_delay), _cfg(U32, load_kick_min_clients), \
-		_cfg(U32, load_kick_reason_code), _cfg(U32, band_steering_interval), _cfg(I32, band_steering_min_snr), \
-		_cfg(U32, link_measurement_interval), _cfg(ARRAY_CB, interfaces), _cfg(STRING_CB, node_up_script), \
-		_cfg(ARRAY_CB, event_log_types), \
-		_cfg(ARRAY_CB, ssid_list)
+#define __config_items                                                                                                      \
+	_cfg(BOOL, syslog), _cfg(U32, debug_level), _cfg(BOOL, ipv6), _cfg(BOOL, local_mode), _cfg(U32, sta_block_timeout), \
+		_cfg(U32, local_sta_timeout), _cfg(U32, local_sta_update), _cfg(U32, max_neighbor_reports),                 \
+		_cfg(U32, max_retry_band), _cfg(U32, seen_policy_timeout), _cfg(U32, measurement_report_timeout),           \
+		_cfg(U32, load_balancing_threshold), _cfg(U32, band_steering_threshold), _cfg(U32, remote_update_interval), \
+		_cfg(U32, remote_node_timeout), _cfg(BOOL, assoc_steering), _cfg(U32, aggressiveness),                      \
+		_cfg(ARRAY_CB, aggressiveness_mac_list), _cfg(U32, aggressive_disassoc_timer), _cfg(I32, min_connect_snr),  \
+		_cfg(I32, min_snr), _cfg(U32, min_snr_kick_delay), _cfg(U32, steer_reject_timeout),                         \
+		_cfg(U32, roam_process_timeout), _cfg(I32, roam_scan_snr), _cfg(U32, roam_scan_tries),                      \
+		_cfg(U32, roam_scan_timeout), _cfg(U32, roam_scan_interval), _cfg(I32, roam_trigger_snr),                   \
+		_cfg(U32, roam_trigger_interval), _cfg(U32, roam_kick_delay), _cfg(U32, signal_diff_threshold),             \
+		_cfg(U32, initial_connect_delay), _cfg(I32, budget_5ghz), _cfg(BOOL, prefer_5ghz), _cfg(BOOL, prefer_eht),  \
+		_cfg(I32, budget_6ghz), _cfg(BOOL, prefer_6ghz), _cfg(BOOL, prefer_he), _cfg(BOOL, load_kick_enabled),      \
+		_cfg(U32, load_kick_threshold), _cfg(U32, load_kick_delay), _cfg(U32, load_kick_min_clients),               \
+		_cfg(U32, load_kick_reason_code), _cfg(U32, band_steering_interval), _cfg(I32, band_steering_min_snr),      \
+		_cfg(U32, link_measurement_interval), _cfg(ARRAY_CB, interfaces), _cfg(STRING_CB, node_up_script),          \
+		_cfg(ARRAY_CB, event_log_types), _cfg(ARRAY_CB, ssid_list)
 
-		enum cfg_items {
+enum cfg_items {
 #define _cfg(_type, _name) CFG_##_name
-			__config_items,
+	__config_items,
 #undef _cfg
-			__CFG_MAX,
-		};
+	__CFG_MAX,
+};
 
 static const struct blobmsg_policy config_policy[__CFG_MAX] = {
 #define _cfg_policy(_type, _name) [CFG_##_name] = { .name = #_name, .type = BLOBMSG_TYPE_##_type }
@@ -619,13 +615,8 @@ static void usteer_ubus_disassoc_add_neighbors(struct sta_info *si)
 	blobmsg_close_array(&b, c);
 }
 
-int usteer_ubus_bss_transition_request(struct sta_info *si, 
-                                       uint8_t dialog_token,
-                                       bool disassoc_imminent,
-                                       uint32_t disassoc_timer,
-                                       bool abridged,
-                                       uint8_t validity_period,
-                                       struct usteer_node *target_node)
+int usteer_ubus_bss_transition_request(struct sta_info *si, uint8_t dialog_token, bool disassoc_imminent, uint32_t disassoc_timer,
+				       bool abridged, uint8_t validity_period, struct usteer_node *target_node)
 {
 	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
 
@@ -646,18 +637,16 @@ int usteer_ubus_bss_transition_request(struct sta_info *si,
 		MSG(VERBOSE, "roaming station " MAC_ADDR_FMT " without target\n", MAC_ADDR_DATA(si->sta->addr));
 		usteer_ubus_disassoc_add_neighbors(si);
 	} else {
-		MSG(VERBOSE, "roaming station " MAC_ADDR_FMT " to " MAC_ADDR_FMT " (%s) disassociation timer %u, signal %d\n", MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(target_node->bssid), usteer_node_name(target_node), disassoc_timer, si->signal);
+		MSG(VERBOSE, "roaming station " MAC_ADDR_FMT " to " MAC_ADDR_FMT " (%s) disassociation timer %u, signal %d\n",
+		    MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(target_node->bssid), usteer_node_name(target_node), disassoc_timer,
+		    si->signal);
 		usteer_ubus_disassoc_add_neighbor(si, target_node);
 	}
 	return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
 }
 
-int usteer_ubus_band_steering_request(struct sta_info *si,
-                                      uint8_t dialog_token,
-                                      bool disassoc_imminent,
-                                      uint32_t disassoc_timer,
-                                      bool abridged,
-                                      uint8_t validity_period)
+int usteer_ubus_band_steering_request(struct sta_info *si, uint8_t dialog_token, bool disassoc_imminent, uint32_t disassoc_timer,
+				      bool abridged, uint8_t validity_period)
 {
 	struct usteer_local_node *ln = container_of(si->node, struct usteer_local_node, node);
 	struct usteer_node *node;
@@ -682,11 +671,13 @@ int usteer_ubus_band_steering_request(struct sta_info *si,
 			continue;
 
 		usteer_add_nr_entry(si->node, node);
-		MSG(DEBUG, "band steering station " MAC_ADDR_FMT " adding neighbor " MAC_ADDR_FMT " (%s)\n", MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(node->bssid), usteer_node_name(node));
+		MSG(DEBUG, "band steering station " MAC_ADDR_FMT " adding neighbor " MAC_ADDR_FMT " (%s)\n",
+		    MAC_ADDR_DATA(si->sta->addr), MAC_ADDR_DATA(node->bssid), usteer_node_name(node));
 	}
 	blobmsg_close_array(&b, c);
 	if (sizeof(si->node) > 0) {
-		MSG(VERBOSE, "band steering station " MAC_ADDR_FMT " disassociation timer %u, signal %d\n", MAC_ADDR_DATA(si->sta->addr), disassoc_timer, si->signal);
+		MSG(VERBOSE, "band steering station " MAC_ADDR_FMT " disassociation timer %u, signal %d\n",
+		    MAC_ADDR_DATA(si->sta->addr), disassoc_timer, si->signal);
 		return ubus_invoke(ubus_ctx, ln->obj_id, "bss_transition_request", b.head, NULL, 0, 100);
 	} else
 		MSG(VERBOSE, "band steering no targets found for station " MAC_ADDR_FMT "\n", MAC_ADDR_DATA(si->sta->addr));
