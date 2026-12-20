@@ -1,4 +1,12 @@
 ------------------------------------------------------------------------
+r8956 | brainslayer | 2026-12-20 16:16:44 +0500 (Sun, 20 Dec 2026) | 1 line
+
+ath11k: Reject short management RX frames
+------------------------------------------------------------------------
+r8955 | brainslayer | 2026-12-20 16:12:06 +0500 (Sun, 20 Dec 2026) | 1 line
+
+ath11k: read a station's TX rate and durations under base_lock
+------------------------------------------------------------------------
 r8954 | brainslayer | 2026-12-20 16:00:41 +0500 (Sun, 20 Dec 2026) | 1 line
 
 merge upstream patches
