@@ -1,6 +1,11 @@
 ifneq ($(CONFIG_IPV6),y)
 snort-configure: libnet daq-configure pcre-configure daq pcre zlib
-	cd snort && autoreconf
+	rm -f snort/libtool
+	cd snort && libtoolize
+	cd snort && aclocal
+	cd snort && autoconf
+	cd snort && autoheader
+	cd snort && autoreconf -vfi
 	export ac_cv_func_malloc_0_nonnull=yes  ; \
 	export have_inaddr_none=yes ; \
 	export lt_sys_lib_dlsearch_path_spec="$(ARCH)-uclibc" ; \
