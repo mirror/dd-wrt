@@ -48,10 +48,13 @@ int otto_dsa_port_from_netdev(const struct net_device *dev, struct otto_dsa_priv
 	 * }
 	 */
 
+	if (!dev)
+		return -EINVAL;
+
 	for (int i = 0; i < priv->r->cpu_port; i++) {
-		if (!priv->ports[i].dp)
-			continue;
-		if (priv->ports[i].dp->user == dev)
+		const struct dsa_port *dp = priv->ports[i].dp;
+
+		if (dp && dp->type == DSA_PORT_TYPE_USER && dp->user == dev)
 			return i;
 	}
 
@@ -990,6 +993,7 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 	priv->r = r;
 	priv->l2 = r->l2;
+	priv->lag = r->lag;
 	priv->led = r->led;
 	priv->mac = r->mac;
 	priv->mirror = r->mirror;
@@ -1031,7 +1035,7 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 					  OTTO_DSA_MAX_BRIDGES - 1);
 	priv->ds->ops = priv->r->switch_ops;
 	priv->ds->phylink_mac_ops = priv->mac->phylink_ops;
-	priv->ds->num_lag_ids = priv->r->num_lag_ids;
+	priv->ds->num_lag_ids = priv->lag->num_lag_ids;
 	priv->ds->num_ports = priv->r->cpu_port + 1;
 
 	priv->dev = dev;
@@ -1137,8 +1141,8 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 
 	otto_fdb_dbgfs_init(priv);
 
-	if (priv->r->lag_switch_init)
-		priv->r->lag_switch_init(priv);
+	if (priv->lag->switch_init)
+		priv->lag->switch_init(priv);
 
 	otto_stats_dbgfs_init(priv);
 
