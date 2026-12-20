@@ -2217,9 +2217,9 @@ static int team_header_create(struct sk_buff *skb, struct net_device *team_dev,
 	return ret;
 }
 
-static int team_header_parse(const struct sk_buff *skb, unsigned char *haddr)
+static int team_header_parse(const struct sk_buff *skb,
+			     const struct net_device *dev, unsigned char *haddr)
 {
-	const struct net_device *dev = skb->dev;
 	const struct header_ops *port_ops;
 	struct team_port *port;
 	int ret = 0;
@@ -2238,7 +2238,7 @@ static int team_header_parse(const struct sk_buff *skb, unsigned char *haddr)
 			dev = port->dev;
 			continue;
 		}
-		ret = port_ops->parse(skb, haddr);
+		ret = port_ops->parse(skb, port->dev, haddr);
 		break;
 	}
 	rcu_read_unlock();
@@ -2784,6 +2784,10 @@ static int team_nl_cmd_options_set(struct sk_buff *skb, struct genl_info *info)
 			ctx.info = opt_inst_info;
 			switch (opt_type) {
 			case TEAM_OPTION_TYPE_U32:
+				if (nla_len(attr_data) != sizeof(u32)) {
+					err = -EINVAL;
+					goto team_put;
+				}
 				ctx.data.u32_val = nla_get_u32(attr_data);
 				break;
 			case TEAM_OPTION_TYPE_STRING:
@@ -2803,6 +2807,10 @@ static int team_nl_cmd_options_set(struct sk_buff *skb, struct genl_info *info)
 				ctx.data.bool_val = attr_data ? true : false;
 				break;
 			case TEAM_OPTION_TYPE_S32:
+				if (nla_len(attr_data) != sizeof(s32)) {
+					err = -EINVAL;
+					goto team_put;
+				}
 				ctx.data.s32_val = nla_get_s32(attr_data);
 				break;
 			default:

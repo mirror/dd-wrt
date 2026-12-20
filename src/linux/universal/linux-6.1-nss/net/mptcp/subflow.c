@@ -714,6 +714,7 @@ static void subflow_ulp_fallback(struct sock *sk,
 void mptcp_subflow_drop_ctx(struct sock *ssk)
 {
 	struct mptcp_subflow_context *ctx = mptcp_subflow_ctx(ssk);
+	long old;
 
 	if (!ctx)
 		return;
@@ -725,7 +726,9 @@ void mptcp_subflow_drop_ctx(struct sock *ssk)
 			sock_put(ctx->conn);
 	}
 
-	kfree_rcu(ctx, rcu);
+	old = set_mask_bits(&ctx->delegated_status, 0, BIT(MPTCP_DELEGATE_DEAD));
+	if (!(old & BIT(MPTCP_DELEGATE_SCHEDULED)))
+		kfree_rcu(ctx, rcu);
 }
 
 void mptcp_subflow_fully_established(struct mptcp_subflow_context *subflow,
@@ -805,6 +808,19 @@ create_child:
 		struct mptcp_subflow_context *ctx = mptcp_subflow_ctx(child);
 
 		tcp_rsk(req)->drop_req = false;
+
+		/* Children of a kernel listener need a netns ref for their timers */
+		if (unlikely(!child->sk_net_refcnt)) {
+			struct net *net = sock_net(child);
+
+			if (!maybe_get_net(net)) {
+				subflow_add_reset_reason(skb, MPTCP_RST_EUNSPEC);
+				goto dispose_child;
+			}
+			child->sk_net_refcnt = 1;
+			netns_tracker_alloc(net, &child->ns_tracker, GFP_ATOMIC);
+			sock_inuse_add(net, 1);
+		}
 
 		/* we need to fallback on ctx allocation failure and on pre-reqs
 		 * checking above. In the latter scenario we additionally need
@@ -1691,10 +1707,13 @@ int mptcp_subflow_create_socket(struct sock *sk, unsigned short family,
 
 	/* kernel sockets do not by default acquire net ref, but TCP timer
 	 * needs it.
+	 * Not for a kernel msk, e.g. a PM listener: it would pin the netns.
 	 */
-	sf->sk->sk_net_refcnt = 1;
-	get_net_track(net, &sf->sk->ns_tracker, GFP_KERNEL);
-	sock_inuse_add(net, 1);
+	if (sk->sk_net_refcnt) {
+		sf->sk->sk_net_refcnt = 1;
+		get_net_track(net, &sf->sk->ns_tracker, GFP_KERNEL);
+		sock_inuse_add(net, 1);
+	}
 	err = tcp_set_ulp(sf->sk, "mptcp");
 	release_sock(sf->sk);
 
@@ -1921,8 +1940,12 @@ static void subflow_ulp_release(struct sock *ssk)
 	}
 
 	mptcp_subflow_ops_undo_override(ssk);
-	if (release)
-		kfree_rcu(ctx, rcu);
+	if (release) {
+		long old = set_mask_bits(&ctx->delegated_status, 0, BIT(MPTCP_DELEGATE_DEAD));
+
+		if (!(old & BIT(MPTCP_DELEGATE_SCHEDULED)))
+			kfree_rcu(ctx, rcu);
+	}
 }
 
 static void subflow_ulp_clone(const struct request_sock *req,

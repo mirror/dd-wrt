@@ -4695,6 +4695,8 @@ int __dev_direct_xmit(struct sk_buff *skb, u16 queue_id)
 		     !netif_carrier_ok(dev)))
 		goto drop;
 
+	skb_reset_mac_header(skb);
+
 	skb = validate_xmit_skb_list(skb, dev, &again);
 	if (skb != orig_skb)
 		goto drop;
@@ -6560,9 +6562,16 @@ bool napi_complete_done(struct napi_struct *n, int work_done)
 		return false;
 	}
 
-	if (timeout)
+	if (timeout) {
 		hrtimer_start(&n->timer, ns_to_ktime(timeout),
 			      HRTIMER_MODE_REL_PINNED);
+		/* Pairs with test_and_clear_bit(NAPI_STATE_LISTED)
+		 * in __netif_napi_del().
+		 */
+		smp_mb();
+		if (unlikely(!test_bit(NAPI_STATE_LISTED, &n->state)))
+			hrtimer_cancel(&n->timer);
+	}
 	return ret;
 }
 EXPORT_SYMBOL(napi_complete_done);
@@ -6934,6 +6943,11 @@ void __netif_napi_del(struct napi_struct *napi)
 {
 	if (!test_and_clear_bit(NAPI_STATE_LISTED, &napi->state))
 		return;
+
+	/* Full barrier implied by test_and_clear_bit()
+	 * pairs with napi_complete_done().
+	 */
+	hrtimer_cancel(&napi->timer);
 
 	napi_hash_del(napi);
 	list_del_rcu(&napi->dev_list);
