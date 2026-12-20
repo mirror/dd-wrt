@@ -204,6 +204,7 @@ static int alarmserver_in(char *url, webs_t wp, size_t len, char *boundary)
 		char s_desc[128];
 		char *desc = getXMLTag(mem, "eventDescription", s_desc, sizeof(s_desc));
 		if (filename) {
+			dd_loginfo("alarmserver", "Alarmserver: received file event %s", filename);
 			for (i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); i++)
 				if (!strcmp(dispatch[i].filename, filename)) {
 					dispatch[i].handler(filename, mem, len);
@@ -211,6 +212,7 @@ static int alarmserver_in(char *url, webs_t wp, size_t len, char *boundary)
 				}
 
 		} else {
+			dd_loginfo("alarmserver", "Alarmserver: received event %s", desc);
 			for (i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); i++)
 				if (!strcmp(dispatch[i].filename, desc)) {
 					dispatch[i].handler(desc, mem, len);
