@@ -5,7 +5,7 @@
 
 / {
 	model = "MikroTik RB3011UiAS-RM";
-	compatible = "mikrotik,rb3011", "qcom,ipq8064";
+	compatible = "mikrotik,rb3011";
 
 	aliases {
 		serial0 = &gsbi7_serial;
@@ -20,161 +20,9 @@
 		stdout-path = "serial0:115200n8";
 	};
 
-	gpio-keys {
-		compatible = "gpio-keys";
-		pinctrl-0 = <&buttons_pins>;
-		pinctrl-names = "default";
-
-		button {
-			label = "reset";
-			linux,code = <KEY_RESTART>;
-			gpios = <&qcom_pinmux 66 GPIO_ACTIVE_LOW>;
-			linux,input-type = <1>;
-			debounce-interval = <60>;
-		};
-	};
-
-	leds {
-		compatible = "gpio-leds";
-		pinctrl-0 = <&leds_pins>;
-		pinctrl-names = "default";
-
-		led-0 {
-			label = "rb3011:green:user";
-			color = <LED_COLOR_ID_GREEN>;
-			gpios = <&qcom_pinmux 33 GPIO_ACTIVE_HIGH>;
-			default-state = "off";
-		};
-	};
-
 	memory@42000000 {
 		reg = <0x42000000 0x3e000000>;
 		device_type = "memory";
-	};
-
-	mdio0: mdio-0 {
-		status = "okay";
-		compatible = "virtual,mdio-gpio";
-		gpios = <&qcom_pinmux 1 GPIO_ACTIVE_HIGH>,
-			<&qcom_pinmux 0 GPIO_ACTIVE_HIGH>;
-		#address-cells = <1>;
-		#size-cells = <0>;
-
-		pinctrl-0 = <&mdio0_pins>;
-		pinctrl-names = "default";
-
-		switch0: switch@10 {
-			compatible = "qca,qca8337";
-
-			dsa,member = <0 0>;
-
-			pinctrl-0 = <&sw0_reset_pin>;
-			pinctrl-names = "default";
-
-			reset-gpios = <&qcom_pinmux 16 GPIO_ACTIVE_LOW>;
-			reg = <0x10>;
-
-			ports {
-				#address-cells = <1>;
-				#size-cells = <0>;
-
-				switch0cpu: port@0 {
-					reg = <0>;
-					label = "cpu";
-					ethernet = <&gmac0>;
-					phy-mode = "rgmii-id";
-					fixed-link {
-						speed = <1000>;
-						full-duplex;
-					};
-				};
-
-				port@1 {
-					reg = <1>;
-					label = "sw1";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
-				};
-
-				port@2 {
-					reg = <2>;
-					label = "sw2";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
-				};
-
-				port@3 {
-					reg = <3>;
-					label = "sw3";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
-				};
-
-				port@4 {
-					reg = <4>;
-					label = "sw4";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
-				};
-
-				port@5 {
-					reg = <5>;
-					label = "sw5";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
-				};
-			};
-		};
 	};
 
 	mdio1: mdio-1 {
@@ -190,6 +38,8 @@
 
 		switch1: switch@14 {
 			compatible = "qca,qca8337";
+			#address-cells = <1>;
+			#size-cells = <0>;
 
 			dsa,member = <1 0>;
 
@@ -217,86 +67,26 @@
 				port@1 {
 					reg = <1>;
 					label = "sw6";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
 				};
 
 				port@2 {
 					reg = <2>;
 					label = "sw7";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
 				};
 
 				port@3 {
 					reg = <3>;
 					label = "sw8";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
 				};
 
 				port@4 {
 					reg = <4>;
 					label = "sw9";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
 				};
 
 				port@5 {
 					reg = <5>;
 					label = "sw10";
-
-					leds {
-						#address-cells = <1>;
-						#size-cells = <0>;
-
-						led@0 {
-							reg = <0>;
-							color = <LED_COLOR_ID_GREEN>;
-							function = LED_FUNCTION_LAN;
-							default-state = "keep";
-						};
-					};
 				};
 			};
 		};
@@ -309,6 +99,7 @@
 
 			spi4: spi@1a280000 {
 				status = "okay";
+				spi-max-frequency = <50000000>;
 
 				pinctrl-0 = <&spi_pins>;
 				pinctrl-names = "default";
@@ -334,6 +125,73 @@
 
 &adm_dma {
 	status = "okay";
+};
+
+&mdio0 {
+	status = "okay";
+	compatible = "virtual,mdio-gpio";
+	gpios = <&qcom_pinmux 1 GPIO_ACTIVE_HIGH>,
+		<&qcom_pinmux 0 GPIO_ACTIVE_HIGH>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	pinctrl-0 = <&mdio0_pins>;
+	pinctrl-names = "default";
+
+	switch0: switch@10 {
+		compatible = "qca,qca8337";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		dsa,member = <0 0>;
+
+		pinctrl-0 = <&sw0_reset_pin>;
+		pinctrl-names = "default";
+
+		reset-gpios = <&qcom_pinmux 16 GPIO_ACTIVE_LOW>;
+		reg = <0x10>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			switch0cpu: port@0 {
+				reg = <0>;
+				label = "cpu";
+				ethernet = <&gmac0>;
+				phy-mode = "rgmii-id";
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				label = "sw1";
+			};
+
+			port@2 {
+				reg = <2>;
+				label = "sw2";
+			};
+
+			port@3 {
+				reg = <3>;
+				label = "sw3";
+			};
+
+			port@4 {
+				reg = <4>;
+				label = "sw4";
+			};
+
+			port@5 {
+				reg = <5>;
+				label = "sw5";
+			};
+		};
+	};
 };
 
 &gmac0 {
@@ -378,7 +236,8 @@
 &nand {
 	status = "okay";
 
-	nand@0 {
+	nandcs@0 {
+		compatible = "qcom,nandcs";
 		reg = <0>;
 
 		nand-ecc-strength = <4>;
@@ -404,49 +263,45 @@
 };
 
 &qcom_pinmux {
-	buttons_pins: buttons-state {
-		pins = "gpio66";
-		function = "gpio";
-		drive-strength = <16>;
-		bias-disable;
+
+
+	mdio1_pins: mdio1_pins {
+		mux {
+			pins = "gpio10", "gpio11";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-disable;
+		};
 	};
 
-	leds_pins: leds-state {
-		pins = "gpio33";
-		function = "gpio";
-		drive-strength = <16>;
-		bias-disable;
+	sw0_reset_pin: sw0_reset_pin {
+		mux {
+			pins = "gpio16";
+			drive-strength = <16>;
+			function = "gpio";
+			bias-disable;
+			input-disable;
+		};
 	};
 
-	mdio1_pins: mdio1-state {
-		pins = "gpio10", "gpio11";
-		function = "gpio";
-		drive-strength = <8>;
-		bias-disable;
+	sw1_reset_pin: sw1_reset_pin {
+		mux {
+			pins = "gpio17";
+			drive-strength = <16>;
+			function = "gpio";
+			bias-disable;
+			input-disable;
+		};
 	};
 
-	sw0_reset_pin: sw0-reset-state {
-		pins = "gpio16";
-		drive-strength = <16>;
-		function = "gpio";
-		bias-disable;
-		input-disable;
-	};
-
-	sw1_reset_pin: sw1-reset-state {
-		pins = "gpio17";
-		drive-strength = <16>;
-		function = "gpio";
-		bias-disable;
-		input-disable;
-	};
-
-	usb1_pwr_en_pins: usb1-pwr-en-state {
-		pins = "gpio4";
-		function = "gpio";
-		drive-strength = <16>;
-		bias-disable;
-		output-high;
+	usb1_pwr_en_pins: usb1_pwr_en_pins {
+		mux {
+			pins = "gpio4";
+			function = "gpio";
+			drive-strength = <16>;
+			bias-disable;
+			output-high;
+		};
 	};
 };
 

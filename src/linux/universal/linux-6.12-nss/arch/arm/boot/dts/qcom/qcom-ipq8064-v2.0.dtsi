@@ -22,6 +22,15 @@
 			reg = <0x41200000 0x300000>;
 			no-map;
 		};
+		
+		ramoops@42100000 {
+			compatible = "ramoops";
+			reg = <0x42100000 0x40000>;
+			record-size = <0x4000>;
+			console-size = <0x4000>;
+			ftrace-size = <0x4000>;
+			pmsg-size = <0x4000>;
+		};
 	};
 };
 
@@ -59,11 +68,11 @@
 &ss_phy_0 {
 	qcom,rx-eq = <2>;
 	qcom,tx-deamp_3_5db = <32>;
-	qcom,mpll = <5>;
+	qcom,mpll = <0xa0>;
 };
 
 &ss_phy_1 {
 	qcom,rx-eq = <2>;
 	qcom,tx-deamp_3_5db = <32>;
-	qcom,mpll = <5>;
+	qcom,mpll = <0xa0>;
 };
