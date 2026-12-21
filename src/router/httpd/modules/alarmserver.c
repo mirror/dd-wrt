@@ -123,7 +123,8 @@ static struct hikvision_dispatch dispatch[] = {
 	{ "MoveDetection.xml", hik_generic },
 	{ "scenechange.xml", hik_generic },
 	{ "AudioException.xml", hik_generic },
-	{ "hderror.xml", hik_generic }, // shouöd we ignore this?
+	{ "hderror.xml", hik_generic }, // should we ignore this?
+	{ "fielddetection", hik_generic },
 	/* v1 */
 	{ "Motion alarm", hik_generic },
 	{ "disc error alarm", hik_generic },
@@ -205,21 +206,21 @@ static int alarmserver_in(char *url, webs_t wp, size_t len, char *boundary)
 		char s_desc[128];
 		char *desc = getXMLTag(mem, "eventDescription", s_desc, sizeof(s_desc));
 		if (filename) {
-			dd_loginfo("alarmserver", "Alarmserver: received file event %s", filename);
 			for (i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); i++)
 				if (!strcmp(dispatch[i].filename, filename)) {
 					dispatch[i].handler(filename, mem, len);
 					goto out;
 				}
+			dd_loginfo("alarmserver", "Alarmserver: received unknown file event %s", filename);
 
 		} else {
-			dd_loginfo("alarmserver", "Alarmserver: received event %s", desc);
 			for (i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); i++)
 				if (!strcmp(dispatch[i].filename, desc)) {
 					dispatch[i].handler(desc, mem, len);
 					goto out;
 				}
 			hik_generic(desc, mem, len);
+			dd_loginfo("alarmserver", "Alarmserver: received unknown event %s", desc);
 		}
 out:;
 
