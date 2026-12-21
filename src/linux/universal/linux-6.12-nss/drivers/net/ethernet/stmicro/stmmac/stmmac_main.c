@@ -7643,6 +7643,7 @@ int stmmac_dvr_probe(struct device *device,
 {
 	struct net_device *ndev = NULL;
 	struct stmmac_priv *priv;
+	int alias_id;
 	u32 rxq;
 	int i, ret = 0;
 
@@ -7926,7 +7927,24 @@ int stmmac_dvr_probe(struct device *device,
 		goto error_phy_setup;
 	}
 
-	ret = register_netdev(ndev);
+	/* Force name from DT alias instead of registration order,
+	 * which is non-deterministic across reboots.
+	 */
+	alias_id = of_alias_get_id(dev_of_node(priv->device), "ethernet");
+	if (alias_id >= 0) {
+		char orig_name[IFNAMSIZ];
+
+		strscpy(orig_name, ndev->name, IFNAMSIZ);
+		scnprintf(ndev->name, IFNAMSIZ, "eth%d", alias_id);
+		ret = register_netdev(ndev);
+		if (ret == -EEXIST) {
+			/* Name taken, fall back to auto-numbering */
+			strscpy(ndev->name, orig_name, IFNAMSIZ);
+			ret = register_netdev(ndev);
+		}
+	} else {
+		ret = register_netdev(ndev);
+	}
 	if (ret) {
 		dev_err(priv->device, "%s: ERROR %i registering the device\n",
 			__func__, ret);

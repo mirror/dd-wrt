@@ -120,9 +120,11 @@ static struct mii_bus *mdio_gpio_bus_init(struct device *dev,
 	struct mii_bus *new_bus;
 
 	bitbang->ctrl.ops = &mdio_gpio_ops;
+#if IS_ENABLED(CONFIG_MDIO_IPQ4019) || IS_ENABLED(CONFIG_MDIO_IPQ95XX)
 	bitbang->ctrl.preinit = ipq_mii_preinit;
 	bitbang->ctrl.sw_read = ipq_mii_read;
 	bitbang->ctrl.sw_write = ipq_mii_write;
+#endif
 
 	new_bus = alloc_mdio_bitbang(&bitbang->ctrl);
 	if (!new_bus)

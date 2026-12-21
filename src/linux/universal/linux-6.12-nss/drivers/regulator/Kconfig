@@ -1754,4 +1754,11 @@ config REGULATOR_CPR4_APSS
 	  adjustments for performance boost mode. This driver reads both initial
 	  voltage and CPR target quotient values out of hardware fuses.
 
+config REGULATOR_NSS_VOLT
+	bool "Qualcomm IPQ806X NSS Voltage regulator"
+	depends on ARCH_QCOM || COMPILE_TEST
+	help
+	  This driver provides support for the Qualcomm IPQ806X NSS Voltage
+	  regulator.
+
 endif
