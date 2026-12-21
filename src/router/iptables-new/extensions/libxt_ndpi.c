@@ -549,7 +549,7 @@ static char *prot_short_str[NDPI_MAX_NUM_STATIC_BITMAP+1] = {
 	"peacock",
 	"supercell",
 	"powershell",
-	"janitorat",
+	"janitorai",
 	"l2tp",
 	"anthropic",
 	NULL,
