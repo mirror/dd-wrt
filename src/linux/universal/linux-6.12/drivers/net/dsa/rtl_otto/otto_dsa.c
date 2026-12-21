@@ -31,6 +31,7 @@
 #include "otto_dsa.h"
 #include "otto_pie.h"
 #include "otto_qos.h"
+#include "otto_rma.h"
 #include "otto_stats.h"
 #include "otto_stp.h"
 #include "otto_tc.h"
@@ -61,6 +62,17 @@ int otto_dsa_port_from_netdev(const struct net_device *dev, struct otto_dsa_priv
 	return -EINVAL;
 }
 
+int otto_dsa_num_user_ports(struct otto_dsa_priv *priv)
+{
+	struct dsa_port *dp;
+	int n = 0;
+
+	dsa_switch_for_each_user_port(dp, priv->ds)
+		n++;
+
+	return n;
+}
+
 /* DSA callbacks */
 
 static enum dsa_tag_protocol otto_dsa_get_tag_protocol(struct dsa_switch *ds,
@@ -71,24 +83,6 @@ static enum dsa_tag_protocol otto_dsa_get_tag_protocol(struct dsa_switch *ds,
 	 * structure for each packet is tagged accordingly.
 	 */
 	return DSA_TAG_PROTO_RTL_OTTO;
-}
-
-static void otto_dsa_setup_bpdu_traps(struct otto_dsa_priv *priv)
-{
-	for (int i = 0; i < priv->r->cpu_port; i++)
-		priv->r->set_receive_management_action(priv, i, BPDU, TRAP2CPU);
-}
-
-static void otto_dsa_setup_lldp_traps(struct otto_dsa_priv *priv)
-{
-	for (int i = 0; i < priv->r->cpu_port; i++)
-		priv->r->set_receive_management_action(priv, i, LLDP, TRAP2CPU);
-}
-
-static void otto_dsa_93xx_setup_eapol_traps(struct otto_dsa_priv *priv)
-{
-	for (int i = 0; i < priv->r->cpu_port; i++)
-		priv->r->set_receive_management_action(priv, i, EAPOL, TRAP2CPU);
 }
 
 /* Can be called in atomic context */
@@ -141,8 +135,7 @@ static int otto_dsa_83xx_setup(struct dsa_switch *ds)
 	otto_l2_83xx_flood_setup(priv);
 	otto_vlan_setup(priv);
 
-	otto_dsa_setup_bpdu_traps(priv);
-	otto_dsa_setup_lldp_traps(priv);
+	otto_rma_setup(priv);
 
 	ds->configure_vlan_while_not_filtering = true;
 
@@ -203,9 +196,7 @@ static int otto_dsa_93xx_setup(struct dsa_switch *ds)
 
 	otto_vlan_setup(priv);
 
-	otto_dsa_setup_bpdu_traps(priv);
-	otto_dsa_setup_lldp_traps(priv);
-	otto_dsa_93xx_setup_eapol_traps(priv);
+	otto_rma_setup(priv);
 
 	ds->configure_vlan_while_not_filtering = true;
 
@@ -966,8 +957,7 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	const struct otto_dsa_cfg *r;
 	struct otto_dsa_priv *priv;
-	int bpdu_reg, err = 0;
-	u64 bpdu_mask;
+	int err = 0;
 
 	pr_debug("Probing RTL838X switch device\n");
 	if (!pdev->dev.of_node) {
@@ -999,6 +989,7 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 	priv->mirror = r->mirror;
 	priv->pie = r->pie;
 	priv->qos = r->qos;
+	priv->rma = r->rma;
 	priv->stats = r->stats;
 	priv->storm = r->storm;
 	priv->stp = r->stp;
@@ -1124,20 +1115,7 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 	if (err)
 		goto err_vlan_macs;
 
-	/* TODO: put this into l2_setup() */
-	if (priv->r->spcl_trap_eapol_ctrl) {
-		/* Flood BPDUs to all ports including cpu-port */
-		bpdu_mask = GENMASK_ULL(priv->r->cpu_port, 0);
-		bpdu_reg = priv->r->rma_bpdu_fld_pmask;
-		if (priv->r->cpu_port >= 32) {
-			regmap_write(priv->map, bpdu_reg, upper_32_bits(bpdu_mask));
-			bpdu_reg += 4;
-		}
-		regmap_write(priv->map, bpdu_reg, lower_32_bits(bpdu_mask));
-
-		/* TRAP 802.1X frames (EAPOL) to the CPU-Port, bypass STP and VLANs */
-		regmap_write(priv->map, priv->r->spcl_trap_eapol_ctrl, 7);
-	}
+	otto_rma_setup_global(priv);
 
 	otto_fdb_dbgfs_init(priv);
 
