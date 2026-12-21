@@ -48,6 +48,7 @@ static l7filters filters_list[] = {
 	{ "amongus", NDPI_ONLY, 0, NULL },
 	{ "amqp", NDPI_ONLY, 0, NULL },
 	{ "anonymous subscriber", NDPI_RISK, 45, "icloud_private_relay" },
+	{ "anthropic", NDPI_ONLY, 0, NULL },
 	{ "anydesk", NDPI_ONLY, 0, NULL },
 	{ "apache_kafka", NDPI_ONLY, 0, NULL },
 	{ "apache_thrift", NDPI_ONLY, 0, NULL },
@@ -401,6 +402,9 @@ static l7filters filters_list[] = {
 	{ "iso9506_1_mms", NDPI_ONLY, 0, NULL },
 #endif
 	{ "jabber", DPI, 0, NULL },
+#ifdef HAVE_OPENDPI
+	{ "janitorai", NDPI_ONLY, 0, NULL },
+#endif
 	{ "jpeg", L7_ONLY, 0, NULL },
 #ifdef HAVE_OPENDPI
 	{ "jrmi", NDPI_ONLY, 0, NULL },
@@ -421,6 +425,7 @@ static l7filters filters_list[] = {
 #endif
 	{ "kugoo", L7_ONLY, 0, NULL },
 #ifdef HAVE_OPENDPI
+	{ "l2tp", NDPI_ONLY, 0, NULL },
 	{ "lagofast", NDPI_ONLY, 0, NULL },
 	{ "lastfm", NDPI_ONLY, 0, NULL },
 	{ "ldap", NDPI_ONLY, 0, NULL },
@@ -577,6 +582,9 @@ static l7filters filters_list[] = {
 	{ "postgresql", NDPI_ONLY, 0, NULL },
 #endif
 	{ "postscript", L7_ONLY, 0, NULL },
+#ifdef HAVE_OPENDPI
+	{ "powershell", NDPI_ONLY, 0, NULL },
+#endif
 	{ "pplive", L7_ONLY, 0, NULL },
 #ifdef HAVE_OPENDPI
 	{ "pptp", NDPI_ONLY, 0, NULL },
@@ -748,6 +756,7 @@ static l7filters filters_list[] = {
 	{ "subspace", L7_ONLY, 0, NULL },
 	{ "subversion", L7_ONLY, 0, NULL },
 #ifdef HAVE_OPENDPI
+	{ "supercell", NDPI_ONLY, 0, NULL },
 	{ "surfshark", NDPI_ONLY, 0, NULL },
 	{ "susp entropy", NDPI_RISK, 35, "icmp" },
 	{ "syncthing", NDPI_ONLY, 0, NULL },
