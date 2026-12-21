@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 #ifndef _DEVICE_DEVRES_H_
 #define _DEVICE_DEVRES_H_
-
 #include <linux/err.h>
 #include <linux/gfp_types.h>
 #include <linux/numa.h>
