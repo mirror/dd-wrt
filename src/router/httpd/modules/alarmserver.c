@@ -121,8 +121,9 @@ static int hik_generic(const char *filename, const char *mem, size_t len)
 static struct hikvision_dispatch dispatch[] = {
 	/* v2, still need a nanddump of newer cams for getting all events */
 	{ "MoveDetection.xml", hik_generic },
+	{ "scenechange.xml", hik_generic },
 	{ "AudioException.xml", hik_generic },
-	{ "hderror.xml", hik_generic },
+	{ "hderror.xml", hik_generic }, // shouöd we ignore this?
 	/* v1 */
 	{ "Motion alarm", hik_generic },
 	{ "disc error alarm", hik_generic },
