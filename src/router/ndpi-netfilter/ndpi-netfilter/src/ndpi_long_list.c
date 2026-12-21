@@ -342,6 +342,11 @@ int _long_list_merge(struct long_list *ll, struct a_list *to,struct a_list *from
 	return 0;
 }
 
+static inline int ndpi_list_is_first(const struct list_head *list, const struct list_head *head)
+{
+	return list->prev == head;
+}
+
 void _long_list_current_may_merge(struct long_list *ll) {
 	struct a_list *t,*n;
 
@@ -351,7 +356,7 @@ void _long_list_current_may_merge(struct long_list *ll) {
 		if(ll->index != t->head) return;
 		if(t->counter > A_LIST_SIZE/3) return;
 		if(list_is_last(&t->list,&ll->list)) return;
-		if(list_is_first(&t->list,&ll->list)) return;
+		if(ndpi_list_is_first(&t->list,&ll->list)) return;
 		n = list_next_entry(t, list);
 		if(list_is_last(&n->list,&ll->list)) return;
 
