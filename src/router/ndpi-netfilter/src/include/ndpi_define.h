@@ -184,6 +184,25 @@ static inline uint64_t ndpi_get_u_int64_t(const void *X, int O)
 /* new definitions to get little endian from network bytes */
 #define get_ul8(X,O) get_u_int8_t(X,O)
 
+static __inline uint16_t __bswap_16(uint16_t __x)
+{
+	return __x<<8 | __x>>8;
+}
+
+static __inline uint32_t __bswap_32(uint32_t __x)
+{
+	return __x>>24 | __x>>8&0xff00 | __x<<8&0xff0000 | __x<<24;
+}
+
+static __inline uint64_t __bswap_64(uint64_t __x)
+{
+	return __bswap_32(__x)+0ULL<<32 | __bswap_32(__x>>32);
+}
+
+#define bswap_16(x) __bswap_16(x)
+#define bswap_32(x) __bswap_32(x)
+#define bswap_64(x) __bswap_64(x)
+
 #if defined(__LITTLE_ENDIAN__) || defined(_LITTLE_ENDIAN)
 #define get_l16(X,O)  get_u_int16_t(X,O)
 #define get_l32(X,O)  get_u_int32_t(X,O)
@@ -428,5 +447,9 @@ static inline uint64_t ndpi_get_u_int64_t(const void *X, int O)
 /* JA3/4 Information */
 #define MAX_NUM_JA         128
 #define MAX_JA_STRLEN      256
+
+#define FILE_EXTENSION_LEN    4
+
+#define MAX_NUM_TLS_MONITORED_BLOCKS 8
 
 #endif /* __NDPI_DEFINE_INCLUDE_FILE__ */

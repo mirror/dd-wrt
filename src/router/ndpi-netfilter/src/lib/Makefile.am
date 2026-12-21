@@ -157,6 +157,7 @@ libndpi_a_SOURCES = ndpi_content_match.c.inc \
 		     protocols/kerberos.c \
 		     protocols/kismet.c \
 		     protocols/knxnet_ip.c \
+		     protocols/l2tp.c \
 		     protocols/ldap.c \
 		     protocols/ldp.c \
 		     protocols/lagofast.c \
@@ -216,8 +217,8 @@ libndpi_a_SOURCES = ndpi_content_match.c.inc \
 		     protocols/path_of_exile.c \
 		     protocols/pfcp.c \
 		     protocols/postgres.c \
+		     protocols/powershell.c \
 		     protocols/pptp.c \
-		     protocols/profinet_io.c \
 		     protocols/protobuf.c \
 		     protocols/ptpv2.c \
 		     protocols/qq.c \
@@ -254,7 +255,6 @@ libndpi_a_SOURCES = ndpi_content_match.c.inc \
 		     protocols/sonos.c \
 		     protocols/source_engine.c \
 		     protocols/spotify.c \
-		     protocols/s7comm.c \
 		     protocols/ssdp.c \
 		     protocols/ssh.c \
 		     protocols/steam.c \
@@ -338,10 +338,15 @@ lib_LIBRARIES = libndpi.a
 libndpi_a_CPPFLAGS = -I$(top_srcdir)/src/include/  -I$(top_srcdir)/src/lib/third_party/include/ 
 #@HS_INC@
 
-#EXTRA_DIST = third_party/src/ndpi_patricia.c
+EXTRA_DIST = libndpi.dynlist
 
 #PROTO_CFG_FILES = $(wildcard ndpi_network_list_*.yaml)
 #
 #ndpi_network_list.c.inc: $(PROTO_CFG_FILES) ndpi_network_list_compile
 #		./ndpi_network_list_compile -o $@ $(PROTO_CFG_FILES)
 
+libndpi.dynlist: $(lib_LIBRARIES)
+	{ echo "{"; \
+	  $(NM) -g -P $(lib_LIBRARIES) | awk 'NF >= 2 && $$2 ~ /^[A-TV-Z]$$/ { print "  " $$1 ";" }' | LC_ALL=C sort -u; \
+	  echo "};"; } > $@.tmp
+	mv $@.tmp $@

@@ -115,38 +115,70 @@ static void ssh_analyze_signature_version(struct ndpi_detection_module_struct *n
     }
   }
   
-  if(obsolete_ssh_version)
+  if(obsolete_ssh_version) {
+    char str[64];
+
+    snprintf(str, sizeof(str), "Found version %s", str_to_check);
     ndpi_set_risk(ndpi_struct, &flow->core,
                   (is_client_signature ? NDPI_SSH_OBSOLETE_CLIENT_VERSION_OR_CIPHER : NDPI_SSH_OBSOLETE_SERVER_VERSION_OR_CIPHER),
-                  NULL);
+                  str);
+  }
 }
   
 /* ************************************************************************ */
 
+/* Check for an exact, comma-delimited algorithm name. */
+static int ssh_algorithm_list_contains(const char *list,
+                                       const char *algorithm,
+                                       size_t algorithm_len) {
+  const char *token = list;
+
+  if(!list || !algorithm)
+    return 0;
+
+  while(*token != '\0') {
+    const char *separator = strchr(token, ',');
+    size_t token_len = separator ? (size_t)(separator - token) : strlen(token);
+
+    if(token_len == algorithm_len &&
+       memcmp(token, algorithm, algorithm_len) == 0)
+      return 1;
+
+    if(!separator)
+      break;
+    token = separator + 1;
+  }
+
+  return 0;
+}
+
 /* Returns a newly allocated string with the first algo from client_list that
    also appears in server_list (SSH negotiation rule, RFC 4253 §7.1), or NULL. */
 static char* ssh_negotiate_algorithm(const char *client_list, const char *server_list) {
-  if(!client_list || !server_list) return NULL;
+  const char *token = client_list;
 
-  u_int off = 0;
-  while(client_list[off] != '\0') {
-    u_int len = 0, new_off = off;
-    while(client_list[new_off] != ',' && client_list[new_off] != '\0')
-      new_off++, len++;
+  if(!client_list || !server_list)
+    return NULL;
 
-    if(len > 0) {
-      char entry[128];
-      len = ndpi_min(sizeof(entry) - 1, len);
-      strncpy(entry, &client_list[off], len);
-      entry[len] = '\0';
-      if(strstr(server_list, entry) != NULL)
-        return ndpi_strdup(entry);
+  while(*token != '\0') {
+    const char *separator = strchr(token, ',');
+    size_t token_len = separator ? (size_t)(separator - token) : strlen(token);
+
+    if(token_len > 0 && ssh_algorithm_list_contains(server_list, token, token_len)) {
+      char *negotiated = (char*)ndpi_malloc(token_len + 1);
+
+      if(!negotiated)
+        return NULL;
+      memcpy(negotiated, token, token_len);
+      negotiated[token_len] = '\0';
+      return negotiated;
     }
 
-    off += len;
-    if(client_list[off] == ',') off++;
-    else break;
+    if(!separator)
+      break;
+    token = separator + 1;
   }
+
   return NULL;
 }
 
@@ -159,7 +191,7 @@ static void ssh_analyse_cipher(struct ndpi_detection_module_struct *ndpi_struct,
 
   char *rem;
   char *cipher;
-  u_int found_obsolete_cipher = 0;
+  int found_obsolete_cipher = -1;
   char *cipher_copy;
   /*
     List of obsolete ciphers can be found at
@@ -187,12 +219,12 @@ static void ssh_analyse_cipher(struct ndpi_detection_module_struct *ndpi_struct,
 
   cipher = strtok_r(cipher_copy, ",", &rem);
 
-  while(cipher && !found_obsolete_cipher) {
+  while(cipher && found_obsolete_cipher < 0) {
     u_int i;
     
     for(i = 0; obsolete_ciphers[i]; i++) {
       if(strcmp(cipher, obsolete_ciphers[i]) == 0) {
-        found_obsolete_cipher = i;
+        found_obsolete_cipher = (int)i;
 #ifdef SSH_DEBUG
 	printf("[SSH] [SSH obsolete %s cipher][%s]\n",
 	       is_client_signature ? "client" : "server",
@@ -205,7 +237,7 @@ static void ssh_analyse_cipher(struct ndpi_detection_module_struct *ndpi_struct,
     cipher = strtok_r(NULL, ",", &rem);
   }
 
-  if(found_obsolete_cipher) {
+  if(found_obsolete_cipher >= 0) {
     char str[64];
 
     snprintf(str, sizeof(str), "Found cipher %s", obsolete_ciphers[found_obsolete_cipher]);
@@ -297,36 +329,14 @@ static u_int16_t concat_hash_string(struct ndpi_detection_module_struct *ndpi_st
         flow->metadata.protos.ssh.server_key_exchange_algorithms = ndpi_strdup(buf);
     }
 
+    /* The first KEXINIT lists are retained; compute this metadata only once. */
     if(flow->metadata.protos.ssh.client_key_exchange_algorithms
-       && flow->metadata.protos.ssh.server_key_exchange_algorithms) {
+       && flow->metadata.protos.ssh.server_key_exchange_algorithms
+       && !flow->metadata.protos.ssh.key_exchange_method) {
       /* Compute the negotiated key exchange algorithm */
-      u_int offset = 0;
-      char *csv_string = flow->metadata.protos.ssh.client_key_exchange_algorithms;
-      char buf[64];
-      
-      while(csv_string[offset] != '\0') {
-	u_int len = 0, new_offset = offset;
-	
-	while((csv_string[new_offset] != ',')
-	      && (csv_string[new_offset] != '\0'))
-	  new_offset++, len++;
-
-	len = ndpi_min(sizeof(buf)-1, len);	
-	strncpy(buf, &csv_string[offset], len);
-	buf[len] = '\0';
-	
-	if(strstr(flow->metadata.protos.ssh.server_key_exchange_algorithms, buf) != NULL) {
-	  flow->metadata.protos.ssh.key_exchange_method = ndpi_strdup(buf);
-	  break; /* Found what we looked for */
-	}
-	
-	offset += len;
-	
-	if(csv_string[offset] == ',')
-	  offset++;
-	else
-	  break;	
-      }
+      flow->metadata.protos.ssh.key_exchange_method =
+        ssh_negotiate_algorithm(flow->metadata.protos.ssh.client_key_exchange_algorithms,
+                                flow->metadata.protos.ssh.server_key_exchange_algorithms);
     }
   }
 
@@ -391,6 +401,11 @@ static u_int16_t concat_hash_string(struct ndpi_detection_module_struct *ndpi_st
         strncpy(tmp, (const char*)&packet->payload[offset], len);
         tmp[len] = '\0';
         flow->metadata.protos.ssh.client_cipher_c2s = tmp;
+
+        /* The server KEXINIT was received first */
+        if(flow->metadata.protos.ssh.server_cipher_c2s && !flow->metadata.protos.ssh.negotiated_cipher_c2s)
+          flow->metadata.protos.ssh.negotiated_cipher_c2s =
+            ssh_negotiate_algorithm(tmp, flow->metadata.protos.ssh.server_cipher_c2s);
       }
     }
   } else if(ndpi_struct->cfg.ssh_hassh_data_enabled && len > 0 &&
@@ -402,7 +417,12 @@ static u_int16_t concat_hash_string(struct ndpi_detection_module_struct *ndpi_st
       if(flow->metadata.protos.ssh.client_cipher_c2s && !flow->metadata.protos.ssh.negotiated_cipher_c2s)
         flow->metadata.protos.ssh.negotiated_cipher_c2s =
           ssh_negotiate_algorithm(flow->metadata.protos.ssh.client_cipher_c2s, tmp);
-      ndpi_free(tmp);
+
+      /* The list of the server is kept: the client KEXINIT can be received later */
+      if(!flow->metadata.protos.ssh.server_cipher_c2s)
+        flow->metadata.protos.ssh.server_cipher_c2s = tmp;
+      else
+        ndpi_free(tmp);
     }
   }
 
@@ -437,6 +457,16 @@ static u_int16_t concat_hash_string(struct ndpi_detection_module_struct *ndpi_st
         ndpi_free(tmp);
       }
     }
+
+    /* The list of the server is kept: the client KEXINIT can be received later */
+    if(ndpi_struct->cfg.ssh_hassh_data_enabled && len > 0 && !flow->metadata.protos.ssh.server_cipher_s2c) {
+      char *tmp = (char*)ndpi_malloc(len + 1);
+      if(tmp) {
+        strncpy(tmp, (const char*)&packet->payload[offset], len);
+        tmp[len] = '\0';
+        flow->metadata.protos.ssh.server_cipher_s2c = tmp;
+      }
+    }
   } else if(ndpi_struct->cfg.ssh_hassh_data_enabled && len > 0 &&
             offset + len <= packet->payload_packet_len) {
     if(!flow->metadata.protos.ssh.client_cipher_s2c) {
@@ -445,6 +475,11 @@ static u_int16_t concat_hash_string(struct ndpi_detection_module_struct *ndpi_st
         strncpy(tmp, (const char*)&packet->payload[offset], len);
         tmp[len] = '\0';
         flow->metadata.protos.ssh.client_cipher_s2c = tmp;
+
+        /* The server KEXINIT was received first */
+        if(flow->metadata.protos.ssh.server_cipher_s2c && !flow->metadata.protos.ssh.negotiated_cipher_s2c)
+          flow->metadata.protos.ssh.negotiated_cipher_s2c =
+            ssh_negotiate_algorithm(tmp, flow->metadata.protos.ssh.server_cipher_s2c);
       }
     }
   }
@@ -612,6 +647,65 @@ static void ndpi_ssh_zap_cr(char *str, int len) {
 
 /* ************************************************************************ */
 
+/*
+  The KEXINIT of some clients (e.g. OpenSSH) is larger than a TCP segment: collect the segments in a buffer.
+  Return 1 while the message is incomplete (nothing to dissect yet). When it is complete (return 0) the
+  packet points to the whole message, to be released with ssh_release_kexinit()
+*/
+static int ssh_reassemble_kexinit(struct ndpi_detection_module_struct *ndpi_struct,
+				  struct ndpi_flow_struct *flow) {
+  struct ndpi_packet_struct *packet = ndpi_get_packet_struct(ndpi_struct);
+  u_int32_t expected;
+
+  if(flow->metadata.protos.ssh.kexinit_buf) {
+    u_int32_t n;
+
+    if(packet->packet_direction != flow->metadata.protos.ssh.kexinit_dir)
+      return(0); /* Other direction: not part of the message */
+
+    n = ndpi_min((u_int32_t)packet->payload_packet_len,
+		 (u_int32_t)(flow->metadata.protos.ssh.kexinit_expected - flow->metadata.protos.ssh.kexinit_len));
+    memcpy(&flow->metadata.protos.ssh.kexinit_buf[flow->metadata.protos.ssh.kexinit_len], packet->payload, n);
+    flow->metadata.protos.ssh.kexinit_len += n;
+
+    if(flow->metadata.protos.ssh.kexinit_len < flow->metadata.protos.ssh.kexinit_expected)
+      return(1);
+
+    packet->payload = flow->metadata.protos.ssh.kexinit_buf;
+    packet->payload_packet_len = flow->metadata.protos.ssh.kexinit_len;
+    return(0);
+  }
+
+  if(packet->payload_packet_len > 5 && packet->payload[5] == 20 /* key exchange init */) {
+    expected = ntohl(get_u_int32_t(packet->payload, 0)) + 4;
+
+    if(expected > packet->payload_packet_len && expected <= 0xFFFF) {
+      flow->metadata.protos.ssh.kexinit_buf = (u_int8_t*)ndpi_malloc(expected);
+
+      if(flow->metadata.protos.ssh.kexinit_buf) {
+	memcpy(flow->metadata.protos.ssh.kexinit_buf, packet->payload, packet->payload_packet_len);
+	flow->metadata.protos.ssh.kexinit_len = packet->payload_packet_len;
+	flow->metadata.protos.ssh.kexinit_expected = expected;
+	flow->metadata.protos.ssh.kexinit_dir = packet->packet_direction;
+	return(1);
+      }
+    }
+  }
+
+  return(0);
+}
+
+/* ************************************************************************ */
+
+static void ssh_release_kexinit(struct ndpi_flow_struct *flow) {
+  if(flow->metadata.protos.ssh.kexinit_buf) {
+    ndpi_free(flow->metadata.protos.ssh.kexinit_buf);
+    flow->metadata.protos.ssh.kexinit_buf = NULL;
+  }
+}
+
+/* ************************************************************************ */
+
 static void ndpi_search_ssh_tcp(struct ndpi_detection_module_struct *ndpi_struct,
 				struct ndpi_flow_struct *flow) {
   struct ndpi_packet_struct *packet = ndpi_get_packet_struct(ndpi_struct);
@@ -675,8 +769,15 @@ static void ndpi_search_ssh_tcp(struct ndpi_detection_module_struct *ndpi_struct
 
     }
   } else if(packet->payload_packet_len > 5) {
-    u_int8_t msgcode = *(packet->payload + 5);
+    const u_int8_t *orig_payload = packet->payload;
+    u_int16_t orig_payload_len = packet->payload_packet_len;
+    u_int8_t msgcode;
     ndpi_MD5_CTX ctx;
+
+    if(ssh_reassemble_kexinit(ndpi_struct, flow))
+      return; /* Waiting for the other segments of the KEXINIT */
+
+    msgcode = *(packet->payload + 5);
     
     if(msgcode == 20 /* key exchange init */) {
       if(ndpi_struct->cfg.ssh_hassh_fingerprint_enabled || ndpi_struct->cfg.ssh_hassh_data_enabled) {
@@ -688,7 +789,7 @@ static void ndpi_search_ssh_tcp(struct ndpi_detection_module_struct *ndpi_struct
 #endif
 
 	if(hassh_buf) {
-	  if(packet->packet_direction == 0 /* client */) {
+	  if(current_pkt_from_client_to_server(ndpi_struct, &flow->core)) {
 	    u_char fingerprint_client[16];
 
 	    len = concat_hash_string(ndpi_struct, flow, packet, hassh_buf, 1 /* client */);
@@ -750,6 +851,12 @@ static void ndpi_search_ssh_tcp(struct ndpi_detection_module_struct *ndpi_struct
       printf("[SSH] Dissection completed\n");
 #endif
       flow->core.extra_packets_func = NULL; /* We're good now */
+    }
+
+    if(packet->payload != orig_payload) {
+      ssh_release_kexinit(flow);
+      packet->payload = orig_payload;
+      packet->payload_packet_len = orig_payload_len;
     }
 
     return;

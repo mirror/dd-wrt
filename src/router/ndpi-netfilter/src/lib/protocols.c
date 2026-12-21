@@ -381,8 +381,6 @@
 #undef NDPI_CURRENT_PROTO
 #include "protocols/opc-ua.c"
 #undef NDPI_CURRENT_PROTO
-#include "protocols/profinet_io.c"
-#undef NDPI_CURRENT_PROTO
 #include "protocols/protobuf.c"
 #undef NDPI_CURRENT_PROTO
 #include "protocols/ptpv2.c"
@@ -538,4 +536,8 @@
 #include "protocols/nebula.c"
 #undef NDPI_CURRENT_PROTO
 #include "protocols/freefire.c"
+#undef NDPI_CURRENT_PROTO
+#include "protocols/powershell.c"
+#undef NDPI_CURRENT_PROTO
+#include "protocols/l2tp.c"
 #undef NDPI_CURRENT_PROTO

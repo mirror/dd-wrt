@@ -1073,17 +1073,18 @@ static void ndpi_add_connection_as_bittorrent(struct ndpi_detection_module_struc
   }
 
 #ifndef __KERNEL__
-  if(ndpi_struct->bittorrent_cache) {
+  
+  if(ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT]) {
     u_int64_t key, key1, key2, i;
 
     key = make_bittorrent_peers_key(flow);
     key1 = make_bittorrent_host_key(flow, 1, 0), key2 = make_bittorrent_host_key(flow, 0, 0);
 
-    ndpi_lru_add_to_cache(ndpi_struct->bittorrent_cache, key1, NDPI_PROTOCOL_BITTORRENT, ndpi_get_current_time(&flow->core));
-    ndpi_lru_add_to_cache(ndpi_struct->bittorrent_cache, key2, NDPI_PROTOCOL_BITTORRENT, ndpi_get_current_time(&flow->core));
+    ndpi_lru_add_to_cache(ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT], key1, NDPI_PROTOCOL_BITTORRENT, ndpi_get_current_time(&flow->core));
+    ndpi_lru_add_to_cache(ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT], key2, NDPI_PROTOCOL_BITTORRENT, ndpi_get_current_time(&flow->core));
 
     /* Now add hosts as twins */
-    ndpi_lru_add_to_cache(ndpi_struct->bittorrent_cache,
+    ndpi_lru_add_to_cache(ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT],
 			  key,
 			  NDPI_PROTOCOL_BITTORRENT,
 			  ndpi_get_current_time(&flow->core));
@@ -1092,7 +1093,7 @@ static void ndpi_add_connection_as_bittorrent(struct ndpi_detection_module_struc
     for(i=0; i<2; i++) {
       key1 = make_bittorrent_host_key(flow, 1, 1 + i);
 
-      ndpi_lru_add_to_cache(ndpi_struct->bittorrent_cache, key1, NDPI_PROTOCOL_BITTORRENT, ndpi_get_current_time(&flow->core));
+      ndpi_lru_add_to_cache(ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT], key1, NDPI_PROTOCOL_BITTORRENT, ndpi_get_current_time(&flow->core));
     }
     
 #ifdef BITTORRENT_CACHE_DEBUG
@@ -1516,7 +1517,7 @@ static void ndpi_search_bittorrent(struct ndpi_detection_module_struct *ndpi_str
 #endif
 
 #ifndef __KERNEL__
-    if((flow->core.packet_counter == 0 /* Do the check once */) && ndpi_struct->bittorrent_cache) {
+    if((flow->core.packet_counter == 0 /* Do the check once */) && ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT]) {
       u_int32_t key = packet->udp ? (packet->iph->saddr + packet->udp->source) : (packet->iph->saddr + packet->tcp->source);
 	u_int16_t cached_proto;
 	u_int8_t found = 0;
@@ -1528,13 +1529,13 @@ static void ndpi_search_bittorrent(struct ndpi_detection_module_struct *ndpi_str
 	  printf("[BitTorrent] *** SEARCHING ports %u / %u\n", ntohs(packet->tcp->source), ntohs(packet->tcp->dest));
 #endif
 	
-	if(ndpi_lru_find_cache(ndpi_struct->bittorrent_cache, key,
+	if(ndpi_lru_find_cache(ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT], key,
 			       &cached_proto, 0, ndpi_get_current_time(&flow->core)))
 	  found = 1;
 	else {
 	  key = packet->udp ? (packet->iph->daddr + packet->udp->dest) : (packet->iph->daddr + packet->tcp->dest);
 
-	  found = ndpi_lru_find_cache(ndpi_struct->bittorrent_cache, key,
+	  found = ndpi_lru_find_cache(ndpi_struct->lru_caches[NDPI_LRUCACHE_BITTORRENT], key,
 				&cached_proto, 0, ndpi_get_current_time(&flow->core));
 	}
 

@@ -25,7 +25,7 @@ void nflow_proc_read_start(struct ndpi_net *n) {
 	tm=ktime_get_real_seconds();
 	n->acc_end  = 0;
 	n->acc_open_time = tm;
-	n->flow_l   = NULL;
+	long_list_reset(&n->flow_dump);
 	memset(n->str_buf,0,NF_STR_LBUF);
 	n->str_buf_len = 0;
 	n->str_buf_offs = 0;
@@ -205,15 +205,15 @@ ssize_t ndpi_dump_acct_info_bin(struct ndpi_net *n,int v6,
 	struct flow_info *i;
 	ssize_t ret_len;
 	int o_len,h_len;
-	char buf_opt[512];
+	char buf_opt[512],*opt_host_str;
 
 	ret_len = v6 ? flow_data_v6_size : flow_data_v4_size;
 	h_len = ct->host ? strlen(ct->host):0;
 	o_len = ndpi_dump_opt(buf_opt,sizeof(buf_opt)-1,ct);
 	if(h_len != 0 && o_len != 0)
-		o_len++; // Add space before opttions
+		o_len++; // Add space before options
 
-	if(o_len + h_len > NF_STR_OPTLEN) { /* FIXME */
+	if(o_len + h_len > NF_STR_OPTLEN) {
 		if(h_len > 255) h_len = 255;
 		if(o_len > 255) o_len = NF_STR_OPTLEN - h_len;
 	}
@@ -230,6 +230,7 @@ ssize_t ndpi_dump_acct_info_bin(struct ndpi_net *n,int v6,
 	c->family	= v6 != 0;
 	c->extflag      = 1;
 	c->proto	= ct->l4_proto;
+	// o_len + h_len <= NF_STR_OPTLEN (510)
 	if( o_len > 255 || h_len > 255) {
 	  c->opt_len	= o_len+h_len-255;
 	  c->host_len	= 255;
@@ -255,26 +256,28 @@ ssize_t ndpi_dump_acct_info_bin(struct ndpi_net *n,int v6,
 	c->proto_master	= ct->proto.master_protocol;
 	c->proto_app	= ct->proto.app_protocol;
 	c->connmark	= ct->flinfo.connmark;
+	opt_host_str = &d->d.v4.host_opt_str[0];
 	if(!v6) {
-		struct flow_data_v4 *a = &d->d.v4;
-		a->ip_s = i->ip_s.ip;
-		a->ip_d = i->ip_d.ip;
+		struct flow_data_v4_hdr *a = &d->d.v4.h;
+		a->ip_s = i->tuple_ip_s.ip;
+		a->ip_d = i->tuple_ip_d.ip;
 		a->ip_snat = i->ip_snat;
 		a->ip_dnat = i->ip_dnat;
-		a->sport = i->sport;
-		a->dport = i->dport;
+		a->sport = i->tuple_sport;
+		a->dport = i->tuple_dport;
 		a->sport_nat = i->sport_nat;
 		a->dport_nat = i->dport_nat;
 		c->nat_flags = ct->flags >> f_snat; // f_snat,f_dnat,f_userid
 	} else {
-		struct flow_data_v6 *a = &d->d.v6;
-		memcpy(a->ip_s,(char *)&i->ip_s,16);
-		memcpy(a->ip_d,(char *)&i->ip_d,16);
-		a->sport = i->sport;
-		a->dport = i->dport;
+		struct flow_data_v6_hdr *a = &d->d.v6.h;
+		memcpy(a->ip_s,(char *)&i->tuple_ip_s,16);
+		memcpy(a->ip_d,(char *)&i->tuple_ip_d,16);
+		a->sport = i->tuple_sport;
+		a->dport = i->tuple_dport;
+		opt_host_str = &d->d.v6.host_opt_str[0];
 	}
 	if(o_len + h_len) {
-		char *s = (char *)c + (v6 ? flow_data_v6_size : flow_data_v4_size);
+		char *s = opt_host_str;
 		if(h_len) {
 			memcpy(s,ct->host,h_len);
 			s += h_len;
@@ -312,15 +315,15 @@ ssize_t ndpi_dump_acct_info(struct ndpi_net *n,
 		is_ipv6 ? '6':'4', ct->l4_proto);
 	if(is_ipv6) {
 	    l += snprintf(&buf[l],buflen-l,"%pI6c %d %pI6c %d",
-		&ct->flinfo.ip_s, htons(ct->flinfo.sport),
-		&ct->flinfo.ip_d, htons(ct->flinfo.dport));
+		&ct->flinfo.tuple_ip_s, htons(ct->flinfo.tuple_sport),
+		&ct->flinfo.tuple_ip_d, htons(ct->flinfo.tuple_dport));
 	} else {
 	    l += snprintf(&buf[l],buflen-l,"%pI4n %d %pI4n %d",
-		&ct->flinfo.ip_s, htons(ct->flinfo.sport),
+		&ct->flinfo.tuple_ip_s, htons(ct->flinfo.tuple_sport),
 		test_dnat(ct) ? (char*)&ct->flinfo.ip_dnat : 
-				(char*)&ct->flinfo.ip_d,
+				(char*)&ct->flinfo.tuple_ip_d,
 		test_dnat(ct) ? htons(ct->flinfo.dport_nat):
-				htons(ct->flinfo.dport) );
+				htons(ct->flinfo.tuple_dport) );
 	}
 	if((n->acc_read_mode & 0x3) != 2) {
 	   l += snprintf(&buf[l],buflen-l," %llu %llu %u %u",
@@ -351,7 +354,7 @@ ssize_t ndpi_dump_acct_info(struct ndpi_net *n,
 	    }
 	    if(test_dnat(ct)) {
 		l += snprintf(&buf[l],buflen-l," DN=%pI4n,%d",
-				&ct->flinfo.ip_d,htons(ct->flinfo.dport));
+				&ct->flinfo.tuple_ip_d,htons(ct->flinfo.tuple_dport));
 	    }
 #ifdef USE_HACK_USERID
 	    if(test_userid(ct)) {
@@ -394,26 +397,6 @@ ssize_t ndpi_dump_acct_info(struct ndpi_net *n,
 	return l;
 }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3,18,0)
-static inline int unsigned_offsets(struct file *file)
-{
-	return file->f_mode & FMODE_UNSIGNED_OFFSET;
-}
-
-static loff_t vfs_setpos(struct file *file, loff_t offset, loff_t maxsize)
-{
-	if (offset < 0 && !unsigned_offsets(file))
-		return -EINVAL;
-	if (offset > maxsize)
-		return -EINVAL;
-
-	if (offset != file->f_pos) {
-		file->f_pos = offset;
-		file->f_version = 0;
-	}
-	return offset;
-}
-#endif
 
 ssize_t nflow_proc_read(struct file *file, char __user *buf,
                               size_t count, loff_t *ppos)
@@ -465,7 +448,7 @@ static int parse_ndpi_flow(struct ndpi_net *n,char *buf)
 
 	for(idx=0; read_modes[idx]; idx++) {
 		if(*read_modes[idx] && !strcmp(buf,read_modes[idx])) {
-			if(n->acc_end || !n->flow_l) {
+			if(n->acc_end || !long_list_current(&n->flow_dump)) {
 				n->acc_read_mode = idx;
 			} else return -EINVAL;
 			if(flow_read_debug)
@@ -478,11 +461,13 @@ static int parse_ndpi_flow(struct ndpi_net *n,char *buf)
 
 int nflow_proc_open(struct inode *inode, struct file *file) {
         struct ndpi_net *n = pde_data(file_inode(file));
+	int counter = 0;
 
 	if(!ndpi_enable_flow) return -EINVAL;
 	
 	while(test_and_set_bit_lock(0,&n->rem_lock)) {
 		msleep_interruptible(10);
+		if(++counter > 500) return -EBUSY; // 5 seconds
 	}
 	n->acc_read_mode = 0;
 	if(!n->acc_wait) n->acc_wait = 60;
@@ -491,11 +476,13 @@ int nflow_proc_open(struct inode *inode, struct file *file) {
 	return 0;
 }
 
-int nflow_proc_close(struct inode *inode, struct file *file)
+
+int nflow_proc_end(struct ndpi_net *n)
 {
-        struct ndpi_net *n = pde_data(file_inode(file));
 	if(!ndpi_enable_flow) return -EINVAL;
 	generic_proc_close(n,parse_ndpi_flow,W_BUF_FLOW);
+	n->acc_end  = 1;
+	long_list_reset(&n->flow_dump);
 	if(flow_read_debug)
 		pr_info("%s:%s view %ld dumped %ld deleted %ld\n",
 			__func__,n->ns_name,n->cnt_view,n->cnt_out,n->cnt_del);
@@ -504,13 +491,18 @@ int nflow_proc_close(struct inode *inode, struct file *file)
         return 0;
 }
 
+int nflow_proc_close(struct inode *inode, struct file *file) {
+        struct ndpi_net *n = pde_data(file_inode(file));
+	return nflow_proc_end(n);
+}
+
 ssize_t
 nflow_proc_write(struct file *file, const char __user *buffer,
 		                     size_t length, loff_t *loff)
 {
 struct ndpi_net *n = pde_data(file_inode(file));
 	if(!ndpi_enable_flow) return -EINVAL;
-	if(n->flow_l) return -EINVAL; // Reading in progress!
+	if(long_list_current(&n->flow_dump)) return -EINVAL; // Reading in progress!
 	n->acc_last_op = 2;
 	return generic_proc_write(pde_data(file_inode(file)), buffer, length, loff,
 				  parse_ndpi_flow, 4060 , W_BUF_FLOW);
@@ -526,8 +518,8 @@ loff_t nflow_proc_llseek(struct file *file, loff_t offset, int whence) {
 			return vfs_setpos(file,offset,OFFSET_MAX);
 		}
 		if(offset >= atomic_read(&n->acc_work)) {
+			long_list_reset(&n->flow_dump);
 			n->acc_end = 1;
-			n->flow_l = NULL;
 			n->str_buf_len = 0;
 			n->str_buf_offs = 0;
 			if(flow_read_debug)

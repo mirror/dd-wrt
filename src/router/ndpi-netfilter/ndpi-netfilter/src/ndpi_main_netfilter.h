@@ -13,6 +13,8 @@
 
 #include "ndpi_flow_info.h" // for sizeof(struct flow_data)
 #include "ndpi_static_bitmap.h" 
+#include "ndpi_long_list.h"
+#include <net/netfilter/nf_conntrack_tuple.h>
 
 typedef struct ndpi_detection_module_struct ndpi_mod_str_t;
 
@@ -87,21 +89,22 @@ struct ndpi_net {
 	int		gc_index6;
 	int		labels_word;
 
+	atomic_t	ndpi_ready;	// ndpi ready to work
 	unsigned long	rem_lock;	/* lock ndpi_delete_acct / ndpi_flow_read */
 	rwlock_t	ndpi_busy;	// ndpi in use
-	atomic_t	ndpi_ready;	// ndpi ready to work
+
 	struct mutex	host_lock;	/* protect host_ac, hosts, hosts_tmp */
 
 	spinlock_t	ipq_lock;	/* for proto & patricia tree */
 	spinlock_t      w_buff_lock;
 
 	struct write_proc_cmd *w_buff[W_BUF_LAST];
-	struct nf_ct_ext_ndpi 	*flow_h;	// Head of info list
-	struct nf_ct_ext_ndpi	*flow_l;	// save point for next read info
+
+	struct list_head        flow_new;	// for created flows
+	struct long_list        flow_dump;	// for flows with info
 
 	ndpi_str_hash		*ndpi_hash;     // current hash for read/write
 	int			ndpi_hash_src;  // source of ndpi_hash: 1=ja4,2=sha1
-	
 	char			*risk_names;
 	size_t			risk_names_len;
 	ndpi_risk		risk_mask;
@@ -142,20 +145,24 @@ struct ndpi_net {
 	u_int8_t debug_level[NDPI_MAX_NUM_STATIC_BITMAP+1]; /* if defined NDPI_ENABLE_DEBUG_MESSAGES */
 };
 
-// 112 bytes with ipv6, 88 bytes without ipv6
+// 120 bytes
 struct flow_info {
 	/* 0 - in, 1 - out, 2 - last in, 3 - last out */
 	uint64_t		b[4]; // 32
 	uint32_t		p[4]; // 16
 	uint32_t		time_start,time_end; // 8
 	uint32_t		ip_snat,ip_dnat; // 8
-
-	union nf_inet_addr	ip_s,ip_d;   // 32/8
-	uint16_t		sport,dport,sport_nat,dport_nat; // 8
+	struct nf_conntrack_tuple tuple;         // 40
+	//union nf_inet_addr	ip_s,ip_d;       // 32/8
+	//uint16_t		sport,dport,
+	uint16_t		sport_nat,dport_nat; // 8
 	uint16_t		ifidx,ofidx; // 4
 	uint32_t		connmark;    // 4 bytes
 };
-
+#define tuple_ip_s tuple.src.u3
+#define tuple_ip_d tuple.dst.u3
+#define tuple_sport tuple.src.u.tcp.port
+#define tuple_dport tuple.dst.u.tcp.port
 
 #define f_flow_info	0
 #define f_for_delete	1
@@ -178,78 +185,74 @@ static inline int test_bit_simple(int num,uint16_t *sword) {
 	return *sword & (1u << (num & 15)) ? 1:0;
 }
 
-#define test_flow_info(ct_ndpi)	test_bit_simple(f_flow_info,&ct_ndpi->flags)
+#define test_flow_info(ct_ndpi)		test_bit_simple(f_flow_info,&ct_ndpi->flags)
 #define test_for_delete(ct_ndpi)	test_bit_simple(f_for_delete,&ct_ndpi->flags)
 #define test_detect_done(ct_ndpi)	test_bit_simple(f_detect_done,&ct_ndpi->flags)
-#define test_nat_done(ct_ndpi)	test_bit_simple(f_nat_done,&ct_ndpi->flags)
-#define test_flow_yes(ct_ndpi)	test_bit_simple(f_flow_yes,&ct_ndpi->flags)
+#define test_nat_done(ct_ndpi)		test_bit_simple(f_nat_done,&ct_ndpi->flags)
+#define test_flow_yes(ct_ndpi)		test_bit_simple(f_flow_yes,&ct_ndpi->flags)
 #define test_ipv6(ct_ndpi)		test_bit_simple(f_ipv6,&ct_ndpi->flags)
 #define test_snat(ct_ndpi)		test_bit_simple(f_snat,&ct_ndpi->flags)
 #define test_dnat(ct_ndpi)		test_bit_simple(f_dnat,&ct_ndpi->flags)
 #define test_userid(ct_ndpi)		test_bit_simple(f_userid,&ct_ndpi->flags)
 #define test_tlsdone(ct_ndpi)		test_bit_simple(f_tlsdone,&ct_ndpi->flags)
 
-#define set_flow_info(ct_ndpi)	set_bit_simple(f_flow_info,&ct_ndpi->flags)
-#define set_for_delete(ct_ndpi)	set_bit_simple(f_for_delete,&ct_ndpi->flags)
+#define set_flow_info(ct_ndpi)		set_bit_simple(f_flow_info,&ct_ndpi->flags)
+#define set_for_delete(ct_ndpi)		set_bit_simple(f_for_delete,&ct_ndpi->flags)
 #define set_detect_done(ct_ndpi)	set_bit_simple(f_detect_done,&ct_ndpi->flags)
-#define set_nat_done(ct_ndpi)	set_bit_simple(f_nat_done,&ct_ndpi->flags)
-#define set_flow_yes(ct_ndpi)	set_bit_simple(f_flow_yes,&ct_ndpi->flags)
-#define set_ipv6(ct_ndpi)	set_bit_simple(f_ipv6,&ct_ndpi->flags)
-#define set_snat(ct_ndpi)	set_bit_simple(f_snat,&ct_ndpi->flags)
-#define set_dnat(ct_ndpi)	set_bit_simple(f_dnat,&ct_ndpi->flags)
-#define set_userid(ct_ndpi)	set_bit_simple(f_userid,&ct_ndpi->flags)
-#define set_tlsdone(ct_ndpi)	set_bit_simple(f_tlsdone,&ct_ndpi->flags)
+#define set_nat_done(ct_ndpi)		set_bit_simple(f_nat_done,&ct_ndpi->flags)
+#define set_flow_yes(ct_ndpi)		set_bit_simple(f_flow_yes,&ct_ndpi->flags)
+#define set_ipv6(ct_ndpi)		set_bit_simple(f_ipv6,&ct_ndpi->flags)
+#define set_snat(ct_ndpi)		set_bit_simple(f_snat,&ct_ndpi->flags)
+#define set_dnat(ct_ndpi)		set_bit_simple(f_dnat,&ct_ndpi->flags)
+#define set_userid(ct_ndpi)		set_bit_simple(f_userid,&ct_ndpi->flags)
+#define set_tlsdone(ct_ndpi)		set_bit_simple(f_tlsdone,&ct_ndpi->flags)
 
 #define clear_flow_info(ct_ndpi)	clear_bit_simple(f_flow_info,&ct_ndpi->flags)
-#define clear_for_delete(ct_ndpi) clear_bit_simple(f_for_delete,&ct_ndpi->flags)
-#define clear_detect_done(ct_ndpi) clear_bit_simple(f_detect_done,&ct_ndpi->flags)
-#define clear_nat_done(ct_ndpi)	clear_bit_simple(f_nat_done,&ct_ndpi->flags)
-#define clear_flow_yes(ct_ndpi)	clear_bit_simple(f_flow_yes,&ct_ndpi->flags)
-#define clear_ipv6(ct_ndpi)	clear_bit_simple(f_ipv6,&ct_ndpi->flags)
-#define clear_snat(ct_ndpi)	clear_bit_simple(f_snat,&ct_ndpi->flags)
-#define clear_dnat(ct_ndpi)	clear_bit_simple(f_dnat,&ct_ndpi->flags)
-#define clear_userid(ct_ndpi)	clear_bit_simple(f_userid,&ct_ndpi->flags)
-#define clear_tlsdone(ct_ndpi)	clear_bit_simple(f_tlsdone,&ct_ndpi->flags)
+#define clear_for_delete(ct_ndpi)	clear_bit_simple(f_for_delete,&ct_ndpi->flags)
+#define clear_detect_done(ct_ndpi)	clear_bit_simple(f_detect_done,&ct_ndpi->flags)
+#define clear_nat_done(ct_ndpi)		clear_bit_simple(f_nat_done,&ct_ndpi->flags)
+#define clear_flow_yes(ct_ndpi)		clear_bit_simple(f_flow_yes,&ct_ndpi->flags)
+#define clear_ipv6(ct_ndpi)		clear_bit_simple(f_ipv6,&ct_ndpi->flags)
+#define clear_snat(ct_ndpi)		clear_bit_simple(f_snat,&ct_ndpi->flags)
+#define clear_dnat(ct_ndpi)		clear_bit_simple(f_dnat,&ct_ndpi->flags)
+#define clear_userid(ct_ndpi)		clear_bit_simple(f_userid,&ct_ndpi->flags)
+#define clear_tlsdone(ct_ndpi)		clear_bit_simple(f_tlsdone,&ct_ndpi->flags)
 
 
 struct nf_ct_ext_ndpi {
-	struct nf_ct_ext_ndpi	*next;		// 4/8
+	struct flow_info	flinfo;		// 112 bytes
+
+	uint64_t		risk;		//   8 risk bitmap
 	struct ndpi_flow_struct	*flow;		// 4/8
 	char			*host;		// 4/8 bytes
 	char			*flow_opt;	// 4/8 bytes
-	ndpi_protocol_nf	proto;		// 4 bytes
+
 	spinlock_t		lock;		// 2/4 bytes
-						// ?/56 bytes with debug spinlock
-#if __SIZEOF_LONG__ == 8
-	uint16_t		flags;		// 2 bytes
-	uint8_t			l4_proto;	// 1
-	uint8_t			confidence;	// 1
-	struct flow_info	flinfo;		// 112 bytes
-#else
-	struct flow_info	flinfo;		// 112 bytes
-	uint16_t		flags;		// 2 bytes
-	uint8_t			l4_proto;	// 1
-	uint8_t			confidence;	// 1
-#endif
-	uint64_t		risk;		// 8 risk bitmap
-	uint16_t		ja4c,ja5c,tlsv,tlsfp;
+						// ?/64 bytes with debug spinlock
+	ndpi_protocol_nf	proto;		// 4 bytes
+	uint16_t		flags,		// 2 bytes
+				ja4c,		// 2
+				ja5c,		// 2
+				tlsv,		// 2
+				tlsfp;		// 2
+	uint8_t			l4_proto,	// 1
+				confidence,	// 1
+				confirmed;	// 1 nfc event conirmed
 						// offset+1 in flow_opt
 
 } __attribute__((__aligned__(__SIZEOF_LONG__ * 2)));
 
-//extern unsigned long ndpi_log_debug;
+extern unsigned long ndpi_log_debug;
 
 #include "../lib/third_party/include/ahocorasick.h"
 
-NDPI_STATIC const char *acerr2txt(AC_ERROR_t r);
-NDPI_STATIC int str_coll_to_automata(struct ndpi_detection_module_struct *ndpi_str,
+const char *acerr2txt(AC_ERROR_t r);
+int str_coll_to_automata(struct ndpi_detection_module_struct *ndpi_str,
 		void *host_ac,hosts_str_t *hosts);
 
-NDPI_STATIC void set_debug_trace( struct ndpi_net *n);
+void set_debug_trace( struct ndpi_net *n);
 
 static inline int get_acc_mode(struct ndpi_net *n) {
 	return n->acc_read_mode & ACC_READ_MASK;
 }
-
-
 #endif

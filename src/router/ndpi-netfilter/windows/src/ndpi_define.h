@@ -157,8 +157,8 @@ static inline u_int64_t get_u_int64_t(const u_int8_t* X, int O)
 #define get_l32(X,O)  get_u_int32_t(X,O)
 #elif defined(__BIG_ENDIAN__) || defined(__BIG_ENDIAN)
 /* convert the bytes from big to little endian */
-# define get_l16(X,O) bswap_16(get_u_int16_t(X,O))
-# define get_l32(X,O) bswap_32(get_u_int32_t(X,O))
+# define get_l16(X,O) bswap16(get_u_int16_t(X,O))
+# define get_l32(X,O) bswap32(get_u_int32_t(X,O))
 #else
 #error "__BYTE_ORDER MUST BE DEFINED !"
 #endif							/* __BYTE_ORDER */
@@ -298,5 +298,9 @@ static inline u_int64_t get_u_int64_t(const u_int8_t* X, int O)
 /* JA3/4 Information */
 #define MAX_NUM_JA         128
 #define MAX_JA_STRLEN      256
+
+#define FILE_EXTENSION_LEN    4
+
+#define MAX_NUM_TLS_MONITORED_BLOCKS 8
 
 #endif /* __NDPI_DEFINE_INCLUDE_FILE__ */
