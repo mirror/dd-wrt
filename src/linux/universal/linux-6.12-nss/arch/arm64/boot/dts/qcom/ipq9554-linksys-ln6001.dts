@@ -115,30 +115,21 @@
 	reset-gpios = <&tlmm 60 GPIO_ACTIVE_LOW>;
 	status = "okay";
 
-	ethernet-phy-package@10 {
-		compatible = "qcom,qca8075-package";
-		#address-cells = <1>;
-		#size-cells = <0>;
-		reg = <0x10>;
 
-		phy0: ethernet-phy@10 {
-			reg = <0x10>;
-		};
+			phy0: ethernet-phy@0 {
+				reg = <16>;
+			};
+			phy1: ethernet-phy@1 {
+				reg = <17>;
+			};
+			phy2: ethernet-phy@2 {
+				reg = <18>;
+			};
+			phy3: ethernet-phy@3 {
+				reg = <19>;
+			};
 
-		phy1: ethernet-phy@11 {
-			reg = <0x11>;
-		};
-
-		phy2: ethernet-phy@12 {
-			reg = <0x12>;
-		};
-
-		phy3: ethernet-phy@13 {
-			reg = <0x13>;
-		};
-	};
-
-	phy5: ethernet-phy@1c {
+	phy5: ethernet-phy@5 {
 		compatible = "ethernet-phy-id004d.d101", "ethernet-phy-ieee802.3-c22";
 		reg = <0x1c>;
 		reset-assert-us = <10000>;
@@ -296,107 +287,58 @@
 				"nss_port5_rx_clk_src",
 				"nss_port5_tx_clk_src";
 
-			resets =<&nsscc PPE_FULL_RESET>,
-				<&nsscc UNIPHY0_SOFT_RESET>,
-				<&gcc GCC_UNIPHY0_XPCS_RESET>,
-				<&nsscc UNIPHY_PORT5_ARES>,
-				<&gcc GCC_UNIPHY1_XPCS_RESET>,
-				<&nsscc UNIPHY_PORT6_ARES>,
-				<&gcc GCC_UNIPHY2_XPCS_RESET>,
-				<&nsscc UNIPHY_PORT1_ARES>,
-				<&nsscc UNIPHY_PORT2_ARES>,
-				<&nsscc UNIPHY_PORT3_ARES>,
-				<&nsscc UNIPHY_PORT4_ARES>,
-				<&gcc GCC_UNIPHY0_SYS_RESET>,
-				<&gcc GCC_UNIPHY1_SYS_RESET>,
-				<&gcc GCC_UNIPHY2_SYS_RESET>,
-				<&nsscc NSSPORT1_RESET>,
-				<&nsscc NSSPORT2_RESET>,
-				<&nsscc NSSPORT3_RESET>,
-				<&nsscc NSSPORT4_RESET>,
-				<&nsscc NSSPORT5_RESET>,
-				<&nsscc NSSPORT6_RESET>,
-				<&nsscc PORT1_MAC_ARES>,
-				<&nsscc PORT2_MAC_ARES>,
-				<&nsscc PORT3_MAC_ARES>,
-				<&nsscc PORT4_MAC_ARES>,
-				<&nsscc PORT5_MAC_ARES>,
-				<&nsscc PORT6_MAC_ARES>,
-				<&nsscc PORT1_RX_ARES>,
-				<&nsscc PORT1_TX_ARES>,
-				<&nsscc PORT2_RX_ARES>,
-				<&nsscc PORT2_TX_ARES>,
-				<&nsscc PORT3_RX_ARES>,
-				<&nsscc PORT3_TX_ARES>,
-				<&nsscc PORT4_RX_ARES>,
-				<&nsscc PORT4_TX_ARES>,
-				<&nsscc PORT5_RX_ARES>,
-				<&nsscc PORT5_TX_ARES>,
-				<&nsscc PORT6_RX_ARES>,
-				<&nsscc PORT6_TX_ARES>,
-				<&nsscc UNIPHY_PORT1_RX_ARES>,
-				<&nsscc UNIPHY_PORT1_TX_ARES>,
-				<&nsscc UNIPHY_PORT2_RX_ARES>,
-				<&nsscc UNIPHY_PORT2_TX_ARES>,
-				<&nsscc UNIPHY_PORT3_RX_ARES>,
-				<&nsscc UNIPHY_PORT3_TX_ARES>,
-				<&nsscc UNIPHY_PORT4_RX_ARES>,
-				<&nsscc UNIPHY_PORT4_TX_ARES>,
-				<&nsscc UNIPHY_PORT5_RX_ARES>,
-				<&nsscc UNIPHY_PORT5_TX_ARES>,
-				<&nsscc UNIPHY_PORT6_RX_ARES>,
-				<&nsscc UNIPHY_PORT6_TX_ARES>;
-
-			reset-names = "ppe_rst",
-				"uniphy0_soft_rst",
-				"uniphy0_xpcs_rst",
-				"uniphy1_soft_rst",
-				"uniphy1_xpcs_rst",
-				"uniphy2_soft_rst",
-				"uniphy2_xpcs_rst",
-				"uniphy0_port1_dis",
-				"uniphy0_port2_dis",
-				"uniphy0_port3_dis",
-				"uniphy0_port4_dis",
-				"uniphy0_sys_rst",
-				"uniphy1_sys_rst",
-				"uniphy2_sys_rst",
-				"nss_port1_rst",
-				"nss_port2_rst",
-				"nss_port3_rst",
-				"nss_port4_rst",
-				"nss_port5_rst",
-				"nss_port6_rst",
-				"nss_port1_mac_rst",
-				"nss_port2_mac_rst",
-				"nss_port3_mac_rst",
-				"nss_port4_mac_rst",
-				"nss_port5_mac_rst",
-				"nss_port6_mac_rst",
-				"nss_port1_tx_rst",
-				"nss_port1_rx_rst",
-				"nss_port2_tx_rst",
-				"nss_port2_rx_rst",
-				"nss_port3_tx_rst",
-				"nss_port3_rx_rst",
-				"nss_port4_tx_rst",
-				"nss_port4_rx_rst",
-				"nss_port5_tx_rst",
-				"nss_port5_rx_rst",
-				"nss_port6_tx_rst",
-				"nss_port6_rx_rst",
-				"nss_uniphy_port1_tx_rst",
-				"nss_uniphy_port1_rx_rst",
-				"nss_uniphy_port2_tx_rst",
-				"nss_uniphy_port2_rx_rst",
-				"nss_uniphy_port3_tx_rst",
-				"nss_uniphy_port3_rx_rst",
-				"nss_uniphy_port4_tx_rst",
-				"nss_uniphy_port4_rx_rst",
-				"nss_uniphy_port5_tx_rst",
-				"nss_uniphy_port5_rx_rst",
-				"nss_uniphy_port6_tx_rst",
-				"nss_uniphy_port6_rx_rst";
+				resets = <&nsscc PPE_FULL_RESET>,
+					<&nsscc UNIPHY0_SOFT_RESET>,
+					<&gcc GCC_UNIPHY0_XPCS_RESET>,
+					<&nsscc UNIPHY_PORT5_ARES>,
+					<&gcc GCC_UNIPHY1_XPCS_RESET>,
+					<&nsscc UNIPHY_PORT6_ARES>,
+					<&gcc GCC_UNIPHY2_XPCS_RESET>,
+					<&nsscc UNIPHY_PORT1_ARES>,
+					<&nsscc UNIPHY_PORT2_ARES>,
+					<&nsscc UNIPHY_PORT3_ARES>,
+					<&nsscc UNIPHY_PORT4_ARES>,
+					<&gcc GCC_UNIPHY0_SYS_RESET>,
+					<&gcc GCC_UNIPHY1_SYS_RESET>,
+					<&gcc GCC_UNIPHY2_SYS_RESET>,
+					<&nsscc NSSPORT1_RESET>,
+					<&nsscc NSSPORT2_RESET>,
+					<&nsscc NSSPORT3_RESET>,
+					<&nsscc NSSPORT4_RESET>,
+					<&nsscc NSSPORT5_RESET>,
+					<&nsscc NSSPORT6_RESET>,
+					<&nsscc PORT1_MAC_ARES>,
+					<&nsscc PORT2_MAC_ARES>,
+					<&nsscc PORT3_MAC_ARES>,
+					<&nsscc PORT4_MAC_ARES>,
+					<&nsscc PORT5_MAC_ARES>,
+					<&nsscc PORT6_MAC_ARES>;
+				reset-names = "ppe_rst",
+					"uniphy0_soft_rst",
+					"uniphy0_xpcs_rst",
+					"uniphy1_soft_rst",
+					"uniphy1_xpcs_rst",
+					"uniphy2_soft_rst",
+					"uniphy2_xpcs_rst",
+					"uniphy0_port1_dis",
+					"uniphy0_port2_dis",
+					"uniphy0_port3_dis",
+					"uniphy0_port4_dis",
+					"uniphy0_sys_rst",
+					"uniphy1_sys_rst",
+					"uniphy2_sys_rst",
+					"nss_port1_rst",
+					"nss_port2_rst",
+					"nss_port3_rst",
+					"nss_port4_rst",
+					"nss_port5_rst",
+					"nss_port6_rst",
+					"nss_port1_mac_rst",
+					"nss_port2_mac_rst",
+					"nss_port3_mac_rst",
+					"nss_port4_mac_rst",
+					"nss_port5_mac_rst",
+					"nss_port6_mac_rst";
 				
 				switch_cpu_bmp = <0x1>;
 				switch_inner_bmp = <0x80>;
@@ -734,28 +676,28 @@
 			phy_address = <0x10>;
 		        ethernet-phy-id004d.d0b1;
 			phy-handle = <&phy0>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 		};
 		port@1 {
 			port_id = <2>;
 			phy_address = <0x11>;
 		        ethernet-phy-id004d.d0b1;
 			phy-handle = <&phy1>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 		};
 		port@2 {
 			port_id = <3>;
 			phy_address = <0x12>;
 		        ethernet-phy-id004d.d0b1;
 			phy-handle = <&phy2>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 		};
 		port@3 {
 			port_id = <4>;
 			phy_address = <0x13>;
 		        ethernet-phy-id004d.d0b1;
 			phy-handle = <&phy3>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 		};
 		port@5 {
 			port_id = <6>;
@@ -763,7 +705,7 @@
 			ethernet-phy-id004d.d101;
 			port_mac_sel = "QGMAC_PORT";
 			phy-handle = <&phy5>;
-			phy-mode = "qusgmii";
+			phy-mode = "sgmii";
 		};
 	};
 
@@ -819,7 +761,7 @@
 			qcom,link-poll = <0x1>;
 			local-mac-address = [00 00 00 00 00 00];
 			qcom,phy-mdio-addr = <0x10>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 			phy-handle = <&phy0>;
 		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
@@ -835,7 +777,7 @@
 			qcom,link-poll = <0x1>;
 			local-mac-address = [00 00 00 00 00 00];
 			qcom,phy-mdio-addr = <0x11>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 			phy-handle = <&phy1>;
 		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
@@ -851,7 +793,7 @@
 			qcom,link-poll = <0x1>;
 			local-mac-address = [00 00 00 00 00 00];
 			qcom,phy-mdio-addr = <0x12>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 			phy-handle = <&phy2>;
 		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
@@ -867,7 +809,7 @@
 			qcom,link-poll = <0x1>;
 			local-mac-address = [00 00 00 00 00 00];
 			qcom,phy-mdio-addr = <0x13>;
-			phy-mode = "sgmii";
+			phy-mode = "psgmii";
 			phy-handle = <&phy3>;
 		        ethernet-phy-id004d.d0b1;
 			qcom,ppe-offload-disabled = <0x1>;
