@@ -477,7 +477,7 @@ int nflow_proc_open(struct inode *inode, struct file *file) {
 }
 
 
-int nflow_proc_end(struct ndpi_net *n)
+static int nflow_proc_end(struct ndpi_net *n)
 {
 	if(!ndpi_enable_flow) return -EINVAL;
 	generic_proc_close(n,parse_ndpi_flow,W_BUF_FLOW);

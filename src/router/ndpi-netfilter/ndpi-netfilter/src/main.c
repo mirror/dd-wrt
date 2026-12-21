@@ -313,11 +313,11 @@ unsigned long  ndpi_lib_trace=0;
 #endif
 static unsigned long  ndpi_mtu=48000;
 static unsigned long  bt_log_size=128;
-unsigned long int bt_hash_size=0;
-unsigned long int bt6_hash_size=0;
-unsigned long int bt_hash_tmo=1200;
-unsigned long int tls_buf_size=8;
-unsigned long int ndpi_stun_cache_opt=0;
+static unsigned long int bt_hash_size=0;
+static unsigned long int bt6_hash_size=0;
+static unsigned long int bt_hash_tmo=1200;
+static unsigned long int tls_buf_size=8;
+static unsigned long int ndpi_stun_cache_opt=0;
 
 static unsigned long  max_packet_unk_tcp=20;
 static unsigned long  max_packet_unk_udp=20;

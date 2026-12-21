@@ -246,11 +246,11 @@ extern unsigned long ndpi_log_debug;
 
 #include "../lib/third_party/include/ahocorasick.h"
 
-const char *acerr2txt(AC_ERROR_t r);
-int str_coll_to_automata(struct ndpi_detection_module_struct *ndpi_str,
+static const char *acerr2txt(AC_ERROR_t r);
+static int str_coll_to_automata(struct ndpi_detection_module_struct *ndpi_str,
 		void *host_ac,hosts_str_t *hosts);
 
-void set_debug_trace( struct ndpi_net *n);
+static void set_debug_trace( struct ndpi_net *n);
 
 static inline int get_acc_mode(struct ndpi_net *n) {
 	return n->acc_read_mode & ACC_READ_MASK;
