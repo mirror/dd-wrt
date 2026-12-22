@@ -346,8 +346,9 @@ static int hyfi_bridge_ports_init(struct hyfi_net_bridge *hyfi_br, struct net_de
 {
 	struct net_device *dev;
 
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 10, 0))
 	read_lock(&dev_base_lock);
-
+#endif
 	dev = first_net_device(&init_net);
 	while (dev) {
 		struct net_bridge_port *br_port = hyfi_br_port_get(dev);
@@ -361,7 +362,9 @@ static int hyfi_bridge_ports_init(struct hyfi_net_bridge *hyfi_br, struct net_de
 		dev = next_net_device(dev);
 	}
 
+#if (LINUX_VERSION_CODE < KERNEL_VERSION(6, 10, 0))
 	read_unlock(&dev_base_lock);
+#endif
 
 	return 0;
 }
