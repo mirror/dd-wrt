@@ -1,0 +1,1384 @@
+Index: Makefile
+===================================================================
+--- Makefile	(revision 67078)
++++ Makefile	(working copy)
+@@ -4,4 +4,4 @@ rtl_otto_dsa-objs := otto_dsa.o otto_fdb.o otto_ma
+ 	otto_rtl839x.o otto_rtl930x.o otto_rtl931x.o \
+ 	otto_lag.o otto_l2.o otto_qos.o otto_tc.o otto_pie.o otto_vlan.o \
+ 	otto_l3.o otto_stats.o otto_stp.o otto_mirror.o \
+-	otto_storm.o otto_led.o
++	otto_storm.o otto_led.o otto_rma.o
+Index: otto_dsa.c
+===================================================================
+--- otto_dsa.c	(revision 67081)
++++ otto_dsa.c	(working copy)
+@@ -31,6 +31,7 @@
+ #include "otto_dsa.h"
+ #include "otto_pie.h"
+ #include "otto_qos.h"
++#include "otto_rma.h"
+ #include "otto_stats.h"
+ #include "otto_stp.h"
+ #include "otto_tc.h"
+@@ -61,6 +62,17 @@ int otto_dsa_port_from_netdev(const struct net_dev
+ 	return -EINVAL;
+ }
+ 
++int otto_dsa_num_user_ports(struct otto_dsa_priv *priv)
++{
++	struct dsa_port *dp;
++	int n = 0;
++
++	dsa_switch_for_each_user_port(dp, priv->ds)
++		n++;
++
++	return n;
++}
++
+ /* DSA callbacks */
+ 
+ static enum dsa_tag_protocol otto_dsa_get_tag_protocol(struct dsa_switch *ds,
+@@ -73,24 +85,6 @@ static enum dsa_tag_protocol otto_dsa_get_tag_prot
+ 	return DSA_TAG_PROTO_RTL_OTTO;
+ }
+ 
+-static void otto_dsa_setup_bpdu_traps(struct otto_dsa_priv *priv)
+-{
+-	for (int i = 0; i < priv->r->cpu_port; i++)
+-		priv->r->set_receive_management_action(priv, i, BPDU, TRAP2CPU);
+-}
+-
+-static void otto_dsa_setup_lldp_traps(struct otto_dsa_priv *priv)
+-{
+-	for (int i = 0; i < priv->r->cpu_port; i++)
+-		priv->r->set_receive_management_action(priv, i, LLDP, TRAP2CPU);
+-}
+-
+-static void otto_dsa_93xx_setup_eapol_traps(struct otto_dsa_priv *priv)
+-{
+-	for (int i = 0; i < priv->r->cpu_port; i++)
+-		priv->r->set_receive_management_action(priv, i, EAPOL, TRAP2CPU);
+-}
+-
+ /* Can be called in atomic context */
+ static void otto_dsa_port_set_host_flood(struct dsa_switch *ds, int port, bool uc, bool mc)
+ {
+@@ -141,8 +135,7 @@ static int otto_dsa_83xx_setup(struct dsa_switch *
+ 	otto_l2_83xx_flood_setup(priv);
+ 	otto_vlan_setup(priv);
+ 
+-	otto_dsa_setup_bpdu_traps(priv);
+-	otto_dsa_setup_lldp_traps(priv);
++	otto_rma_setup(priv);
+ 
+ 	ds->configure_vlan_while_not_filtering = true;
+ 
+@@ -203,9 +196,7 @@ static int otto_dsa_93xx_setup(struct dsa_switch *
+ 
+ 	otto_vlan_setup(priv);
+ 
+-	otto_dsa_setup_bpdu_traps(priv);
+-	otto_dsa_setup_lldp_traps(priv);
+-	otto_dsa_93xx_setup_eapol_traps(priv);
++	otto_rma_setup(priv);
+ 
+ 	ds->configure_vlan_while_not_filtering = true;
+ 
+@@ -966,8 +957,7 @@ static int otto_dsa_sw_probe(struct platform_devic
+ 	struct device *dev = &pdev->dev;
+ 	const struct otto_dsa_cfg *r;
+ 	struct otto_dsa_priv *priv;
+-	int bpdu_reg, err = 0;
+-	u64 bpdu_mask;
++	int err = 0;
+ 
+ 	pr_debug("Probing RTL838X switch device\n");
+ 	if (!pdev->dev.of_node) {
+@@ -999,6 +989,7 @@ static int otto_dsa_sw_probe(struct platform_devic
+ 	priv->mirror = r->mirror;
+ 	priv->pie = r->pie;
+ 	priv->qos = r->qos;
++	priv->rma = r->rma;
+ 	priv->stats = r->stats;
+ 	priv->storm = r->storm;
+ 	priv->stp = r->stp;
+@@ -1124,21 +1115,8 @@ static int otto_dsa_sw_probe(struct platform_devic
+ 	if (err)
+ 		goto err_vlan_macs;
+ 
+-	/* TODO: put this into l2_setup() */
+-	if (priv->r->spcl_trap_eapol_ctrl) {
+-		/* Flood BPDUs to all ports including cpu-port */
+-		bpdu_mask = GENMASK_ULL(priv->r->cpu_port, 0);
+-		bpdu_reg = priv->r->rma_bpdu_fld_pmask;
+-		if (priv->r->cpu_port >= 32) {
+-			regmap_write(priv->map, bpdu_reg, upper_32_bits(bpdu_mask));
+-			bpdu_reg += 4;
+-		}
+-		regmap_write(priv->map, bpdu_reg, lower_32_bits(bpdu_mask));
++	otto_rma_setup_global(priv);
+ 
+-		/* TRAP 802.1X frames (EAPOL) to the CPU-Port, bypass STP and VLANs */
+-		regmap_write(priv->map, priv->r->spcl_trap_eapol_ctrl, 7);
+-	}
+-
+ 	otto_fdb_dbgfs_init(priv);
+ 
+ 	if (priv->lag->switch_init)
+Index: otto_dsa.h
+===================================================================
+--- otto_dsa.h	(revision 67081)
++++ otto_dsa.h	(working copy)
+@@ -25,6 +25,7 @@
+ #include "otto_mirror.h"
+ #include "otto_pie.h"
+ #include "otto_qos.h"
++#include "otto_rma.h"
+ #include "otto_stats.h"
+ #include "otto_storm.h"
+ #include "otto_stp.h"
+@@ -33,37 +34,6 @@
+ #define MAX_PRIOS 8
+ #define MAX_INTF_MTUS 8
+ 
+-/* special port action controls */
+-/* values:
+- *      0 = FORWARD (default)
+- *      1 = DROP
+- *      2 = TRAP2CPU
+- *      3 = FLOOD IN ALL PORT
+- *
+- *      Register encoding.
+- *      offset = CTRL + (port >> 4) << 2
+- *      value/mask = 3 << ((port & 0xF) << 1)
+- */
+-
+-typedef enum {
+-	BPDU = 0,
+-	PTP,
+-	PTP_UDP,
+-	PTP_ETH2,
+-	LLDP,
+-	EAPOL,
+-	GRATARP,
+-} rma_ctrl_t;
+-
+-typedef enum {
+-	FORWARD = 0,
+-	DROP,
+-	TRAP2CPU,
+-	FLOODALL,
+-	TRAP2MASTERCPU,
+-	COPY2CPU,
+-} action_type_t;
+-
+ struct otto_dsa_qdisc_stats {
+ 	u64 tx_bytes;
+ 	u64 tx_packets;
+@@ -398,6 +368,7 @@ struct otto_dsa_cfg {
+ 	const struct otto_mirror_cfg *mirror;
+ 	const struct otto_pie_cfg *pie;
+ 	const struct otto_qos_cfg *qos;
++	const struct otto_rma_cfg *rma;
+ 	const struct otto_stats_cfg *stats;
+ 	const struct otto_storm_cfg *storm;
+ 	const struct otto_stp_cfg *stp;
+@@ -407,8 +378,6 @@ struct otto_dsa_cfg {
+ 	int (*port_rate_police_del)(struct dsa_switch *ds, int port, struct flow_cls_offload *cls,
+ 				    bool ingress);
+ 	void (*print_matrix)(struct otto_dsa_priv *priv);
+-	int rma_bpdu_fld_pmask;
+-	int spcl_trap_eapol_ctrl;
+ 	u32 vlan_port_aft;
+ 	u32 vlan_port_igr_fltr;
+ 	int vlan_port_tag_ctrl;
+@@ -417,8 +386,6 @@ struct otto_dsa_cfg {
+ 	void (*vlan_fwd_on_inner)(struct otto_dsa_priv *priv, int port, bool is_set);
+ 	void (*vlan_qinq_setup)(struct otto_dsa_priv *priv);
+ 	void (*vlan_port_qinq_set)(struct otto_dsa_priv *priv, int port, bool enable);
+-	void (*set_receive_management_action)(struct otto_dsa_priv *priv, int port,
+-					      rma_ctrl_t type, action_type_t action);
+ 	int (*tc_egress_shaper_set)(struct otto_dsa_priv *priv, int port, int queue,
+ 				    u64 rate_bytes_ps, u32 burst);
+ 	u32 tc_max_burst;
+@@ -450,6 +417,7 @@ struct otto_dsa_priv {
+ 	const struct otto_mirror_cfg *mirror;
+ 	const struct otto_pie_cfg *pie;
+ 	const struct otto_qos_cfg *qos;
++	const struct otto_rma_cfg *rma;
+ 	const struct otto_stats_cfg *stats;
+ 	const struct otto_storm_cfg *storm;
+ 	const struct otto_stp_cfg *stp;
+@@ -538,7 +506,7 @@ struct otto_dsa_priv {
+ 	 * @msts: MSTI to HW MST slot allocations. index 0 is for HW slot 1 because CIST is
+ 	 * not stored in @msts
+ 	 */
+-	struct rtldsa_mst msts[];
++	struct otto_stp_mst msts[];
+ };
+ 
+ struct fdb_update_work {
+@@ -550,6 +518,7 @@ struct fdb_update_work {
+ int otto_dsa_fast_age(struct otto_dsa_priv *priv, int port, int vid);
+ void rtldsa_port_fast_age(struct dsa_switch *ds, int port);
+ int otto_dsa_port_from_netdev(const struct net_device *dev, struct otto_dsa_priv *priv);
++int otto_dsa_num_user_ports(struct otto_dsa_priv *priv);
+ 
+ /*
+  * TODO: The following functions are currently not in use. So compiler will complain if
+Index: otto_fdb.c
+===================================================================
+--- otto_fdb.c	(revision 67081)
++++ otto_fdb.c	(working copy)
+@@ -542,23 +542,20 @@ int otto_fdb_port_add(struct dsa_switch *ds, int p
+ 	u64 seed, mac = ether_addr_to_u64(addr);
+ 	struct otto_dsa_priv *priv = ds->priv;
+ 	struct otto_l2_hold *h;
+-	struct otto_l2_entry e;
++	struct otto_l2_entry e = {};
+ 	int idx, lag_group;
++	bool use_trunk;
+ 	u16 hw_vid;
+ 
++	guard(mutex)(&priv->reg_mutex);
++
+ 	lag_group = otto_lag_find_group_from_port(priv, port);
+-	if (lag_group >= 0 && priv->lag->prepare_fdb) {
+-		priv->lag->prepare_fdb(&e, lag_group);
+-	} else {
+-		if (priv->lag_non_primary & BIT_ULL(port)) {
+-			pr_debug("%s: %d is lag slave but prepare_lag_fdb is not supported. ignore\n",
+-				 __func__, port);
+-			return 0;
+-		}
++	use_trunk = lag_group >= 0 && priv->lag->prepare_fdb;
++	if (!use_trunk && (priv->lag_non_primary & BIT_ULL(port))) {
++		pr_debug("%s: ignoring non-primary LAG port %d\n", __func__, port);
++		return 0;
+ 	}
+ 
+-	guard(mutex)(&priv->reg_mutex);
+-
+ 	hw_vid = otto_vlan_db_vid(priv, &db, vid);
+ 	seed = priv->l2->hash_seed(mac, hw_vid);
+ 	idx = otto_l2_find_slot(priv, seed, &e);
+@@ -579,6 +576,9 @@ int otto_fdb_port_add(struct dsa_switch *ds, int p
+ 		otto_l3_port_changed(priv, e.port);
+ 
+ 	otto_fdb_uc_entry_setup(&e, port, hw_vid, mac);
++	if (use_trunk)
++		priv->lag->prepare_fdb(&e, lag_group);
++
+ 	otto_l2_write(priv, idx, &e);
+ 
+ 	if (otto_fdb_is_standalone_host(priv, port, vid, &db))
+@@ -602,6 +602,8 @@ static void otto_fdb_static_put(struct otto_dsa_pr
+ 		 * that the switch learns the address again where it shows up.
+ 		 */
+ 		if (h->routes && e.next_hop) {
++			e.is_trunk = false;
++			e.stack_dev = 0;
+ 			e.port = priv->r->port_ignore;
+ 			e.age = 0;
+ 			e.is_static = false;
+Index: otto_l2.c
+===================================================================
+--- otto_l2.c	(revision 67078)
++++ otto_l2.c	(working copy)
+@@ -1124,18 +1124,17 @@ static void otto_l2_930x_fill_entry(u32 r[], struc
+ 
+ 	/* Is it a unicast entry? check multicast bit */
+ 	if (!(e->mac[0] & 1)) {
++		u32 dest = (r[2] >> 20) & 0x3ff;
++
+ 		e->type = L2_UNICAST;
+ 		e->is_static = !!(r[2] & BIT(14));
+-		e->port = (r[2] >> 20) & 0x3ff;
+-		/* Check for trunk port */
+-		if (r[2] & BIT(30)) {
+-			e->is_trunk = true;
+-			e->stack_dev = (e->port >> 9) & 1;
+-			e->trunk = e->port & 0x3f;
++		e->port = dest & 0x3f;
++		e->is_trunk = !!(r[2] & BIT(30));
++		if (e->is_trunk) {
++			e->stack_dev = dest >> 9;
++			e->trunk = dest & 0x3f;
+ 		} else {
+-			e->is_trunk = false;
+-			e->stack_dev = (e->port >> 6) & 0xf;
+-			e->port = e->port & 0x3f;
++			e->stack_dev = dest >> 6;
+ 		}
+ 
+ 		e->block_da = !!(r[2] & BIT(15));
+@@ -1184,7 +1183,7 @@ static void otto_l2_930x_fill_row(u32 r[], struct
+ 		r[2] |= e->is_static ? BIT(14) : 0;
+ 		if (e->is_trunk) {
+ 			r[2] |= BIT(30);
+-			port = e->stack_dev << 9 | (e->port & 0x3f);
++			port = (e->stack_dev & 1) << 9 | (e->trunk & 0x3f);
+ 		} else {
+ 			port = (e->stack_dev & 0xf) << 6;
+ 			port |= e->port & 0x3f;
+@@ -1635,7 +1634,7 @@ static void otto_l2_931x_learning_setup(struct ott
+ 		     lower_32_bits(RTL931X_MC_PMASK_FRONT_PORTS));
+ 
+ 	/* Limit learning to maximum: 64k entries, after that just flood (bits 0-2) */
+-	regmap_write(priv->map, RTL931X_L2_LRN_CONSTRT_CTRL, (0xffff << 3) | FORWARD);
++	regmap_write(priv->map, RTL931X_L2_LRN_CONSTRT_CTRL, (0xffff << 3) | OTTO_L2_ACTION_FORWARD);
+ }
+ 
+ static void otto_l2_931x_enable_learning(struct otto_dsa_priv *priv, int port, bool enable)
+Index: otto_l3.c
+===================================================================
+--- otto_l3.c	(revision 67081)
++++ otto_l3.c	(working copy)
+@@ -39,9 +39,12 @@
+  * and a catch-all row below each block hands lookup misses to the CPU, which
+  * the hardware would otherwise drop. Policy rules under which the kernel's
+  * lookup for a forwarded packet is not local, then main, turn the forwarding
+- * entries of that family into traps until those rules are gone. An event the
+- * driver could not take, for want of memory, has the routes flushed and the
+- * FIB replayed.
++ * entries of that family into traps until those rules are gone, and so do
++ * forwarding sysctls under which the kernel would not forward a packet that
++ * came in through the switch (net.ipv4.ip_forward and the per-device IPv4
++ * forwarding, net.ipv6.conf.all.forwarding, force_forwarding and
++ * disable_ipv6). An event the driver could not take, for want of memory, has
++ * the routes flushed and the FIB replayed.
+  *
+  * Driver logic on RTL839x. The PIE rules L3 keeps for itself are the prefix
+  * rows, and every route takes one, in the same order and with the same traps.
+@@ -87,10 +90,12 @@
+ #include <linux/if_vlan.h>
+ #include <linux/inet.h>
+ #include <linux/inetdevice.h>
++#include <linux/net.h>
+ #include <linux/notifier.h>
+ #include <linux/of.h>
+ #include <linux/regmap.h>
+ #include <linux/seq_file.h>
++#include <net/addrconf.h>
+ #include <net/arp.h>
+ #include <net/fib_notifier.h>
+ #include <net/ip6_fib.h>
+@@ -97,6 +102,7 @@
+ #include <net/ndisc.h>
+ #include <net/netevent.h>
+ #include <net/nexthop.h>
++#include <net/sock.h>
+ #include <net/switchdev.h>
+ #include <uapi/linux/rtnetlink.h>
+ 
+@@ -3973,6 +3979,30 @@ static int otto_l3_netdev_notifier(struct notifier
+ 	if (!net_eq(dev_net(dev), &init_net))
+ 		return NOTIFY_DONE;
+ 
++	/* Which devices count for the forwarding sysctls depends on bridge and
++	 * LAG membership, which changes without a netconf message. The worker
++	 * looks once the change is complete and the port flags are final.
++	 * IPv4 settings written through RTNETLINK (IFLA_INET_CONF) send no
++	 * netconf message either, only NETDEV_CHANGE, and only while the device
++	 * is up: NETDEV_UP covers what changed while it was down. A device, or
++	 * its in_device or inet6_dev, coming or going is reported through
++	 * netconf as well; those events are only a safety net.
++	 */
++	switch (event) {
++	case NETDEV_CHANGEUPPER:
++	case NETDEV_CHANGE:
++	case NETDEV_UP:
++	case NETDEV_REGISTER:
++	case NETDEV_UNREGISTER:
++	case NETDEV_CHANGEMTU:
++		queue_work(ctrl->priv->wq, &ctrl->fwd_work);
++		break;
++	}
++
++	/* The rest only for the chips that use it */
++	if (!ctrl->cfg->set_router_mac && !ctrl->cfg->smac_per_route)
++		return NOTIFY_DONE;
++
+ 	/* A VLAN upper or a bridge coming up or going down, or a port joining
+ 	 * a LAG, changes what the tag gate lets through
+ 	 */
+@@ -5254,20 +5284,45 @@ static bool otto_l3_rules_allow(int family)
+ 	return main_seen;
+ }
+ 
+-static void otto_l3_rules_check(struct otto_l3_ctrl *ctrl, int family)
++static void otto_l3_fwd_report(struct otto_l3_ctrl *ctrl, int family)
+ {
++	bool v6 = family == AF_INET6;
++	bool rules = v6 ? ctrl->v6_rules_off : ctrl->v4_rules_off;
++	bool sysctl = v6 ? ctrl->v6_sysctl_off : ctrl->v4_sysctl_off;
++	const char *fam = v6 ? "IPv6" : "IPv4";
++
++	if (!(v6 ? ctrl->v6_fwd_off : ctrl->v4_fwd_off))
++		dev_info(ctrl->dev, "Realtek Otto %s routing offload activated\n", fam);
++	else if (rules && sysctl)
++		dev_info(ctrl->dev,
++			 "Realtek Otto %s routing offload deactivated (policy rules, forwarding sysctls)\n",
++			 fam);
++	else
++		dev_info(ctrl->dev, "Realtek Otto %s routing offload deactivated (%s)\n", fam,
++			 rules ? "policy rules" : "forwarding sysctls");
++}
++
++/* Forwarding of @family stays in software while the policy rules or the
++ * forwarding sysctls say so. When that changes, the forwarding rows of the
++ * family turn into traps, or back. Called with rtnl and resource_lock held.
++ */
++static void otto_l3_fwd_apply(struct otto_l3_ctrl *ctrl, int family)
++{
+ 	u8 type = family == AF_INET6 ? ROUTE_TYPE_IP6UC : ROUTE_TYPE_IP4UC;
+ 	bool *off = family == AF_INET6 ? &ctrl->v6_fwd_off : &ctrl->v4_fwd_off;
+ 	struct neigh_table *tbl = &arp_tbl;
+ 	struct otto_l3_route *r;
+ 	struct net_device *dev;
++	bool want;
+ 
+-	if (otto_l3_rules_allow(family) != *off)
++	if (family == AF_INET6)
++		want = ctrl->v6_rules_off || ctrl->v6_sysctl_off;
++	else
++		want = ctrl->v4_rules_off || ctrl->v4_sysctl_off;
++	if (want == *off)
+ 		return;
+ 
+-	*off = !*off;
+-	dev_info(ctrl->dev, "%s forwarding offload %s by the policy rules\n",
+-		 family == AF_INET6 ? "IPv6" : "IPv4", *off ? "suspended" : "resumed");
++	*off = want;
+ 
+ 	if (family == AF_INET6) {
+ 		if (!IS_REACHABLE(CONFIG_IPV6))
+@@ -5274,6 +5329,8 @@ static bool otto_l3_rules_allow(int family)
+ 			return;
+ 		tbl = &nd_tbl;
+ 	}
++	if (ctrl->fwd_reported)
++		otto_l3_fwd_report(ctrl, family);
+ 
+ 	list_for_each_entry(r, &ctrl->routes_list, list) {
+ 		if (r->attr.type != type || !r->tb_id)
+@@ -5302,6 +5359,234 @@ static bool otto_l3_rules_allow(int family)
+ 	}
+ }
+ 
++static void otto_l3_rules_check(struct otto_l3_ctrl *ctrl, int family)
++{
++	bool *rules_off = family == AF_INET6 ? &ctrl->v6_rules_off : &ctrl->v4_rules_off;
++
++	if (otto_l3_rules_allow(family) != *rules_off)
++		return;
++
++	*rules_off = !*rules_off;
++	dev_dbg(ctrl->dev, "%s policy rules %s routing offload\n",
++		family == AF_INET6 ? "IPv6" : "IPv4", *rules_off ? "block" : "allow");
++	otto_l3_fwd_apply(ctrl, family);
++}
++
++/* Runs after the FIB notifier's replay on the ordered workqueue, so the
++ * policy rules it brings are in by then
++ */
++static void otto_l3_fwd_report_work_do(struct work_struct *work)
++{
++	struct otto_l3_ctrl *ctrl = container_of(work, struct otto_l3_ctrl, fwd_report_work);
++
++	mutex_lock(&ctrl->resource_lock);
++	otto_l3_fwd_report(ctrl, AF_INET);
++	if (IS_REACHABLE(CONFIG_IPV6))
++		otto_l3_fwd_report(ctrl, AF_INET6);
++	ctrl->fwd_reported = true;
++	mutex_unlock(&ctrl->resource_lock);
++}
++
++/* A device the switch may route packets from, as the kernel sees them come
++ * in: a switch port, or a device on top of one, whose packets no bridge or
++ * LAG takes over. Called with rtnl held.
++ */
++static bool otto_l3_fwd_ingress(struct otto_l3_ctrl *ctrl, struct net_device *dev)
++{
++	if (netif_is_bridge_port(dev) || netif_is_lag_port(dev))
++		return false;
++
++	return otto_dsa_port_from_netdev(dev, ctrl->priv) >= 0 ||
++	       otto_l3_port_dev_lower_find(dev, ctrl) >= 0;
++}
++
++static void otto_l3_sysctl_set(struct otto_l3_ctrl *ctrl, int family, struct net_device *dev,
++			       const char *why)
++{
++	bool *sysctl_off = family == AF_INET6 ? &ctrl->v6_sysctl_off : &ctrl->v4_sysctl_off;
++	const char *fam = family == AF_INET6 ? "IPv6" : "IPv4";
++
++	if (!!dev == *sysctl_off)
++		return;
++
++	*sysctl_off = !!dev;
++	if (dev)
++		dev_dbg(ctrl->dev, "%s forwarding sysctls block routing offload: %s %s\n", fam,
++			dev->name, why);
++	else
++		dev_dbg(ctrl->dev, "%s forwarding sysctls allow routing offload\n", fam);
++	otto_l3_fwd_apply(ctrl, family);
++}
++
++/* The kernel forwards an IPv4 packet only if the device it came in on has an
++ * in_device with forwarding on (net.ipv4.ip_forward sets it on all of them).
++ * It drops any IPv6 packet from a device without an inet6_dev or with IPv6
++ * disabled, and forwards one only if net.ipv6.conf.all.forwarding is on, or
++ * force_forwarding on the device it came in on. The switch's rules cannot
++ * tell those devices apart, so it forwards a family only while the kernel
++ * would forward from every device the switch may route from. Called with
++ * rtnl and resource_lock held.
++ */
++static void otto_l3_sysctl_check(struct otto_l3_ctrl *ctrl)
++{
++	struct net_device *dev, *v4_dev = NULL, *v6_dev = NULL;
++	const char *v4_why = NULL, *v6_why = NULL;
++#if IS_REACHABLE(CONFIG_IPV6)
++	bool v6_all = READ_ONCE(init_net.ipv6.devconf_all->forwarding);
++#endif
++
++	for_each_netdev(&init_net, dev) {
++		struct in_device *in_dev;
++
++		if (v4_dev && (v6_dev || !IS_REACHABLE(CONFIG_IPV6)))
++			break;
++		if (!otto_l3_fwd_ingress(ctrl, dev))
++			continue;
++
++		in_dev = __in_dev_get_rtnl(dev);
++		if (!v4_dev && !in_dev) {
++			v4_dev = dev;
++			v4_why = "has no in_device";
++		} else if (!v4_dev && !IN_DEV_FORWARD(in_dev)) {
++			v4_dev = dev;
++			v4_why = "has forwarding 0";
++		}
++#if IS_REACHABLE(CONFIG_IPV6)
++		if (!v6_dev) {
++			struct inet6_dev *idev = __in6_dev_get(dev);
++
++			if (!idev) {
++				v6_dev = dev;
++				v6_why = "has no inet6_dev";
++			} else if (READ_ONCE(idev->cnf.disable_ipv6)) {
++				v6_dev = dev;
++				v6_why = "has IPv6 disabled";
++			} else if (!v6_all && !READ_ONCE(idev->cnf.force_forwarding)) {
++				v6_dev = dev;
++				v6_why = "has no force_forwarding and all.forwarding is 0";
++			}
++		}
++#endif
++	}
++
++	otto_l3_sysctl_set(ctrl, AF_INET, v4_dev, v4_why);
++	otto_l3_sysctl_set(ctrl, AF_INET6, v6_dev, v6_why);
++}
++
++#define OTTO_L3_NETCONF_BUDGET	1024	/* receives per run of fwd_work */
++
++static void otto_l3_fwd_work_do(struct work_struct *work)
++{
++	struct otto_l3_ctrl *ctrl = container_of(work, struct otto_l3_ctrl, fwd_work);
++	struct kvec vec;
++	struct msghdr msg;
++	char buf[NLMSG_HDRLEN];
++	int err, i;
++
++	/* Only that something changed matters, not what. Empty the queue before
++	 * looking, so a change after the look queues the work again; the
++	 * receive also clears the congestion that an overflow left behind.
++	 */
++	for (i = 0; i < OTTO_L3_NETCONF_BUDGET; i++) {
++		memset(&msg, 0, sizeof(msg));
++		vec.iov_base = buf;
++		vec.iov_len = sizeof(buf);
++		err = kernel_recvmsg(ctrl->netconf_sock, &msg, &vec, 1, sizeof(buf),
++				     MSG_DONTWAIT | MSG_TRUNC);
++		if (err < 0 && err != -ENOBUFS)
++			break;
++	}
++	/* Messages left behind would keep a congested socket refusing new ones */
++	if (i == OTTO_L3_NETCONF_BUDGET)
++		queue_work(ctrl->priv->wq, &ctrl->fwd_work);
++
++	rtnl_lock();
++	mutex_lock(&ctrl->resource_lock);
++	otto_l3_sysctl_check(ctrl);
++	mutex_unlock(&ctrl->resource_lock);
++	rtnl_unlock();
++}
++
++static void otto_l3_netconf_data_ready(struct sock *sk)
++{
++	struct otto_l3_ctrl *ctrl = sk->sk_user_data;
++
++	queue_work(ctrl->priv->wq, &ctrl->fwd_work);
++}
++
++/* No notifier tells the kernel's own code of a forwarding sysctl changing,
++ * only an RTM_NEWNETCONF to netlink listeners, sent under rtnl. Listen to
++ * those.
++ */
++static int otto_l3_netconf_open(struct otto_l3_ctrl *ctrl)
++{
++	struct sockaddr_nl snl = {
++		.nl_family = AF_NETLINK,
++		.nl_groups = BIT(RTNLGRP_IPV4_NETCONF - 1) | BIT(RTNLGRP_IPV6_NETCONF - 1),
++	};
++	struct socket *sock;
++	int err;
++
++	err = sock_create_kern(&init_net, AF_NETLINK, SOCK_RAW, NETLINK_ROUTE, &sock);
++	if (err)
++		return err;
++
++	/* Before the bind, which starts the messages. A message that cannot be
++	 * cloned for this socket comes only as sk_error_report: netlink_overrun()
++	 * sets ENOBUFS and marks the socket congested, which refuses every later
++	 * message until a receive empties the queue, so queue the work for that
++	 * too.
++	 */
++	write_lock_bh(&sock->sk->sk_callback_lock);
++	sock->sk->sk_user_data = ctrl;
++	sock->sk->sk_data_ready = otto_l3_netconf_data_ready;
++	sock->sk->sk_error_report = otto_l3_netconf_data_ready;
++	write_unlock_bh(&sock->sk->sk_callback_lock);
++
++	err = kernel_bind(sock, (struct sockaddr *)&snl, sizeof(snl));
++	if (err) {
++		sock_release(sock);
++		return err;
++	}
++
++	ctrl->netconf_sock = sock;
++	return 0;
++}
++
++/* The release takes the socket out of the groups once no broadcast is
++ * delivering to it, so nothing queues the work after it.
++ */
++static void otto_l3_netconf_close(struct otto_l3_ctrl *ctrl)
++{
++	if (!ctrl->netconf_sock)
++		return;
++
++	sock_release(ctrl->netconf_sock);
++	ctrl->netconf_sock = NULL;
++}
++
++#if IS_REACHABLE(CONFIG_IPV6)
++/* A change of disable_ipv6 reaches neither netconf nor the netdevice
++ * notifier: dev_disable_change() calls addrconf_notify() directly. Turning
++ * IPv6 off removes the device's addresses, turning it on adds its link-local
++ * one, so look again when an address comes or goes. Atomic context.
++ */
++static int otto_l3_inet6addr_notifier(struct notifier_block *nb, unsigned long event,
++				      void *ptr)
++{
++	struct otto_l3_ctrl *ctrl = container_of(nb, struct otto_l3_ctrl, inet6addr_nb);
++	struct inet6_ifaddr *ifa = ptr;
++
++	if (!net_eq(dev_net(ifa->idev->dev), &init_net))
++		return NOTIFY_DONE;
++
++	if (event == NETDEV_UP || event == NETDEV_DOWN)
++		queue_work(ctrl->priv->wq, &ctrl->fwd_work);
++
++	return NOTIFY_DONE;
++}
++#endif
++
+ /* A main route inside a local prefix that came or went decides again whether
+  * it forwards, the way the policy rules bring a route back: through its
+  * gateway, if it still answers.
+@@ -6367,6 +6652,10 @@ void otto_l3_remove(struct otto_dsa_priv *priv)
+ 	/* A replay would register the FIB notifier again */
+ 	disable_delayed_work_sync(&ctrl->resync_work);
+ 	disable_delayed_work_sync(&ctrl->guard_work);
++	disable_work_sync(&ctrl->fwd_report_work);
++	/* No work once the socket is gone, and none queued after this */
++	disable_work_sync(&ctrl->fwd_work);
++	otto_l3_netconf_close(ctrl);
+ 	/* DSA fast ages the ports again as it takes them down */
+ 	disable_work_sync(&ctrl->fast_age_work);
+ 	disable_work_sync(&ctrl->port_work);
+@@ -6378,6 +6667,12 @@ void otto_l3_remove(struct otto_dsa_priv *priv)
+ 		unregister_netdevice_notifier(&ctrl->nd_nb);
+ 		ctrl->nd_nb.notifier_call = NULL;
+ 	}
++#if IS_REACHABLE(CONFIG_IPV6)
++	if (ctrl->inet6addr_nb.notifier_call) {
++		unregister_inet6addr_notifier(&ctrl->inet6addr_nb);
++		ctrl->inet6addr_nb.notifier_call = NULL;
++	}
++#endif
+ 	if (ctrl->sw_nb.notifier_call) {
+ 		unregister_switchdev_blocking_notifier(&ctrl->sw_nb);
+ 		ctrl->sw_nb.notifier_call = NULL;
+@@ -6682,6 +6977,9 @@ int otto_l3_probe(struct device *dev, struct otto_
+ 	disable_delayed_work(&ctrl->l2_wait_work);
+ 	INIT_DELAYED_WORK(&ctrl->isolation_work, otto_l3_isolation_work_do);
+ 	disable_delayed_work(&ctrl->isolation_work);
++	INIT_WORK(&ctrl->fwd_report_work, otto_l3_fwd_report_work_do);
++	INIT_WORK(&ctrl->fwd_work, otto_l3_fwd_work_do);
++	disable_work(&ctrl->fwd_work);
+ 	/* otto_l3_fast_aged() and the other work callers find the controller from here on */
+ 	smp_store_release(&priv->l3_ctrl, ctrl);
+ 
+@@ -6755,16 +7053,25 @@ int otto_l3_probe(struct device *dev, struct otto_
+ 		return dev_err_probe(dev, err, "Failed to register netevent notifier\n");
+ 	}
+ 
+-	if (ctrl->cfg->set_router_mac || ctrl->cfg->smac_per_route) {
+-		ctrl->nd_nb.notifier_call = otto_l3_netdev_notifier;
+-		err = register_netdevice_notifier(&ctrl->nd_nb);
+-		if (err) {
+-			ctrl->nd_nb.notifier_call = NULL;
+-			otto_l3_remove(priv);
+-			return dev_err_probe(dev, err, "Failed to register netdevice notifier\n");
+-		}
++	/* On every chip: it also tells the forwarding check of topology changes */
++	ctrl->nd_nb.notifier_call = otto_l3_netdev_notifier;
++	err = register_netdevice_notifier(&ctrl->nd_nb);
++	if (err) {
++		ctrl->nd_nb.notifier_call = NULL;
++		otto_l3_remove(priv);
++		return dev_err_probe(dev, err, "Failed to register netdevice notifier\n");
+ 	}
+ 
++#if IS_REACHABLE(CONFIG_IPV6)
++	ctrl->inet6addr_nb.notifier_call = otto_l3_inet6addr_notifier;
++	err = register_inet6addr_notifier(&ctrl->inet6addr_nb);
++	if (err) {
++		ctrl->inet6addr_nb.notifier_call = NULL;
++		otto_l3_remove(priv);
++		return dev_err_probe(dev, err, "Failed to register inet6addr notifier\n");
++	}
++#endif
++
+ 	if (priv->pie && priv->pie->gate_rules) {
+ 		ctrl->sw_nb.notifier_call = otto_l3_switchdev_blocking_notifier;
+ 		err = register_switchdev_blocking_notifier(&ctrl->sw_nb);
+@@ -6775,6 +7082,26 @@ int otto_l3_probe(struct device *dev, struct otto_
+ 		}
+ 	}
+ 
++	/* Before the FIB notifier, so that no route forwards in hardware while
++	 * the kernel would not forward. Without the socket the driver cannot
++	 * follow the sysctls, and keeps all forwarding in software.
++	 */
++	err = otto_l3_netconf_open(ctrl);
++	if (err) {
++		dev_err(dev, "cannot follow the forwarding sysctls (%d), forwarding stays in software\n",
++			err);
++		ctrl->v4_sysctl_off = ctrl->v6_sysctl_off = true;
++		ctrl->v4_fwd_off = ctrl->v6_fwd_off = true;
++	} else {
++		/* A message since the bind could not queue the work yet */
++		enable_and_queue_work(priv->wq, &ctrl->fwd_work);
++		rtnl_lock();
++		mutex_lock(&ctrl->resource_lock);
++		otto_l3_sysctl_check(ctrl);
++		mutex_unlock(&ctrl->resource_lock);
++		rtnl_unlock();
++	}
++
+ 	/*
+ 	 * Register Forwarding Information Base notifier to offload routes where possible. Only
+ 	 * FIBs pointing to our own netdevs are programmed into the device.
+@@ -6788,6 +7115,7 @@ int otto_l3_probe(struct device *dev, struct otto_
+ 		}
+ 		err = otto_l3_replay_end(ctrl);
+ 	}
++	queue_work(priv->wq, &ctrl->fwd_report_work);
+ 	if (err)
+ 		otto_l3_resync_request(ctrl, 0);
+ 
+Index: otto_l3.h
+===================================================================
+--- otto_l3.h	(revision 67081)
++++ otto_l3.h	(working copy)
+@@ -13,6 +13,7 @@
+ #include "otto_dsa.h"
+ 
+ struct seq_file;
++struct socket;
+ 
+ #define MAX_SMACS 64
+ #define MAX_DMACS 2048
+@@ -207,6 +208,7 @@ struct otto_l3_ctrl {
+ 	struct notifier_block fib_nb;
+ 	struct notifier_block ne_nb;
+ 	struct notifier_block nd_nb;
++	struct notifier_block inet6addr_nb;	/* addresses come and go: disable_ipv6 */
+ 	struct notifier_block sw_nb;	/* VLANs of bridges themselves, for the tag gate */
+ 	struct delayed_work resync_work;
+ 	unsigned int resync_delay;
+@@ -249,8 +251,16 @@ struct otto_l3_ctrl {
+ 	unsigned int switch_mac_refs[MAX_SWITCH_MACS];	/* routes holding each */
+ 	DECLARE_BITMAP(router_mac_bm, MAX_ROUTER_MACS);	/* entries written here */
+ 	bool prefix_rows_stale;	/* a move failed, the rows are not where we say */
+-	bool v4_fwd_off;	/* policy rules keep IPv4 forwarding in software */
+-	bool v6_fwd_off;	/* policy rules keep IPv6 forwarding in software */
++	bool v4_fwd_off;	/* IPv4 forwarding stays in software */
++	bool v6_fwd_off;	/* IPv6 forwarding stays in software */
++	bool v4_rules_off;	/* because of the policy rules */
++	bool v6_rules_off;
++	bool fwd_reported;	/* otto_l3_fwd_apply() logs changes from here on */
++	struct work_struct fwd_report_work;	/* logs the state once at probe */
++	bool v4_sysctl_off;	/* because of the forwarding sysctls */
++	bool v6_sysctl_off;
++	struct socket *netconf_sock;	/* tells of netconf changes */
++	struct work_struct fwd_work;	/* reads the forwarding sysctls again */
+ 	bool fasttrack;	/* only flowtable rules may forward in hardware */
+ 	/* Shared FIB/flow resources. Lock order: RTNL -> resources -> registers. */
+ 	struct mutex resource_lock;
+Index: otto_qos.c
+===================================================================
+--- otto_qos.c	(revision 67078)
++++ otto_qos.c	(working copy)
+@@ -59,6 +59,12 @@
+ #define RTL838X_SCHED_P_TYPE_CTRL(p)		(0xC04C + (((p) << 7)))
+ #define RTL838X_SCHED_LB_CTRL(p)		(0xC004 + (((p) << 7)))
+ #define RTL838X_FC_P_EGR_DROP_CTRL(p)		(0x6B1C + (((p) << 2)))
++#define RTL838X_FC_P_EGR_THR(p)			(0xB7F0 + (((p) >> 4) << 2))
++#define   RTL838X_FC_P_EGR_THR_SET(p, set)	((set) << (((p) & 0xf) << 1))
++/* Two queues in each word, the first word has queues 7 and 6 */
++#define RTL838X_FC_Q_EGR_DROP_THR(set, q)	(0xB808 + ((set) << 4) + (((7 - (q)) >> 1) << 2))
++#define   RTL838X_FC_Q_EGR_DROP_THR_ODD		GENMASK(26, 16)
++#define   RTL838X_FC_Q_EGR_DROP_THR_EVEN	GENMASK(10, 0)
+ 
+ #define RTL930X_PRI_SEL_TBL_CTRL(group)		(0x9B28 + ((group) * 4))
+ #define RTL931X_PRI_SEL_TBL_CTRL(group)		(0x9074 + ((group) * 8))
+@@ -431,6 +437,28 @@ out:
+ 		dev_err(priv->dev, "Failed to set queue weights on port %d: %d\n", port, err);
+ }
+ 
++/* Under congestion every queue loses what exceeds its threshold. The default of 36
++ * pages suits 28 ports with one busy queue each: 28 * 36 is about the upper global
++ * threshold of 984. With fewer ports each queue can have more, up to 123 pages: then
++ * all eight queues of a single port still fit into the 984.
++ */
++static void otto_qos_838x_set_fc_thresholds(struct otto_dsa_priv *priv)
++{
++	u32 thr = max(984 / max(otto_dsa_num_user_ports(priv), 8), 36);
++	int cpu_port = priv->r->cpu_port;
++
++	for (int q = 0; q < MAX_PRIOS; q += 2)
++		regmap_update_bits(priv->map, RTL838X_FC_Q_EGR_DROP_THR(0, q),
++				   RTL838X_FC_Q_EGR_DROP_THR_ODD | RTL838X_FC_Q_EGR_DROP_THR_EVEN,
++				   FIELD_PREP(RTL838X_FC_Q_EGR_DROP_THR_ODD, thr) |
++				   FIELD_PREP(RTL838X_FC_Q_EGR_DROP_THR_EVEN, thr));
++
++	/* The CPU port drops by its threshold at any time: set 1 keeps the default for it */
++	regmap_update_bits(priv->map, RTL838X_FC_P_EGR_THR(cpu_port),
++			   RTL838X_FC_P_EGR_THR_SET(cpu_port, 3),
++			   RTL838X_FC_P_EGR_THR_SET(cpu_port, 1));
++}
++
+ static void otto_qos_838x_init(struct otto_dsa_priv *priv)
+ {
+ 	u32 v = 0;
+@@ -482,6 +510,8 @@ static void otto_qos_838x_init(struct otto_dsa_pri
+ 		regmap_write_bits(priv->map, RTL838X_SCHED_LB_CTRL(i), BIT(8), BIT(8));
+ 	}
+ 
++	otto_qos_838x_set_fc_thresholds(priv);
++
+ 	/* Enable egress drop allways on */
+ 	regmap_write_bits(priv->map, RTL838X_FC_P_EGR_DROP_CTRL(priv->r->cpu_port),
+ 			  BIT(11), BIT(11));
+@@ -616,20 +646,15 @@ static void otto_qos_930x_set_scheduling_queue_wei
+ static void otto_qos_930x_set_fc_thresholds(struct otto_dsa_priv *priv)
+ {
+ 	u32 mask = RTL930X_FC_GLB_THR_ON_MASK | RTL930X_FC_GLB_THR_OFF_MASK;
+-	int num_user_ports = 0;
+-	struct dsa_port *dp;
+ 	bool few_ports;
+ 	u32 hi, lo;
+ 
+-	dsa_switch_for_each_user_port(dp, priv->ds)
+-		num_user_ports++;
+-
+ 	/* The vendor SDK sets these per board profile. Its 8x10G profile gives the global pool
+ 	 * more of the packet buffer than its 24G+4x10G and 24x2.5G+2x10G profiles, as fewer
+ 	 * ports need less reserve. Take the 8x10G values for up to 8 user ports and the values
+ 	 * the larger profiles share otherwise.
+ 	 */
+-	few_ports = num_user_ports <= 8;
++	few_ports = otto_dsa_num_user_ports(priv) <= 8;
+ 
+ 	hi = FIELD_PREP(RTL930X_FC_GLB_THR_ON_MASK, few_ports ? 0xa20 : 0x890) |
+ 	     FIELD_PREP(RTL930X_FC_GLB_THR_OFF_MASK, few_ports ? 0x9d0 : 0x778);
+Index: otto_rtl838x.c
+===================================================================
+--- otto_rtl838x.c	(revision 67081)
++++ otto_rtl838x.c	(working copy)
+@@ -17,14 +17,11 @@
+ #include "otto_dsa.h"
+ #include "otto_stats.h"
+ #include "otto_vlan.h"
++#include "otto_rma.h"
+ #include "otto_stp.h"
+ 
+ #define RTL838X_PORT_ISO_CTRL(port)		(0x4100 + ((port) << 2))
+ 
+-/* 802.1X */
+-#define RTL838X_RMA_BPDU_FLD_PMSK		(0x4348)
+-
+-#define RTL838X_SPCL_TRAP_EAPOL_CTRL		(0x6988)
+ #define RTL838X_VLAN_PORT_AFT			(0x3A00)
+ 
+ /* Switch interrupts */
+@@ -33,12 +30,6 @@
+ #define RTL838X_ISR_GLB_SRC			(0x1148)
+ #define RTL838X_ISR_PORT_LINK_STS_CHG		(0x114C)
+ 
+-#define RTL838X_RMA_BPDU_CTRL			(0x4330)
+-
+-#define RTL838X_RMA_PTP_CTRL			(0x4338)
+-
+-#define RTL838X_RMA_LLDP_CTRL			(0x4340)
+-
+ static u32 rtl838x_read_debug_reg(struct otto_dsa_priv *priv, u32 reg)
+ {
+ 	u32 val;
+@@ -86,31 +77,6 @@ static void rtl838x_traffic_disable(struct otto_ds
+ 	regmap_write_bits(priv->map, rtl838x_port_iso_ctrl(source), BIT(dest), 0);
+ }
+ 
+-static void rtl838x_set_receive_management_action(struct otto_dsa_priv *priv,
+-						int port, rma_ctrl_t type,
+-						action_type_t action)
+-{
+-	switch (type) {
+-	case BPDU:
+-		regmap_write_bits(priv->map, RTL838X_RMA_BPDU_CTRL + ((port >> 4) << 2),
+-				  GENMASK(1, 0) << ((port & 0xf) << 1),
+-				  (u32)(action & 0x3) << ((port & 0xf) << 1));
+-		break;
+-	case PTP:
+-		regmap_write_bits(priv->map, RTL838X_RMA_PTP_CTRL + ((port >> 4) << 2),
+-				  GENMASK(1, 0) << ((port & 0xf) << 1),
+-				  (u32)(action & 0x3) << ((port & 0xf) << 1));
+-		break;
+-	case LLDP:
+-		regmap_write_bits(priv->map, RTL838X_RMA_LLDP_CTRL + ((port >> 4) << 2),
+-				  GENMASK(1, 0) << ((port & 0xf) << 1),
+-				  (u32)(action & 0x3) << ((port & 0xf) << 1));
+-		break;
+-	default:
+-		break;
+-	}
+-}
+-
+ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
+ 	.switch_ops = &rtldsa_83xx_switch_ops,
+ 	.cpu_port = RTL838X_CPU_PORT,
+@@ -139,6 +105,7 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
+ 	.pie = &otto_pie_838x_cfg,
+ 	.qos = &otto_qos_838x_cfg,
+ 	.stats = &otto_stats_838x_cfg,
++	.rma = &otto_rma_838x_cfg,
+ 	.stp = &otto_stp_838x_cfg,
+ 	.print_matrix = rtldsa_838x_print_matrix,
+ 	.vlan_port_keep_tag_set = otto_vlan_838x_port_keep_tag_set,
+@@ -146,7 +113,4 @@ const struct otto_dsa_cfg otto_dsa_838x_cfg = {
+ 	.vlan_port_tag_ctrl = RTL838X_VLAN_PORT_TAG_STS_CTRL_BASE,
+ 	.vlan_port_tag_keep = RTL838X_VLAN_PORT_TAG_KEEP,
+ 	.vlan_port_pvid_set = otto_vlan_838x_port_pvid_set,
+-	.rma_bpdu_fld_pmask = RTL838X_RMA_BPDU_FLD_PMSK,
+-	.spcl_trap_eapol_ctrl = RTL838X_SPCL_TRAP_EAPOL_CTRL,
+-	.set_receive_management_action = rtl838x_set_receive_management_action,
+ };
+Index: otto_rtl839x.c
+===================================================================
+--- otto_rtl839x.c	(revision 67081)
++++ otto_rtl839x.c	(working copy)
+@@ -14,13 +14,11 @@
+ #include "otto_dsa.h"
+ #include "otto_stats.h"
+ #include "otto_vlan.h"
++#include "otto_rma.h"
+ #include "otto_stp.h"
+ 
+ #define RTL839X_PORT_ISO_CTRL(port)		(0x1400 + ((port) << 3))
+ 
+-#define RTL839X_RMA_BPDU_FLD_PMSK		(0x125C)
+-
+-#define RTL839X_SPCL_TRAP_EAPOL_CTRL		(0x105C)
+ #define RTL839X_VLAN_PORT_AFT			(0x2600)
+ 
+ #define RTL839X_IMR_GLB				(0x0064)
+@@ -28,12 +26,6 @@
+ #define RTL839X_ISR_GLB_SRC			(0x009c)
+ #define RTL839X_ISR_PORT_LINK_STS_CHG		(0x00a0)
+ 
+-#define RTL839X_RMA_BPDU_CTRL			(0x122C)
+-
+-#define RTL839X_RMA_PTP_CTRL			(0x123C)
+-
+-#define RTL839X_RMA_LLDP_CTRL			(0x124C)
+-
+ static u64 rtl839x_read_debug_matrix(struct otto_dsa_priv *priv, int port)
+ {
+ 	u32 v[2];
+@@ -91,31 +83,6 @@ static void rtl839x_traffic_disable(struct otto_ds
+ 	regmap_write_bits(priv->map, reg + 4, lower_32_bits(mask), 0);
+ }
+ 
+-static void rtl839x_set_receive_management_action(struct otto_dsa_priv *priv,
+-						int port, rma_ctrl_t type,
+-						action_type_t action)
+-{
+-	switch (type) {
+-	case BPDU:
+-		regmap_write_bits(priv->map, RTL839X_RMA_BPDU_CTRL + ((port >> 4) << 2),
+-				  GENMASK(1, 0) << ((port & 0xf) << 1),
+-				  (u32)(action & 0x3) << ((port & 0xf) << 1));
+-		break;
+-	case PTP:
+-		regmap_write_bits(priv->map, RTL839X_RMA_PTP_CTRL + ((port >> 4) << 2),
+-				  GENMASK(1, 0) << ((port & 0xf) << 1),
+-				  (u32)(action & 0x3) << ((port & 0xf) << 1));
+-		break;
+-	case LLDP:
+-		regmap_write_bits(priv->map, RTL839X_RMA_LLDP_CTRL + ((port >> 4) << 2),
+-				  GENMASK(1, 0) << ((port & 0xf) << 1),
+-				  (u32)(action & 0x3) << ((port & 0xf) << 1));
+-		break;
+-	default:
+-		break;
+-	}
+-}
+-
+ const struct otto_dsa_cfg otto_dsa_839x_cfg = {
+ 	.switch_ops = &rtldsa_83xx_switch_ops,
+ 	.cpu_port = RTL839X_CPU_PORT,
+@@ -148,9 +115,7 @@ const struct otto_dsa_cfg otto_dsa_839x_cfg = {
+ 	.pie = &otto_pie_839x_cfg,
+ 	.qos = &otto_qos_839x_cfg,
+ 	.stats = &otto_stats_839x_cfg,
++	.rma = &otto_rma_839x_cfg,
+ 	.stp = &otto_stp_839x_cfg,
+ 	.print_matrix = rtldsa_839x_print_matrix,
+-	.rma_bpdu_fld_pmask = RTL839X_RMA_BPDU_FLD_PMSK,
+-	.spcl_trap_eapol_ctrl = RTL839X_SPCL_TRAP_EAPOL_CTRL,
+-	.set_receive_management_action = rtl839x_set_receive_management_action,
+ };
+Index: otto_rtl930x.c
+===================================================================
+--- otto_rtl930x.c	(revision 67081)
++++ otto_rtl930x.c	(working copy)
+@@ -18,6 +18,7 @@
+ #include "otto_storm.h"
+ #include "otto_tc.h"
+ #include "otto_vlan.h"
++#include "otto_rma.h"
+ #include "otto_stp.h"
+ 
+ #define RTL930X_VLAN_PORT_AFT			(0x8260)
+@@ -24,22 +25,11 @@
+ 
+ #define RTL930X_SFLOW_CTRL			(0xBEA0)
+ 
+-#define RTL930X_RMA_BPDU_FLD_PMSK		(0x9F18)
+-
+ #define RTL930X_IMR_GLB				(0xC628)
+ #define RTL930X_IMR_PORT_LINK_STS_CHG		(0xC62C)
+ #define RTL930X_ISR_GLB				(0xC658)
+ #define RTL930X_ISR_PORT_LINK_STS_CHG		(0xC660)
+ 
+-#define RTL930X_RMA_BPDU_CTRL			(0x9E7C)
+-
+-#define RTL930X_RMA_PTP_CTRL			(0x9E88)
+-
+-#define RTL930X_RMA_LLDP_CTRL			(0x9EFC)
+-
+-#define RTL930X_RMA_EAPOL_CTRL			(0x9F08)
+-#define RTL930X_SPCL_TRAP_PORT_CTRL		(0xA1A0)
+-
+ static void rtldsa_930x_print_matrix(struct otto_dsa_priv *priv)
+ {
+ 	int tbl = otto_table_acquire(RTL9300_TBL_PORT_ISO_CTRL);
+@@ -52,91 +42,6 @@ static void rtldsa_930x_print_matrix(struct otto_d
+ 	otto_table_release(tbl);
+ }
+ 
+-static void rtldsa_930x_set_receive_management_action(struct otto_dsa_priv *priv,
+-						int port, rma_ctrl_t type,
+-						action_type_t action)
+-{
+-	u32 shift;
+-	u32 value;
+-	u32 reg;
+-
+-	/* hack for value mapping */
+-	if (type == GRATARP && action == COPY2CPU)
+-		action = TRAP2MASTERCPU;
+-
+-	/* PTP doesn't allow to flood to all ports */
+-	if (action == FLOODALL &&
+-	    (type == PTP || type == PTP_UDP || type == PTP_ETH2)) {
+-		pr_warn("%s: Port flooding not supported for PTP\n", __func__);
+-		return;
+-	}
+-
+-	switch (action) {
+-	case FORWARD:
+-		value = 0;
+-		break;
+-	case DROP:
+-		value = 1;
+-		break;
+-	case TRAP2CPU:
+-		value = 2;
+-		break;
+-	case TRAP2MASTERCPU:
+-		value = 3;
+-		break;
+-	case FLOODALL:
+-		value = 4;
+-		break;
+-	default:
+-		return;
+-	}
+-
+-	switch (type) {
+-	case BPDU:
+-		reg = RTL930X_RMA_BPDU_CTRL + (port / 10) * 4;
+-		shift = (port % 10) * 3;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 2, shift), value << shift);
+-		break;
+-	case PTP:
+-		reg = RTL930X_RMA_PTP_CTRL + port * 4;
+-
+-		/* udp */
+-		regmap_write_bits(priv->map, reg, GENMASK(3, 2), value << 2);
+-
+-		/* eth2 */
+-		regmap_write_bits(priv->map, reg, GENMASK(1, 0), value);
+-		break;
+-	case PTP_UDP:
+-		reg = RTL930X_RMA_PTP_CTRL + port * 4;
+-		regmap_write_bits(priv->map, reg, GENMASK(3, 2), value << 2);
+-		break;
+-	case PTP_ETH2:
+-		reg = RTL930X_RMA_PTP_CTRL + port * 4;
+-		regmap_write_bits(priv->map, reg, GENMASK(1, 0), value);
+-		break;
+-	case LLDP:
+-		reg = RTL930X_RMA_LLDP_CTRL + (port / 10) * 4;
+-		shift = (port % 10) * 3;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 2, shift), value << shift);
+-		break;
+-	case EAPOL:
+-		reg = RTL930X_RMA_EAPOL_CTRL + (port / 10) * 4;
+-		shift = (port % 10) * 3;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 2, shift), value << shift);
+-		break;
+-	case GRATARP:
+-		/* The two-bit action field cannot encode FLOODALL (4). */
+-		if (value > 3) {
+-			pr_warn("%s: Port flooding not supported for GRATARP\n", __func__);
+-			return;
+-		}
+-		reg = RTL930X_SPCL_TRAP_PORT_CTRL + (port / 16) * 4;
+-		shift = (port % 16) * 2;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 1, shift), value << shift);
+-		break;
+-	}
+-}
+-
+ /* Enable traffic between a source port and a destination port matrix */
+ static void rtl930x_traffic_set(struct otto_dsa_priv *priv, int source, u64 dest_matrix)
+ {
+@@ -235,6 +140,7 @@ const struct otto_dsa_cfg otto_dsa_930x_cfg = {
+ 	.qos = &otto_qos_930x_cfg,
+ 	.stats = &otto_stats_930x_cfg,
+ 	.storm = &otto_storm_930x_cfg,
++	.rma = &otto_rma_930x_cfg,
+ 	.stp = &otto_stp_930x_cfg,
+ 	.port_rate_police_add = otto_tc_930x_port_rate_police_add,
+ 	.port_rate_police_del = otto_tc_930x_port_rate_police_del,
+@@ -243,8 +149,6 @@ const struct otto_dsa_cfg otto_dsa_930x_cfg = {
+ 	.vlan_port_tag_ctrl = RTL930X_VLAN_PORT_TAG_STS_CTRL_BASE,
+ 	.vlan_port_tag_keep = RTL930X_VLAN_PORT_TAG_KEEP,
+ 	.vlan_port_pvid_set = otto_vlan_930x_port_pvid_set,
+-	.rma_bpdu_fld_pmask = RTL930X_RMA_BPDU_FLD_PMSK,
+-	.set_receive_management_action = rtldsa_930x_set_receive_management_action,
+ 	.tc_egress_shaper_set = otto_tc_930x_egress_shaper_set,
+ 	.tc_max_burst = U16_MAX - RTL930X_MAX_FRAME,
+ 	.sflow_ctrl = RTL930X_SFLOW_CTRL,
+Index: otto_rtl931x.c
+===================================================================
+--- otto_rtl931x.c	(revision 67081)
++++ otto_rtl931x.c	(working copy)
+@@ -15,10 +15,9 @@
+ #include "otto_stats.h"
+ #include "otto_tc.h"
+ #include "otto_vlan.h"
++#include "otto_rma.h"
+ #include "otto_stp.h"
+ 
+-#define RTL931X_RMA_BPDU_FLD_PMSK		(0x8950)
+-
+ #define RTL931X_VLAN_PORT_AFT			(0x9400)
+ 
+ #define RTL931X_SFLOW_CTRL			(0x8400)
+@@ -28,15 +27,6 @@
+ #define RTL931X_ISR_GLB_SRC			(0x12B4)
+ #define RTL931X_ISR_PORT_LINK_STS_CHG		(0x12B8)
+ 
+-#define RTL931X_RMA_BPDU_CTRL			(0x881C)
+-
+-#define RTL931X_RMA_PTP_CTRL			(0x8834)
+-
+-#define RTL931X_RMA_LLDP_CTRL			(0x8918)
+-
+-#define RTL931X_RMA_EAPOL_CTRL			(0x8930)
+-#define RTL931X_TRAP_ARP_GRAT_PORT_ACT		(0x8C04)
+-
+ static void rtldsa_931x_print_matrix(struct otto_dsa_priv *priv)
+ {
+ 	int tbl = otto_table_acquire(RTL9310_TBL_PORT_ISO_CTRL);
+@@ -49,89 +39,6 @@ static void rtldsa_931x_print_matrix(struct otto_d
+ 	otto_table_release(tbl);
+ }
+ 
+-static void rtldsa_931x_set_receive_management_action(struct otto_dsa_priv *priv,
+-						int port, rma_ctrl_t type,
+-						action_type_t action)
+-{
+-	u32 shift;
+-	u32 value;
+-	u32 reg;
+-
+-	/* hack for value mapping */
+-	if (type == GRATARP && action == COPY2CPU)
+-		action = TRAP2MASTERCPU;
+-
+-	/* PTP doesn't allow to flood to all ports */
+-	if (action == FLOODALL &&
+-	    (type == PTP || type == PTP_UDP || type == PTP_ETH2)) {
+-		pr_warn("%s: Port flooding not supported for PTP\n", __func__);
+-		return;
+-	}
+-
+-	switch (action) {
+-	case FORWARD:
+-		value = 0;
+-		break;
+-	case DROP:
+-		value = 1;
+-		break;
+-	case TRAP2CPU:
+-		value = 2;
+-		break;
+-	case TRAP2MASTERCPU:
+-		value = 3;
+-		break;
+-	case FLOODALL:
+-		value = 4;
+-		break;
+-	default:
+-		return;
+-	}
+-
+-	switch (type) {
+-	case BPDU:
+-		reg = RTL931X_RMA_BPDU_CTRL + (port / 10) * 4;
+-		shift = (port % 10) * 3;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 2, shift), value << shift);
+-		break;
+-	case PTP:
+-		reg = RTL931X_RMA_PTP_CTRL + port * 4;
+-
+-		/* udp */
+-		regmap_write_bits(priv->map, reg, GENMASK(3, 2), value << 2);
+-
+-		/* eth2 */
+-		regmap_write_bits(priv->map, reg, GENMASK(1, 0), value);
+-		break;
+-	case PTP_UDP:
+-		reg = RTL931X_RMA_PTP_CTRL + port * 4;
+-		regmap_write_bits(priv->map, reg, GENMASK(3, 2), value << 2);
+-		break;
+-	case PTP_ETH2:
+-		reg = RTL931X_RMA_PTP_CTRL + port * 4;
+-		regmap_write_bits(priv->map, reg, GENMASK(1, 0), value);
+-		break;
+-	case LLDP:
+-		reg = RTL931X_RMA_LLDP_CTRL + (port / 10) * 4;
+-		shift = (port % 10) * 3;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 2, shift), value << shift);
+-		break;
+-	case EAPOL:
+-		reg = RTL931X_RMA_EAPOL_CTRL + (port / 10) * 4;
+-		shift = (port % 10) * 3;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 2, shift), value << shift);
+-		break;
+-	case GRATARP:
+-		/* The two-bit action field cannot encode FLOODALL (4). */
+-		if (value > 3)
+-			return;
+-		reg = RTL931X_TRAP_ARP_GRAT_PORT_ACT + (port / 16) * 4;
+-		shift = (port % 16) * 2;
+-		regmap_write_bits(priv->map, reg, GENMASK(shift + 1, shift), value << shift);
+-		break;
+-	}
+-}
+-
+ /* Enable traffic between a source port and a destination port matrix */
+ static void rtl931x_traffic_set(struct otto_dsa_priv *priv, int source, u64 dest_matrix)
+ {
+@@ -192,6 +99,7 @@ const struct otto_dsa_cfg otto_dsa_931x_cfg = {
+ 	.pie = &otto_pie_931x_cfg,
+ 	.qos = &otto_qos_931x_cfg,
+ 	.stats = &otto_stats_931x_cfg,
++	.rma = &otto_rma_931x_cfg,
+ 	.stp = &otto_stp_931x_cfg,
+ 	.port_rate_police_add = otto_tc_931x_port_rate_police_add,
+ 	.port_rate_police_del = otto_tc_931x_port_rate_police_del,
+@@ -200,9 +108,7 @@ const struct otto_dsa_cfg otto_dsa_931x_cfg = {
+ 	.vlan_port_tag_ctrl = RTL931X_VLAN_PORT_TAG_CTRL_BASE,
+ 	.vlan_port_tag_keep = RTL931X_VLAN_PORT_TAG_KEEP,
+ 	.vlan_port_pvid_set = otto_vlan_931x_port_pvid_set,
+-	.rma_bpdu_fld_pmask = RTL931X_RMA_BPDU_FLD_PMSK,
+ 	.vlan_set_egr_filter = otto_vlan_931x_set_egr_filter,
+-	.set_receive_management_action = rtldsa_931x_set_receive_management_action,
+ 	.tc_egress_shaper_set = otto_tc_931x_egress_shaper_set,
+ 	.tc_max_burst = U16_MAX,
+ 	.sflow_ctrl = RTL931X_SFLOW_CTRL,
+Index: otto_stp.c
+===================================================================
+--- otto_stp.c	(revision 67081)
++++ otto_stp.c	(working copy)
+@@ -336,7 +336,7 @@ static int otto_stp_slot_recycle(struct otto_dsa_p
+ 
+ static void otto_stp_slot_release(struct kref *ref)
+ {
+-	struct rtldsa_mst *slot = container_of(ref, struct rtldsa_mst, refcount);
++	struct otto_stp_mst *slot = container_of(ref, struct otto_stp_mst, refcount);
+ 
+ 	slot->msti = 0;
+ }
+Index: otto_stp.h
+===================================================================
+--- otto_stp.h	(revision 67078)
++++ otto_stp.h	(working copy)
+@@ -26,7 +26,7 @@ extern const struct otto_stp_cfg otto_stp_930x_cfg
+ extern const struct otto_stp_cfg otto_stp_931x_cfg;
+ 
+ /* OTTO_DSA_MAX_PORTS comes from otto_dsa.h, which defines it before including this file */
+-struct rtldsa_mst {
++struct otto_stp_mst {
+ 	/** @msti: MSTI mapped to this slot. 0 == unused */
+ 	u16 msti;
+ 
