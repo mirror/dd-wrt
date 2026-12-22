@@ -1594,6 +1594,7 @@ static struct ctl_table nss_bridge_mgr_table[] = {
 		.mode           = 0644,
 		.proc_handler   = &nss_bridge_mgr_wan_intf_del_handler,
 	},
+	{ .procname = NULL }
 };
 #endif
 /*

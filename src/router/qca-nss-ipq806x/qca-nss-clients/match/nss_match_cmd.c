@@ -689,6 +689,7 @@ static struct ctl_table nss_match_table[] = {
 		.mode			= 0400,
 		.proc_handler		= &nss_match_cmd_procfs_read_help,
 	},
+	{ .procname = NULL }
 };
 
 static struct ctl_table_header *nss_match_ctl_header;

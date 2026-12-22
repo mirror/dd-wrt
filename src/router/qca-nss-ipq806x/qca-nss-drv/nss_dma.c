@@ -375,6 +375,7 @@ static struct ctl_table nss_dma_table[] = {
 		.mode		= 0644,
 		.proc_handler	= proc_dointvec,
 	},
+	{ .procname = NULL }
 };
 
 static struct ctl_table_header *nss_dma_header;

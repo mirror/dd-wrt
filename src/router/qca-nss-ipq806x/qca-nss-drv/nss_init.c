@@ -503,6 +503,7 @@ static struct ctl_table nss_skb_reuse_table[] = {
 		.mode			= 0644,
 		.proc_handler	= &nss_max_reuse_handler,
 	},
+	{ .procname = NULL }
 };
 #endif
 
@@ -539,6 +540,7 @@ static struct ctl_table nss_freq_table[] = {
 		.mode			= 0644,
 		.proc_handler	= &nss_get_average_inst_handler,
 	},
+	{ .procname = NULL }
 };
 #endif
 
@@ -587,6 +589,7 @@ static struct ctl_table nss_general_table[] = {
 		.mode                   = 0644,
 		.proc_handler           = &nss_paged_mode_handler,
 	},
+	{ .procname = NULL }
 };
 
 static struct ctl_table_header *nss_clock_header;

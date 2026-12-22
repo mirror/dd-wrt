@@ -980,6 +980,7 @@ static struct ctl_table nss_connmgr_l2tpv2_table[] = {
 		.mode		= 0644,
 		.proc_handler	= &nss_connmgr_l2tpv2_proc_handler,
 	},
+	{ .procname = NULL }
 };
 
 /*
@@ -991,6 +992,7 @@ static struct ctl_table nss_connmgr_l2tpv2_dir[] = {
 		.mode			= 0555,
 		.child			= nss_connmgr_l2tpv2_table,
 	},
+	{ .procname = NULL }
 };
 
 /*
@@ -1002,6 +1004,7 @@ static struct ctl_table nss_connmgr_l2tpv2_sysroot[] = {
 		.mode			= 0555,
 		.child			= nss_connmgr_l2tpv2_dir,
 	},
+	{ .procname = NULL }
 };
 #endif
 

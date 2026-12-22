@@ -85,6 +85,7 @@ static struct ctl_table nss_stats_table[] = {
 		.mode			= 0644,
 		.proc_handler		= &nss_stats_nonzero_handler,
 	},
+	{ .procname = NULL }
 };
 
 static struct ctl_table_header *nss_stats_header;
