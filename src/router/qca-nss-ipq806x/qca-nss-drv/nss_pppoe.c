@@ -350,7 +350,6 @@ static struct ctl_table nss_pppoe_table[] = {
 		.mode                   = 0644,
 		.proc_handler           = &nss_pppoe_br_accel_mode_handler,
 	},
-	{ }
 };
 
 static struct ctl_table_header *nss_pppoe_header;

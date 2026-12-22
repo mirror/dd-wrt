@@ -1742,7 +1742,6 @@ static struct ctl_table nss_n2h_table_single_core[] = {
 		.proc_handler	= &nss_n2h_get_qos_mem_size_cfg_handler,
 	},
 
-	{ }
 };
 
 static struct ctl_table nss_n2h_table_multi_core[] = {
@@ -1901,8 +1900,7 @@ static struct ctl_table nss_n2h_table_multi_core[] = {
 		.mode			= 0644,
 		.proc_handler	= &nss_n2h_get_qos_mem_size_cfg_handler,
 	},
-	{ }
-};
+}
 
 static struct ctl_table_header *nss_n2h_header;
 

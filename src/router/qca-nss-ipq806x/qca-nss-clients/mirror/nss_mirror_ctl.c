@@ -915,7 +915,6 @@ static struct ctl_table nss_mirror_table[] = {
 		.mode		= 0644,
 		.proc_handler	= &nss_mirror_ctl_config_handler,
 	},
-	{ }
 };
 
 /*

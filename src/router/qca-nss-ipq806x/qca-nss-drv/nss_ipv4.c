@@ -709,7 +709,6 @@ static struct ctl_table nss_ipv4_table[] = {
 		.mode		= 0644,
 		.proc_handler	= &nss_ipv4_dscp_map_cfg_handler,
 	},
-	{ }
 };
 
 static struct ctl_table_header *nss_ipv4_header;

@@ -330,7 +330,6 @@ static struct ctl_table nss_project_table[] = {
 		.mode			= 0644,
 		.proc_handler		= &nss_project_wt_stats_handler,
 	},
-	{ }
 };
 
 static struct ctl_table_header *nss_project_header;

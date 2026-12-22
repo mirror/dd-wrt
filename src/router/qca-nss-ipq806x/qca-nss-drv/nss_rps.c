@@ -574,7 +574,6 @@ static struct ctl_table nss_rps_table[] = {
 		.mode		= 0644,
 		.proc_handler	= &nss_rps_pri_map_cfg_handler,
 	},
-	{ }
 };
 
 static struct ctl_table_header *nss_rps_header;

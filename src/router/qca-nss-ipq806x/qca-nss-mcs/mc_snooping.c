@@ -28,7 +28,7 @@
 #include <linux/etherdevice.h>
 #include <linux/rculist.h>
 #include <linux/timer.h>
-#include <asm/unaligned.h>
+#include <linux/unaligned.h>
 #include <asm/atomic.h>
 #include <linux/random.h>
 #include <net/ip.h>

@@ -446,7 +446,6 @@ static struct ctl_table nss_tunipip6_table[] = {
 		.mode			= 0400,
 		.proc_handler		= &nss_tunipip6_cmd_procfs_read_help,
 	},
-	{ }
 };
 
 static struct ctl_table_header *nss_tunipip6_ctl_header;

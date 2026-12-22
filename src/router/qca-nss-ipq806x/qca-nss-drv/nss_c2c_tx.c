@@ -331,7 +331,6 @@ static struct ctl_table nss_c2c_tx_table[] = {
 		.mode		= 0644,
 		.proc_handler	= &nss_c2c_tx_performance_test_handler,
 	},
-	{ }
 };
 
 static struct ctl_table_header *nss_c2c_tx_header;

@@ -780,7 +780,6 @@ static struct ctl_table nss_ppe_vp_table[] = {
 		.mode           = 0644,
 		.proc_handler   = &nss_ppe_vp_destroy_handler,
 	},
-	{ }
 };
 
 static struct ctl_table_header *nss_ppe_vp_procfs_header;
