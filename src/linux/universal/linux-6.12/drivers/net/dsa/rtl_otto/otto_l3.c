@@ -10,9 +10,9 @@
  * The driver follows the kernel's routes through the FIB notifier and its
  * neighbours through the netevent notifier, and mirrors the routes whose
  * gateway sits behind a switch port into the switch, which then routes their
- * packets without the CPU. For a directly connected IPv6 unicast /128 the
- * destination itself serves as the gateway. Only the local and main tables
- * are taken.
+ * packets without the CPU. A directly connected IPv6 unicast /128, and
+ * on RTL838x and RTL839x also an IPv4 unicast /32, can use the destination
+ * itself as the next hop. Only the local and main tables are taken.
  *
  * Hardware logic. The families route in one of two ways (use_l3_tables in
  * struct otto_l3_config):
@@ -390,44 +390,6 @@ static void otto_l3_fib_failed(struct otto_l3_ctrl *ctrl, u8 type)
 		otto_l3_resync_request(ctrl, HZ);
 }
 
-/* The port isolation mask of an RTL838x or RTL839x applies to frames routed in
- * hardware as well, and nothing lets a route bypass it (RTL930x has
- * PORT_ISO_RESTRICT_ROUTE_CTRL for that). A frame routed out of @port from a
- * port whose mask does not hold it is dropped: a port outside its bridge, or
- * an isolated port when @port is isolated too, otto_dsa_update_port_member().
- * The switch moves a learnt gateway to another port of its bridge without the
- * driver hearing of it, so for a bridge port this holds for all enabled ports
- * of the bridge. A port that is not enabled receives nothing and is left out.
- */
-static u64 otto_l3_83xx_ingress_blocked(struct otto_dsa_priv *priv, int port)
-{
-	const struct net_device *br = NULL;
-	struct dsa_port *dp;
-	u64 targets = BIT_ULL(port);
-	u64 blocked = 0;
-
-	/* The masks change under reg_mutex, and a u64 is two loads on these CPUs */
-	guard(mutex)(&priv->reg_mutex);
-
-	if (port < priv->ds->num_ports)
-		br = priv->ports[port].bridge_dev;
-	if (br)
-		dsa_switch_for_each_user_port(dp, priv->ds)
-			if (priv->ports[dp->index].enable &&
-			    priv->ports[dp->index].bridge_dev == br)
-				targets |= BIT_ULL(dp->index);
-
-	dsa_switch_for_each_user_port(dp, priv->ds) {
-		struct otto_dsa_port *p = &priv->ports[dp->index];
-		u64 others = targets & ~BIT_ULL(dp->index);
-
-		if (p->enable && (p->pm & others) != others)
-			blocked |= BIT_ULL(dp->index);
-	}
-
-	return blocked;
-}
-
 /* Whether the destination of @inner lies inside the prefix of @outer */
 static bool otto_l3_83xx_dst_within(const struct pie_rule *outer, const struct pie_rule *inner)
 {
@@ -542,7 +504,7 @@ static int otto_l3_83xx_route_write(struct otto_l3_ctrl *ctrl, int idx, struct o
 			pr.fwd_act = PIE_ACT_ROUTE_UC;
 			pr.fwd_data = rt->nh.l2_id;
 			/* An SPM of 0 under the mask: the ingress port is not one of them */
-			pr.spm_m = otto_l3_83xx_ingress_blocked(priv, rt->nh.port);
+			pr.spm_m = otto_iso_83xx_ingress_blocked(priv, rt->nh.port);
 			if (!pr.spm_m)
 				trap = (struct pie_rule){};
 		} else {
@@ -3472,7 +3434,7 @@ static void otto_l3_isolation_work_do(struct work_struct *work)
 		}
 
 		if (r->ingress_blocked !=
-		    otto_l3_83xx_ingress_blocked(ctrl->priv, r->nh.port))
+		    otto_iso_83xx_ingress_blocked(ctrl->priv, r->nh.port))
 			err = otto_l3_route_rewrite(ctrl, r) ?: err;
 	}
 	mutex_unlock(&ctrl->resource_lock);
@@ -4333,6 +4295,31 @@ static struct otto_l3_route *otto_l3_fib_trap_v4(struct otto_l3_ctrl *ctrl,
 	return route;
 }
 
+/* A link-scope /32 has just one ARP neighbour. Keep connected prefixes,
+ * addresses of the switch and routes with their own MTU on the CPU. Only
+ * the PIE families use this path, leaving the RTL930x host table alone.
+ */
+static __be32 otto_l3_fib_v4_nexthop(const struct otto_l3_ctrl *ctrl,
+				      const struct fib_entry_notifier_info *info,
+				      const struct fib_nh *nh)
+{
+	__be32 dst = htonl(info->dst);
+
+	if (nh->fib_nh_gw_family || nh->fib_nh_gw4)
+		return nh->fib_nh_gw4;
+
+	if (ctrl->cfg->use_l3_tables || info->tb_id != RT_TABLE_MAIN ||
+	    info->type != RTN_UNICAST || info->dst_len != 32 ||
+	    info->fi->fib_scope != RT_SCOPE_LINK || info->fi->fib_mtu)
+		return 0;
+
+	if (ipv4_is_multicast(dst) || ipv4_is_lbcast(dst) ||
+	    ipv4_is_loopback(dst) || ipv4_is_linklocal_169(dst))
+		return 0;
+
+	return dst;
+}
+
 static void otto_l3_route_trap_new(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r)
 {
 	r->attr.valid = true;
@@ -4505,9 +4492,15 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 			goto out_free_rt;
 	}
 
-	/* We need to resolve the mac address of the GW */
-	if (nh->fib_nh_gw4)
-		otto_l3_port_gw_resolve(ctrl, route, ndev, &arp_tbl, &gw);
+	/* Publish a direct neighbour only after the trap is in place.
+	 * A failed placement or write must not let an ARP notification
+	 * turn this route into a forwarding entry.
+	 */
+	if (!nh->fib_nh_gw4 && route->row >= FIRST_PREFIX_ROW && !route->row_reserved)
+		route->gw_ip.s6_addr32[3] = otto_l3_fib_v4_nexthop(ctrl, info, nh);
+
+	if (route->gw_ip.s6_addr32[3])
+		otto_l3_port_gw_resolve(ctrl, route, ndev, &arp_tbl, &route->gw_ip);
 
 	return 0;
 
@@ -4561,13 +4554,23 @@ static bool otto_l3_fib_del_v4(struct otto_l3_ctrl *ctrl,
 		return true;
 	}
 
-	ipv6_addr_set_v4mapped(nh->fib_nh_gw4, &gw);
+	ipv6_addr_set_v4mapped(otto_l3_fib_v4_nexthop(ctrl, info, nh), &gw);
 
 	if (!route || !ipv6_addr_equal(&route->gw_ip, &gw)) {
 		dev_err(ctrl->dev, "no route %pI4/%d via %pI4\n",
-			&info->dst, info->dst_len, &nh->fib_nh_gw4);
+			&info->dst, info->dst_len, &gw.s6_addr32[3]);
 		return !route && (ctrl->prefix_full & FIB_GUARD_V4);
 	}
+
+	/* A direct /32 keeps the same next hop when it moves to another
+	 * device. Ignore a late delete for the old device.
+	 */
+	if (!nh->fib_nh_gw_family && route->gw_ifindex != nh->fib_nh_dev->ifindex) {
+		dev_dbg(ctrl->dev, "ignoring stale delete for %pI4/%d on ifindex %d\n",
+			&info->dst, info->dst_len, nh->fib_nh_dev->ifindex);
+		return false;
+	}
+
 	dev_dbg(ctrl->dev, "found a route with id %d, nh-id %d\n",
 		route->id, route->nh.id);
 
