@@ -103,12 +103,12 @@ static int hik_generic(const char *filename, const char *mem, size_t len)
 	lastevent = new;*/
 
 	if (filename && date && name && desc && addr) {
-		dd_loginfo("alarmserver", "Alarmserver: received event from %s", addr);
+		dd_loginfo("alarmserver", "Alarmserver: received %s event from %s", desc, addr);
 		sysprintf("%s \\\"%s\\\" \\\"%s\\\" \\\"%s\\\" \\\"%s\\\" \\\"%s\\\"", nvram_safe_get("alarmserver_cmd"), filename,
 			  date, addr, name, desc);
 		return 0;
 	} else if (date && name && desc && addr) {
-		dd_loginfo("alarmserver", "Alarmserver: received event from %s", addr);
+		dd_loginfo("alarmserver", "Alarmserver: received %s event from %s", desc, addr);
 		sysprintf("%s \\\"unspecified\\\" \\\"%s\\\" \\\"%s\\\" \\\"%s\\\" \\\"%s\\\"", nvram_safe_get("alarmserver_cmd"),
 			  date, addr, name, desc);
 		return 0;
