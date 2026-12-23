@@ -41,6 +41,8 @@ static __always_inline void * __must_check ERR_PTR(long error)
 	return (void *) error;
 }
 
+#define INIT_ERR_PTR(error) ((void *)(error))
+
 /* Return the pointer in the percpu address space. */
 #define ERR_PTR_PCPU(error) ((void __percpu *)(unsigned long)ERR_PTR(error))
 
