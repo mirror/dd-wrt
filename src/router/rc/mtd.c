@@ -777,63 +777,6 @@ static int write_main(int argc, char *argv[])
 
 	char *part;
 
-#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
-	switch (brand) {
-	case ROUTER_WRT_1900AC:
-	case ROUTER_WRT_1200AC:
-	case ROUTER_WRT_1900ACV2:
-	case ROUTER_WRT_1900ACS:
-	case ROUTER_WRT_3200ACM:
-	case ROUTER_WRT_32X:
-	case ROUTER_LINKSYS_EA8500:
-	case ROUTER_LINKSYS_EA8300:
-	case ROUTER_LINKSYS_MR7350:
-	case ROUTER_LINKSYS_MR7500:
-	case ROUTER_LINKSYS_MX4200V1:
-	case ROUTER_LINKSYS_MX4200V2:
-	case ROUTER_LINKSYS_MX4300:
-	case ROUTER_LINKSYS_MX8500:
-	case ROUTER_LINKSYS_MX5300:
-	case ROUTER_LINKSYS_MR5500:
-	case ROUTER_LINKSYS_MX5500:
-		part = getUEnv("boot_part");
-		if (part) {
-			dd_loginfoverbose("flash", "boot partition is %s", part);
-			if (!strcmp(part, "2")) {
-				mtd = "linux";
-			} else {
-				mtd = "linux2";
-			}
-			dd_loginfoverbose("flash", "flash to partition %s", mtd);
-		} else {
-			dd_logerror("flash", "no boot partition info found", mtd);
-		}
-		break;
-	case ROUTER_DYNALINK_DLWRX36:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		eval("startservice", "finishupgrade", "-f");
-		fprintf(stderr, "set fw env to mtdparts=mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)\n");
-		eval("fw_setenv", "mtdparts", "mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)");
-		break;
-	case ROUTER_FORTINET_FAP231F:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		break;
-	case ROUTER_GLINET_AX1800:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		break;
-	case ROUTER_XIAOMI_BE7000:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		break;
-	case ROUTER_BUFFALO_WXR5950AX12:
-		writeubiformat = 1;
-		mtd = "rootfs";
-		break;
-	}
-#endif
 rewrite:;
 	count = off = 0;
 	switch (brand) {
@@ -959,6 +902,7 @@ rewrite:;
 		}
 
 	} else {
+		killall("ledtool", SIGTERM);
 		return -1;
 	}
 	trx.magic = STORE32_LE(trx.magic);
@@ -1045,6 +989,63 @@ rewrite:;
 		ret = -1;
 		goto fail;
 	}
+#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
+	switch (brand) {
+	case ROUTER_WRT_1900AC:
+	case ROUTER_WRT_1200AC:
+	case ROUTER_WRT_1900ACV2:
+	case ROUTER_WRT_1900ACS:
+	case ROUTER_WRT_3200ACM:
+	case ROUTER_WRT_32X:
+	case ROUTER_LINKSYS_EA8500:
+	case ROUTER_LINKSYS_EA8300:
+	case ROUTER_LINKSYS_MR7350:
+	case ROUTER_LINKSYS_MR7500:
+	case ROUTER_LINKSYS_MX4200V1:
+	case ROUTER_LINKSYS_MX4200V2:
+	case ROUTER_LINKSYS_MX4300:
+	case ROUTER_LINKSYS_MX8500:
+	case ROUTER_LINKSYS_MX5300:
+	case ROUTER_LINKSYS_MR5500:
+	case ROUTER_LINKSYS_MX5500:
+		part = getUEnv("boot_part");
+		if (part) {
+			dd_loginfoverbose("flash", "boot partition is %s", part);
+			if (!strcmp(part, "2")) {
+				mtd = "linux";
+			} else {
+				mtd = "linux2";
+			}
+			dd_loginfoverbose("flash", "flash to partition %s", mtd);
+		} else {
+			dd_logerror("flash", "no boot partition info found", mtd);
+		}
+		break;
+	case ROUTER_DYNALINK_DLWRX36:
+		writeubiformat = 1;
+		mtd = "rootfs";
+		eval("startservice", "finishupgrade", "-f");
+		fprintf(stderr, "set fw env to mtdparts=mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)\n");
+		eval("fw_setenv", "mtdparts", "mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)");
+		break;
+	case ROUTER_FORTINET_FAP231F:
+		writeubiformat = 1;
+		mtd = "rootfs";
+		break;
+	case ROUTER_GLINET_AX1800:
+		writeubiformat = 1;
+		mtd = "rootfs";
+		break;
+	case ROUTER_XIAOMI_BE7000:
+		writeubiformat = 1;
+		mtd = "rootfs";
+		break;
+	case ROUTER_BUFFALO_WXR5950AX12:
+		writeubiformat = 1;
+		mtd = "rootfs";
+		break;
+	}
+#endif
 	// #endif
 	mtdtype = mtd_info.type;
 	if (mtdtype == MTD_NANDFLASH)
@@ -1537,6 +1538,7 @@ fail:
 		close(mtd_fd);
 	if (fp)
 		fclose(fp);
+	killall("ledtool", SIGTERM);
 	return -1;
 }
 
