@@ -48,9 +48,6 @@
 
 &gmac1 {
 	status = "okay";
-	qcom,phy-mdio-addr = <4>;
-	qcom,poll-required = <1>;
-	qcom,rgmii-delay = <1>;
 
 	pinctrl-0 = <&rgmii2_pins>;
 	pinctrl-names = "default";
@@ -58,26 +55,22 @@
 	phy-mode = "rgmii";
 	qcom,id = <1>;
 
-	phy-handle = <&phy4>;
-	mtd-mac-address = <&art 6>;
+	fixed-link {
+		speed = <1000>;
+		full-duplex;
+	};
 };
 
 &gmac2 {
 	status = "okay";
+
 	phy-mode = "sgmii";
 	qcom,id = <2>;
-	qcom,phy-mdio-addr = <0>;
-	qcom,poll-required = <1>;
-	qcom,rgmii-delay = <0>;
-
-	mtd-mac-address = <&art 0>;
-	phy-handle = <&phy0>;
 
 	fixed-link {
 		speed = <1000>;
 		full-duplex;
 	};
-
 };
 
 &gsbi4_serial {
@@ -91,20 +84,12 @@
 	pinctrl-0 = <&mdio0_pins>;
 	pinctrl-names = "default";
 
-	phy0: ethernet-phy@0 {
-		reg = <0>;
-	};
-
-	phy4: ethernet-phy@4 {
-		reg = <4>;
-	};
-
 	switch@10 {
 		compatible = "qca,qca8337";
 		#address-cells = <1>;
 		#size-cells = <0>;
 		reg = <0x10>;
-		qca,mac-pwr-sel-rgmii1-1_8v;
+		qca,mac-pwr-sel-rgmii1-1p8v;
 
 		ports {
 			#address-cells = <1>;
@@ -126,14 +111,14 @@
 
 			port@1 {
 				reg = <1>;
-				label = "wan";
+				label = "lan4";
 				phy-mode = "internal";
 				phy-handle = <&phy_port1>;
 			};
 
 			port@2 {
 				reg = <2>;
-				label = "lan1";
+				label = "lan3";
 				phy-mode = "internal";
 				phy-handle = <&phy_port2>;
 			};
@@ -147,14 +132,14 @@
 
 			port@4 {
 				reg = <4>;
-				label = "lan3";
+				label = "lan1";
 				phy-mode = "internal";
 				phy-handle = <&phy_port4>;
 			};
 
 			port@5 {
 				reg = <5>;
-				label = "lan4";
+				label = "wan";
 				phy-mode = "internal";
 				phy-handle = <&phy_port5>;
 			};
@@ -198,7 +183,6 @@
 			};
 		};
 	};
-
 };
 
 &nand {
