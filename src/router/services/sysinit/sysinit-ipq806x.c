@@ -1029,10 +1029,10 @@ void start_postnetwork(void)
 	case ROUTER_LINKSYS_EA8300:
 		break;
 	default:
-		set_gpio(373 + 17, 0); // reset wifi card gpio pin
-		set_gpio(408 + 17, 0); // reset wifi card gpio pin
-		set_gpio(373 + 17, 1); // reset wifi card gpio pin
-		set_gpio(408 + 17, 1); // reset wifi card gpio pin
+		set_gpio(69 + 17, 0); // reset wifi card gpio pin
+		set_gpio(104 + 17, 0); // reset wifi card gpio pin
+		set_gpio(69 + 17, 1); // reset wifi card gpio pin
+		set_gpio(104 + 17, 1); // reset wifi card gpio pin
 		break;
 	}
 }
