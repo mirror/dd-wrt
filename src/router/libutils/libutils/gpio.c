@@ -561,7 +561,7 @@ void set_gpio(int gpio, int value)
 			break;
 		default:
 			if (gpio <= 64)
-				set_linux_gpio(gpio + 443, value);
+				set_linux_gpio(gpio + 512, value);
 			else
 				set_linux_gpio(gpio, value);
 			break;
@@ -579,7 +579,7 @@ void set_gpio(int gpio, int value)
 			break;
 		default:
 			if (gpio <= 64)
-				set_linux_gpio(gpio + 443, value);
+				set_linux_gpio(gpio + 512, value);
 			else
 				set_linux_gpio(gpio, value);
 			break;
@@ -588,7 +588,7 @@ void set_gpio(int gpio, int value)
 		set_linux_gpio(512 + gpio, value);
 	} else {
 		if (gpio <= 64)
-			set_linux_gpio(gpio + 443, value);
+			set_linux_gpio(gpio + 512, value);
 		else
 			set_linux_gpio(gpio, value);
 	}
