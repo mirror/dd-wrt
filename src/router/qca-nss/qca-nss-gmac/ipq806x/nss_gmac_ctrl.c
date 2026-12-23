@@ -1620,13 +1620,12 @@ nss_gmac_attach_fail:
  * @param[in] pointer to struct platform_device
  * @return Returns 0 on success and Error code on failure.
  */
-static int nss_gmac_remove(struct platform_device *pdev)
+static void nss_gmac_remove(struct platform_device *pdev)
 {
 	/*
 	 * All remove has been done in nss_gmac_exit_network_interfaces
 	 * Just return success here
 	 */
-	return 0;
 }
 
 static struct of_device_id nss_gmac_dt_ids[] = {

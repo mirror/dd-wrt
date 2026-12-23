@@ -26,7 +26,7 @@
 /* nss_gmac_per_prec_stats_enable_handler()
  *	Enable/Disable per-precedence statistics
  */
-int nss_gmac_per_prec_stats_enable_handler(struct ctl_table *table, int write,
+int nss_gmac_per_prec_stats_enable_handler(const struct ctl_table *table, int write,
 					   void __user *buffer, size_t *lenp,
 					   loff_t *ppos)
 {
@@ -58,7 +58,7 @@ int nss_gmac_per_prec_stats_enable_handler(struct ctl_table *table, int write,
 /* nss_gmac_per_prec_stats_reset_handler()
  *	Reset per-precedence statistics
  */
-int nss_gmac_per_prec_stats_reset_handler(struct ctl_table *table, int write,
+int nss_gmac_per_prec_stats_reset_handler(const struct ctl_table *table, int write,
 				   void __user *buffer, size_t *lenp,
 				   loff_t *ppos)
 {
