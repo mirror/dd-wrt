@@ -131,7 +131,8 @@ static struct hikvision_dispatch dispatch[] = {
 	{ "shelteralarm alarm", hik_generic },
 	{ "facedetection alarm", hik_generic },
 	{ "defocus alarm", hik_generic },
-	{ "scenchangedetection alarm", hik_generic },
+	{ "scenechangedetection alarm", hik_generic },
+	{ "shelteralarm", hik_generic },
 	{ "fielddetection alarm", hik_generic },
 	{ "linedetection alarm", hik_generic },
 	{ "regionEntrance alarm", hik_generic },
@@ -212,6 +213,7 @@ static int alarmserver_in(char *url, webs_t wp, size_t len, char *boundary)
 					goto out;
 				}
 			dd_loginfo("alarmserver", "Alarmserver: received unknown file event %s", filename);
+			hik_generic(desc, mem, len);
 
 		} else {
 			for (i = 0; i < sizeof(dispatch) / sizeof(dispatch[0]); i++)
@@ -219,8 +221,8 @@ static int alarmserver_in(char *url, webs_t wp, size_t len, char *boundary)
 					dispatch[i].handler(desc, mem, len);
 					goto out;
 				}
-			hik_generic(desc, mem, len);
 			dd_loginfo("alarmserver", "Alarmserver: received unknown event %s", desc);
+			hik_generic(desc, mem, len);
 		}
 out:;
 
