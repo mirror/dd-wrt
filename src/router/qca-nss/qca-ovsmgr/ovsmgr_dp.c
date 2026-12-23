@@ -1430,7 +1430,7 @@ static void ovsmgr_dp_port_add(void *dp, void *vp, int vp_num, enum ovs_vport_ty
 	nodp->vport_num = vp_num;
 	nodp->add_notified = false;
 	if (master) {
-		strlcpy(nodp->master_name, master, IFNAMSIZ);
+		strscpy(nodp->master_name, master, IFNAMSIZ);
 		ovsmgr_info("%px: Master device name set: %s\n", dp, master);
 		master_dev = __dev_get_by_name(&init_net, master);
 		if (!master_dev) {

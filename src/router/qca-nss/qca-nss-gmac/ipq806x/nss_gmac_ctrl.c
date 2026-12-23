@@ -160,7 +160,6 @@ static struct ctl_table gmac_table[] = {
 		.mode           = 0644,
 		.proc_handler   = nss_gmac_per_prec_stats_reset_handler
 	},
-	{}
 };
 
 /**
