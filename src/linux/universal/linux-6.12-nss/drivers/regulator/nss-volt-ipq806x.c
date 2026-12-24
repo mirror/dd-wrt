@@ -51,7 +51,7 @@ int nss_ramp_voltage(unsigned long rate, bool ramp_up)
 
 	if (rate >= data->nss_core_threshold_freq)
 		uV = data->nss_core_vdd_high;
-	else 
+	else
 		uV = data->nss_core_vdd_nominal;
 
 	curr_uV = regulator_get_voltage(reg);
@@ -144,4 +144,3 @@ static void __exit nss_ipq806x_exit(void)
 	platform_driver_unregister(&nss_ipq806x_driver);
 }
 module_exit(nss_ipq806x_exit);
-
