@@ -13,18 +13,17 @@
 		ethernet1 = &gmac0;
 	};
 
-
 	/delete-node/ memory;
 	memory {
 		device_type = "memory";
 		linux,usable-memory = <0x40000000 0x1e000000>;
 	};
 
-	memory@0 {
-		reg = <0x42000000 0x1e000000>;
+ 	memory@0 {
+ 		reg = <0x42000000 0x1e000000>;
 		linux,usable-memory = <0x40000000 0x1e000000>;
-		device_type = "memory";
-	};
+ 		device_type = "memory";
+ 	};
 
 	reserved-memory {
 		#address-cells = <1>;
@@ -48,12 +47,16 @@
 
 &gmac1 {
 	status = "okay";
+	qcom,phy-mdio-addr = <4>;
+	qcom,poll-required = <0>;
+	qcom,rgmii-delay = <1>;
 
 	pinctrl-0 = <&rgmii2_pins>;
 	pinctrl-names = "default";
 
 	phy-mode = "rgmii";
 	qcom,id = <1>;
+	phy-handle = <&phy4>;
 
 	fixed-link {
 		speed = <1000>;
@@ -63,9 +66,13 @@
 
 &gmac2 {
 	status = "okay";
+	qcom,phy-mdio-addr = <0>;
+	qcom,poll-required = <0>;
+	qcom,rgmii-delay = <0>;
 
 	phy-mode = "sgmii";
 	qcom,id = <2>;
+	phy-handle = <&phy0>;
 
 	fixed-link {
 		speed = <1000>;
@@ -83,6 +90,16 @@
 
 	pinctrl-0 = <&mdio0_pins>;
 	pinctrl-names = "default";
+
+	phy0: ethernet-phy@0 {
+		device_type = "ethernet-phy";
+		reg = <0>;
+	};
+
+	phy4: ethernet-phy@4 {
+		device_type = "ethernet-phy";
+		reg = <4>;
+	};
 
 	switch@10 {
 		compatible = "qca,qca8337";

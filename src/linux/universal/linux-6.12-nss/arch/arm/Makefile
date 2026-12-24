@@ -66,8 +66,13 @@ ifeq ($(CONFIG_ARCH_ALPINE),y)
 arch-$(CONFIG_CPU_32v7)		:=-mcpu=cortex-a15 -mtune=cortex-a15
 CFLAGS_ABI	:=-mabi=aapcs-linux  -mfpu=neon-vfpv4
 else
+ifeq ($(CONFIG_ARCH_QCOM),y)
+arch-$(CONFIG_CPU_32v7)		:=-mcpu=cortex-a15 -mtune=cortex-a15
+CFLAGS_ABI	:=-mabi=aapcs-linux  -mfpu=neon-vfpv4
+else
 arch-$(CONFIG_CPU_32v7)		:=-march=armv7-a
 CFLAGS_ABI	:=-mabi=aapcs-linux -mfpu=vfp
+endif
 endif
 arch-$(CONFIG_CPU_32v6)		:=-march=armv6
 # Only override the compiler option if ARMv6. The ARMv6K extensions are
