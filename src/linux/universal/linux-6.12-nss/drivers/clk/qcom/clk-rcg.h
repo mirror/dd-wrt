@@ -110,8 +110,6 @@ extern const struct clk_ops clk_rcg_pixel_ops;
 extern const struct clk_ops clk_rcg_esc_ops;
 extern const struct clk_ops clk_rcg_lcc_ops;
 
-
-
 #define to_clk_rcg(_hw) container_of(to_clk_regmap(_hw), struct clk_rcg, clkr)
 
 /**
@@ -144,9 +142,6 @@ struct clk_dyn_rcg {
 };
 
 extern const struct clk_ops clk_dyn_rcg_ops;
-
-extern void clk_dyn_configure_bank(struct clk_dyn_rcg *rcg,
-					const struct freq_tbl *f);
 
 #define to_clk_dyn_rcg(_hw) \
 	container_of(to_clk_regmap(_hw), struct clk_dyn_rcg, clkr)
@@ -220,4 +215,7 @@ struct clk_rcg_dfs_data {
 extern int qcom_cc_register_rcg_dfs(struct regmap *regmap,
 				    const struct clk_rcg_dfs_data *rcgs,
 				    size_t len);
+ 
+extern void clk_dyn_configure_bank(struct clk_dyn_rcg *rcg,
+					const struct freq_tbl *f);
 #endif

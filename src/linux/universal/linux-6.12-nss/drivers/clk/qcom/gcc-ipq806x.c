@@ -9,7 +9,6 @@
 #include <linux/platform_device.h>
 #include <linux/module.h>
 #include <linux/of.h>
-#include <linux/of_device.h>
 #include <linux/of_platform.h>
 #include <linux/clk-provider.h>
 #include <linux/regmap.h>
@@ -25,7 +24,6 @@
 #include "clk-branch.h"
 #include "clk-hfpll.h"
 #include "reset.h"
-#include "nss-volt-ipq806x.h"
 #include <linux/regulator/nss-volt-ipq806x.h>
 
 /* NSS safe parent index which will be used during NSS PLL rate change */
@@ -396,7 +394,7 @@ static const struct clk_parent_data gcc_pxo_pll3_pll0_pll14_pll18_pll11[] = {
 
 };
 
-static struct freq_tbl clk_tbl_gsbi_uart[] = {
+static const struct freq_tbl clk_tbl_gsbi_uart[] = {
 	{  1843200, P_PLL8, 2,  6, 625 },
 	{  3686400, P_PLL8, 2, 12, 625 },
 	{  7372800, P_PLL8, 2, 24, 625 },
@@ -720,7 +718,7 @@ static struct clk_branch gsbi7_uart_clk = {
 	},
 };
 
-static struct freq_tbl clk_tbl_gsbi_qup[] = {
+static const struct freq_tbl clk_tbl_gsbi_qup[] = {
 	{  1100000, P_PXO,  1, 2, 49 },
 	{  5400000, P_PXO,  1, 1,  5 },
 	{ 10800000, P_PXO,  1, 2,  5 },
@@ -2831,7 +2829,8 @@ static struct clk_dyn_rcg ubi32_core1_src_clk = {
 			.parent_data = gcc_pxo_pll8_pll14_pll18_pll0,
 			.num_parents = ARRAY_SIZE(gcc_pxo_pll8_pll14_pll18_pll0),
 			.ops = &clk_dyn_rcg_ops,
-			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE,
+			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE |
+				 CLK_IGNORE_UNUSED,
 		},
 	},
 };
@@ -2884,7 +2883,8 @@ static struct clk_dyn_rcg ubi32_core2_src_clk = {
 			.parent_data = gcc_pxo_pll8_pll14_pll18_pll0,
 			.num_parents = ARRAY_SIZE(gcc_pxo_pll8_pll14_pll18_pll0),
 			.ops = &clk_dyn_rcg_ops,
-			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE,
+			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE |
+				 CLK_IGNORE_UNUSED,
 		},
 	},
 };
@@ -3182,6 +3182,11 @@ static int nss_core_clk_set_parent(struct clk_hw *hw, u8 i)
 	return clk_dyn_rcg_ops.set_parent(&ubi32_core2_src_clk.clkr.hw, i);
 }
 
+static struct clk_hw *nss_core_clk_get_safe_parent(struct clk_hw *hw)
+{
+	return clk_hw_get_parent_by_index(hw, gcc_ipq806x_nss_safe_parent);
+}
+
 static const struct clk_ops clk_ops_nss_core = {
 	.set_rate = nss_core_clk_set_rate,
 	.set_rate_and_parent = nss_core_clk_set_rate_and_parent,
@@ -3189,6 +3194,7 @@ static const struct clk_ops clk_ops_nss_core = {
 	.recalc_rate = nss_core_clk_recalc_rate,
 	.get_parent = nss_core_clk_get_parent,
 	.set_parent = nss_core_clk_set_parent,
+	.get_safe_parent = nss_core_clk_get_safe_parent,
 };
 
 /* Virtual clock for nss core clocks */
