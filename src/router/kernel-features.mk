@@ -67,10 +67,10 @@ define kernelfeatures
 		echo "CONFIG_NFT_COMPAT=y" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_QUEUE is not set" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_XFRM is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NFT_DUP_IPV4 is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NFT_DUP_IPV6 is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NFT_FIB_IPV4 is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NFT_FIB_IPV6 is not set" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_DUP_IPV4=y" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_DUP_IPV6=y" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_FIB_IPV4=y" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_FIB_IPV6=y" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_EXTHDR is not set" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFT_META=y" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_SET_RBTREE is not set" >> $(LINUXDIR)/.config; \
@@ -106,10 +106,10 @@ define kernelfeatures
 		echo "# CONFIG_NFT_OSF is not set" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_TPROXY is not set" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_SYNPROXY is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NF_DUP_NETDEV is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NFT_DUP_NETDEV is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NFT_FWD_NETDEV is not set" >> $(LINUXDIR)/.config; \
-		echo "# CONFIG_NFT_FIB_NETDEV is not set" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NF_DUP_NETDEV=y" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_DUP_NETDEV=y" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_FWD_NETDEV=y" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_FIB_NETDEV=y" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_REJECT_NETDEV is not set" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NETFILTER_NETLINK_HOOK is not set" >> $(LINUXDIR)/.config; \
 	fi
