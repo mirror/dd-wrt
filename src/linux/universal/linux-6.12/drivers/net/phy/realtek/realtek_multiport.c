@@ -72,6 +72,10 @@
 
 #define RTL8214FC_MEDIA_COPPER		BIT(11)
 
+#define RTL8214FC_FIBRE_TX_PAGE		0x260
+#define RTL8214FC_FIBRE_TX_CTRL		0x14
+#define RTL8214FC_FIBRE_TX_DIS_INV	GENMASK(13, 10)
+
 #define RTL8214FC_FIBRE_RX_PAGE		0x0c
 #define RTL8214FC_FIBRE_RX_CTRL		0x16
 #define RTL8214FC_FIBRE_RX_RESET	BIT(15)
@@ -155,6 +159,14 @@ static inline struct phy_device *get_package_phy(struct phy_device *phydev, int 
 static inline struct phy_device *get_base_phy(struct phy_device *phydev)
 {
 	return get_package_phy(phydev, 0);
+}
+
+/* The PHY at the base address of its package, as joined, sets up the whole package */
+static inline bool rtl821x_is_package_base(struct phy_device *phydev)
+{
+	struct rtl821x_shared_priv *shared_priv = phy_package_get_priv(phydev);
+
+	return phydev->mdio.addr == shared_priv->base_addr;
 }
 
 static int rtl821x_match_phy_device(struct phy_device *phydev)
@@ -878,6 +890,34 @@ out:
 
 	return ret;
 }
+ 
+/* The fibre side of a port runs 1000BASE-X only; a module may support faster modes too */
+static int rtl8214qf_sfp_insert(void *upstream, const struct sfp_eeprom_id *id)
+{
+	__ETHTOOL_DECLARE_LINK_MODE_MASK(support) = { 0, };
+	DECLARE_PHY_INTERFACE_MASK(interfaces);
+	struct phy_device *phydev = upstream;
+	phy_interface_t iface;
+
+	sfp_parse_support(phydev->sfp_bus, id, support, interfaces);
+	iface = sfp_select_interface(phydev->sfp_bus, support);
+
+	if (!linkmode_test_bit(ETHTOOL_LINK_MODE_1000baseX_Full_BIT, support)) {
+		phydev_err(phydev, "SFP module without 1000BASE-X is not supported\n");
+		return -EINVAL;
+	}
+
+	/* phylink sets the module rate only for cages it drives; 1000BASE-X signals at 1.25 GBd */
+	sfp_upstream_set_signal_rate(phydev->sfp_bus, 1250);
+
+	return 0;
+}
+
+static const struct sfp_upstream_ops rtl8214qf_sfp_ops = {
+	.attach = phy_sfp_attach,
+	.detach = phy_sfp_detach,
+	.module_insert = rtl8214qf_sfp_insert,
+};
 
 static int rtl8214qf_probe(struct phy_device *phydev)
 {
@@ -889,7 +929,7 @@ static int rtl8214qf_probe(struct phy_device *phydev)
 
 	phydev->port = PORT_FIBRE;
 
-	return 0;
+	return phy_sfp_probe(phydev, &rtl8214qf_sfp_ops);
 }
 
 /*
@@ -1056,12 +1096,11 @@ static int rtl8214fc_sfp_insert(void *upstream, const struct sfp_eeprom_id *id)
 	DECLARE_PHY_INTERFACE_MASK(interfaces);
 	struct phy_device *phydev = upstream;
 	phy_interface_t iface;
-
+ 
 	sfp_parse_support(phydev->sfp_bus, id, support, interfaces);
 	iface = sfp_select_interface(phydev->sfp_bus, support);
-
+ 
 	phydev_info(phydev, "%s SFP module inserted\n", phy_modes(iface));
-
 	rtl8214fc_media_set(phydev, true);
 
 	return 0;
@@ -1246,66 +1285,107 @@ unlock:
 	return 0;
 }
 
-static int rtl8218d_config_init(struct phy_device *phydev)
+/*
+ * The RTL8218D has two MAC (aka SoC side) operation modes. Either dual QSGMII or single XSGMII
+ * (Realtek proprietary) link. The mode is usually configured via strapping pins CHIP_MODE1/2.
+ * For the moment offer a configuration that at least works for RTL93xx devices. This sequence
+ * even "revives" a PHY that has been hard reset with
+ *
+ *	phy_write(phydev, 0x1e, 0x8);
+ *	phy_write_paged(phydev, 0x262, 0x10, 0x1);
+ *
+ * Expects the MDIO bus locked and the internal media page selected.
+ */
+static int __rtl8218d_chip_init(struct phy_device *base)
 {
-	int oldpage, oldxpage;
+	int chip_info, mode, ret;
 	bool is_qsgmii;
-	int chip_info;
 
-	rtl821x_config_init(phydev);
+	chip_info = __rtl821x_read_paged(base, 0x327, 0x15);
+	if (chip_info < 0)
+		return chip_info;
 
-	if (phydev->mdio.addr % 8)
-		return 0;
-	/*
-	 * The RTl8218D has two MAC (aka SoC side) operation modes. Either dual QSGMII
-	 * or single XSGMII (Realtek proprietary) link. The mode is usually configured via
-	 * strapping pins CHIP_MODE1/2. For the moment offer a configuration that at least
-	 * works for RTL93xx devices. This sequence even "revives" a PHY that has been hard
-	 * reset with
-	 *
-	 *	phy_write(phydev, 0x1e, 0x8);
-	 *	phy_write_paged(phydev, 0x262, 0x10, 0x1);
-	 */
-	oldpage = phy_read(phydev, RTL821x_PAGE_SELECT);
-	oldxpage = phy_read(phydev, RTL821x_EXT_PAGE_SELECT);
-
-	phy_write(phydev, RTL821x_EXT_PAGE_SELECT, 0x8);
-	chip_info = phy_read_paged(phydev, 0x327, 0x15);
-	is_qsgmii = (phy_read_paged(phydev, 0x260, 0x12) & 0xf0) == 0xd0;
+	mode = __rtl821x_read_paged(base, 0x260, 0x12);
+	if (mode < 0)
+		return mode;
+	is_qsgmii = (mode & 0xf0) == 0xd0;
 
 	pr_info("RTL8218D (chip_id=%d, rev_id=%d) on port %d running in %s mode\n",
-		(chip_info >> 7) & 0x7, chip_info & 0x7f, phydev->mdio.addr,
+		(chip_info >> 7) & 0x7, chip_info & 0x7f, base->mdio.addr,
 		is_qsgmii ? "QSGMII" : "XSGMII");
 
 	if (is_qsgmii) {
 		for (int sds = 0; sds < 2; sds++) {
 			/* unknown amplification value */
-			phy_modify_paged(phydev, 0x4a8 + sds * 0x100, 0x12, BIT(3), 0);
-			/* main aplification */
-			phy_modify_paged(phydev, 0x4ab + sds * 0x100, 0x16, 0x3e0, 0x1e0);
+			ret = __rtl821x_modify_paged(base, 0x4a8 + sds * 0x100, 0x12, BIT(3), 0);
+			if (ret < 0)
+				return ret;
+			/* main amplification */
+			ret = __rtl821x_modify_paged(base, 0x4ab + sds * 0x100, 0x16, 0x3e0, 0x1e0);
+			if (ret < 0)
+				return ret;
 			/* unknown LCCMU value */
-			phy_write_paged(phydev, 0x4ac + sds * 0x100, 0x15, 0x4380);
+			ret = __rtl821x_write_paged(base, 0x4ac + sds * 0x100, 0x15, 0x4380);
+			if (ret < 0)
+				return ret;
 		}
 	} else {
 		/* serdes 0/1 disable auto negotiation */
-		phy_modify_paged(phydev, 0x400, 0x12, 0, BIT(8));
-		phy_modify_paged(phydev, 0x500, 0x12, 0, BIT(8));
+		ret = __rtl821x_modify_paged(base, 0x400, 0x12, 0, BIT(8));
+		if (ret < 0)
+			return ret;
+		ret = __rtl821x_modify_paged(base, 0x500, 0x12, 0, BIT(8));
+		if (ret < 0)
+			return ret;
 		/* unknown eye configuration */
-		phy_modify_paged(phydev, 0x4b8, 0x12, BIT(3), 0);
+		ret = __rtl821x_modify_paged(base, 0x4b8, 0x12, BIT(3), 0);
+		if (ret < 0)
+			return ret;
 	}
 
 	/* reset serdes 0 */
-	phy_write_paged(phydev, 0x400, 0x10, 0x1700);
-	phy_write_paged(phydev, 0x400, 0x10, 0x1703);
+	ret = __rtl821x_write_paged(base, 0x400, 0x10, 0x1700);
+	if (ret < 0)
+		return ret;
+	ret = __rtl821x_write_paged(base, 0x400, 0x10, 0x1703);
+	if (ret < 0)
+		return ret;
 
 	/* reset serdes 1 */
-	phy_write_paged(phydev, 0x500, 0x10, 0x1400);
-	phy_write_paged(phydev, 0x500, 0x10, 0x1403);
+	ret = __rtl821x_write_paged(base, 0x500, 0x10, 0x1400);
+	if (ret < 0)
+		return ret;
 
-	phy_write(phydev, RTL821x_EXT_PAGE_SELECT, oldxpage);
-	phy_write(phydev, RTL821x_PAGE_SELECT, oldpage);
+	return __rtl821x_write_paged(base, 0x500, 0x10, 0x1403);
+}
 
-	return 0;
+/* The chip is set up through its first port, under one bus lock */
+static int rtl8218d_config_init(struct phy_device *phydev)
+{
+	int oldpage, oldxpage, ret, err;
+
+	rtl821x_config_init(phydev);
+
+	if (!rtl821x_is_package_base(phydev))
+		return 0;
+
+	oldpage = phy_save_page(phydev);
+	if (oldpage < 0)
+		return phy_restore_page(phydev, oldpage, oldpage);
+
+	oldxpage = __phy_read(phydev, RTL821x_EXT_PAGE_SELECT);
+	if (oldxpage < 0)
+		return phy_restore_page(phydev, oldpage, oldxpage);
+
+	ret = __phy_write(phydev, RTL821x_EXT_PAGE_SELECT, RTL821X_MEDIA_PAGE_INTERNAL);
+	if (!ret)
+		ret = __rtl8218d_chip_init(phydev);
+
+	err = __phy_write(phydev, RTL821x_EXT_PAGE_SELECT, oldxpage);
+	if (!ret)
+		ret = err;
+
+	return phy_restore_page(phydev, oldpage, ret);
 }
 
 static void rtl8218b_cmu_reset(struct phy_device *phydev, int reset_id)
@@ -1324,7 +1404,7 @@ static int rtl8218b_config_init(struct phy_device *phydev)
 
 	rtl821x_config_init(phydev);
 
-	if (phydev->mdio.addr % 8)
+	if (!rtl821x_is_package_base(phydev))
 		return 0;
 	/*
 	 * Realtek provides two ways of initializing the PHY package. Either by U-Boot or via
@@ -1402,11 +1482,15 @@ static int rtl8214fc_phy_probe(struct phy_device *phydev)
 	if (ret)
 		return ret;
 
-	if (phydev->mdio.addr % 8 == 0) {
+	if (rtl821x_is_package_base(phydev)) {
 		/* Force all ports to copper */
 		phy_write(phydev, RTL821x_EXT_PAGE_SELECT, RTL821X_MEDIA_PAGE_INTERNAL);
 		for (int port = 0; port < 4; port++)
 			phy_modify_paged(phydev, 0x266, regs[port], 0, GENMASK(11, 10));
+
+		/* Deassert TX_DISABLE while the fibre side is powered. */
+		phy_modify_paged(phydev, RTL8214FC_FIBRE_TX_PAGE, RTL8214FC_FIBRE_TX_CTRL,
+				 RTL8214FC_FIBRE_TX_DIS_INV, 0);
 	}
 
 	/* Step 2 - port setup */
