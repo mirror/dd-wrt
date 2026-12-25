@@ -1001,7 +1001,6 @@ static int32_t nss_gmac_of_get_pdata(struct device_node *np,
 	struct resource memres_devtree = {0};
 
 
-
 	if (of_property_read_u32(np, "qcom,id", &gmacdev->macid)
 		|| of_property_read_u32(np, "qcom,phy-mdio-addr",
 			&gmaccfg->phy_mdio_addr)
