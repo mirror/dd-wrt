@@ -67,6 +67,7 @@ define kernelfeatures
 		echo "CONFIG_NFT_COMPAT=y" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_QUEUE is not set" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFT_XFRM is not set" >> $(LINUXDIR)/.config; \
+		echo "CONFIG_NFT_FIB_INET=y" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFT_DUP_IPV4=y" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFT_DUP_IPV6=y" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFT_FIB_IPV4=y" >> $(LINUXDIR)/.config; \
