@@ -1545,17 +1545,17 @@ config CMDLINE
 	  time by entering them here. As a minimum, you should specify the
 	  memory size and the root device (e.g., mem=64M root=/dev/nfs).
 
-config ARM_ATAG_DTB_COMPAT_IGNORE_MEM
-	bool "Ignore MEM ATAG information from bootloader"
-	depends on ARM_ATAG_DTB_COMPAT
-	help
-	  Some bootloaders can pass broken MEM ATAGs that provide hardcoded
-	  information about mounted RAM size and physical location.
-	  Example booloader provide RAM of size 1.7Gb but actual mounted RAM
-	  size is 512Mb causing kernel panic.
-
-	  Enable this option if MEM ATAGs should be ignored and the memory
-	  node in the appended DTB should NOT be augumented.
+#config ARM_ATAG_DTB_COMPAT_IGNORE_MEM
+#	bool "Ignore MEM ATAG information from bootloader"
+#	depends on ARM_ATAG_DTB_COMPAT
+#	help
+#	  Some bootloaders can pass broken MEM ATAGs that provide hardcoded
+#	  information about mounted RAM size and physical location.
+#	  Example booloader provide RAM of size 1.7Gb but actual mounted RAM
+#	  size is 512Mb causing kernel panic.
+#
+#	  Enable this option if MEM ATAGs should be ignored and the memory
+#	  node in the appended DTB should NOT be augumented.
 
 choice
 	prompt "Kernel command line type"

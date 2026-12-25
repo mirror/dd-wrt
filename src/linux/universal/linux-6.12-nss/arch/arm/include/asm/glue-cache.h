@@ -146,6 +146,11 @@
 #define __cpuc_flush_dcache_area	__glue(_CACHE,_flush_kern_dcache_area)
 
 #define dmac_flush_range		__glue(_CACHE,_dma_flush_range)
+#define dmac_flush_range_no_dsb	__glue(_CACHE,_dma_flush_range_no_dsb)
+#define dmac_inv_range			__glue(_CACHE, _dma_inv_range)
+#define dmac_inv_range_no_dsb	__glue(_CACHE, _dma_inv_range_no_dsb)
+#define dmac_clean_range		__glue(_CACHE, _dma_clean_range)
+#define dmac_clean_range_no_dsb	__glue(_CACHE, _dma_clean_range_no_dsb)
 #endif
 
 #endif

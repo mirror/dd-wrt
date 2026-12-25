@@ -156,7 +156,12 @@ int v7_coherent_user_range(unsigned long, unsigned long);
 void v7_flush_kern_dcache_area(void *, size_t);
 void v7_dma_map_area(const void *, size_t, int);
 void v7_dma_unmap_area(const void *, size_t, int);
+void v7_dma_inv_range(const void *, const void *);
+void v7_dma_clean_range(const void *, const void *);
 void v7_dma_flush_range(const void *, const void *);
+void v7_dma_inv_range_no_dsb(const void *, const void *);
+void v7_dma_clean_range_no_dsb(const void *, const void *);
+void v7_dma_flush_range_no_dsb(const void *, const void *);
 
 struct cpu_cache_fns v7_cache_fns __initconst = {
 	.flush_icache_all = v7_flush_icache_all,
@@ -169,7 +174,12 @@ struct cpu_cache_fns v7_cache_fns __initconst = {
 	.flush_kern_dcache_area = v7_flush_kern_dcache_area,
 	.dma_map_area = v7_dma_map_area,
 	.dma_unmap_area = v7_dma_unmap_area,
+	.dma_inv_range = v7_dma_inv_range,
+	.dma_clean_range = v7_dma_clean_range,
 	.dma_flush_range = v7_dma_flush_range,
+	.dma_inv_range_no_dsb = v7_dma_inv_range_no_dsb,
+	.dma_clean_range_no_dsb = v7_dma_clean_range_no_dsb,
+	.dma_flush_range_no_dsb = v7_dma_flush_range_no_dsb,
 };
 
 /* Special quirky cache flush function for Broadcom B15 v7 caches */
@@ -190,7 +200,12 @@ struct cpu_cache_fns b15_cache_fns __initconst = {
 	.flush_kern_dcache_area = v7_flush_kern_dcache_area,
 	.dma_map_area = v7_dma_map_area,
 	.dma_unmap_area = v7_dma_unmap_area,
+	.dma_inv_range = v7_dma_inv_range,
+	.dma_clean_range = v7_dma_clean_range,
 	.dma_flush_range = v7_dma_flush_range,
+	.dma_inv_range_no_dsb = v7_dma_inv_range_no_dsb,
+	.dma_clean_range_no_dsb = v7_dma_clean_range_no_dsb,
+	.dma_flush_range_no_dsb = v7_dma_flush_range_no_dsb,
 };
 #endif
 
