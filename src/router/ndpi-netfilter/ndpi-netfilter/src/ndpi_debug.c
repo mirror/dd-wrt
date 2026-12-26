@@ -164,7 +164,9 @@ void print_ct_ndpi(struct nf_ct_ext_ndpi *ct_ndpi) {
 	char f_buf[8],pr_buf[8],a_buf[128];
 	struct timespec64 tm;
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,18,0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,17,0)
+	ktime_get_real_ts(&tm);
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(4,18,0)
         ktime_get_real_ts64(&tm);
 #else
         ktime_get_coarse_real_ts64(&tm);
@@ -223,7 +225,7 @@ char *ct_info(const struct nf_conn * ct,char *buf,size_t buf_size,int dir) {
  const struct nf_conntrack_tuple *t;
  char b_proto[6];
  if(!ct) {
-	 strscpy(buf," null ",buf_size-1);
+	 strlcpy(buf," null ",buf_size-1);
 	 return buf;
  }
  t = &ct->tuplehash[!dir ? IP_CT_DIR_ORIGINAL: IP_CT_DIR_REPLY].tuple;

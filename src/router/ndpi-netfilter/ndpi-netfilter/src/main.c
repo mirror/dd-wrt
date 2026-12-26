@@ -135,7 +135,24 @@ ndpi_conntrack_destroy_ptr __rcu nf_conntrack_destroy_cb;
 #endif
 #endif
 
+#if 1
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(3,10,0)
 #define PROC_REMOVE(pde,net) proc_remove(pde)
+#else
+
+#define PROC_REMOVE(pde,net) proc_net_remove(net,dir_name)
+
+/* backport from 3.10 */
+static inline struct inode *file_inode(struct file *f)
+{
+	return f->f_path.dentry->d_inode;
+}
+static inline void *PDE_DATA(const struct inode *inode)
+{
+	return PROC_I(inode)->pde->data;
+}
+#endif
+#endif
 
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4,10,0)
 static inline struct net *xt_net(const struct xt_action_param *par)
@@ -513,7 +530,14 @@ static void *malloc_wrapper(size_t size)
 
 static void free_wrapper(void *freeable)
 {
-	kvfree(freeable);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,12,0)
+		kvfree(freeable);
+#else
+	if (is_vmalloc_addr(freeable))
+		vfree(freeable);
+	else
+		kfree(freeable);
+#endif
 }
 
 static void *realloc_wrapper(void *ptr, size_t size) {
@@ -521,7 +545,7 @@ static void *realloc_wrapper(void *ptr, size_t size) {
 	if(!p) return NULL;
 	if(ptr) {
 		memcpy(p,ptr,size);
-		kvfree(ptr);
+		free_wrapper(ptr);
 	}
 	return p;
 }
@@ -1202,7 +1226,7 @@ static bool ndpi_opt_match(struct ndpi_detection_module_struct *ndpi_struct,
 	size_t sml;
 	int r;
 	ndpi_protocol_match_result s_ret = {.protocol_id = -1};
-	strscpy(key,prefix,sizeof(key)-1);
+	strncpy(key,prefix,sizeof(key)-1);
 	strncat(key,buf,sizeof(key)-1);
 	sml = strlen(key);
 	r = ndpi_match_string_subprotocol(ndpi_struct,key,sml,&s_ret);
@@ -1389,7 +1413,9 @@ ndpi_mt(const struct sk_buff *skb, struct xt_action_param *par)
 
 	COUNTER(ndpi_p_ndpi_match);
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,18,0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,17,0)
+	ktime_get_real_ts(&tm);
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(4,18,0)
 	ktime_get_real_ts64(&tm);
 #else
 	ktime_get_coarse_real_ts64(&tm);
@@ -1899,8 +1925,9 @@ struct xt_ndpi_mtinfo *info = par->matchinfo;
 			if(info->excluded_dissectors) kfree(info->excluded_dissectors);
 			return -EINVAL;
 		}
-		re_len -= 1;
-		strscpy(re_buf,&info->hostname[1],re_len);
+		re_len -= 2;
+		strncpy(re_buf,&info->hostname[1],re_len);
+		re_buf[re_len] = '\0';
 		info->reg_data = ndpi_regcomp(re_buf,&re_len);
 		if(!info->reg_data) {
 			pr_info("regcomp failed\n");
@@ -2172,7 +2199,14 @@ struct ndpi_net *n = ndpi_pernet(par->net);
 	atomic64_dec_return(&n->protocols_cnt[0]);
 }
 
-#if  LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
+#if  LINUX_VERSION_CODE < KERNEL_VERSION(3,18,0)
+NDPI_STATIC unsigned int ndpi_nat_do_chain(unsigned int hooknum,
+                                         struct sk_buff *skb,
+                                         const struct net_device *in,
+                                         const struct net_device *out,
+                                         int (*okfn)(struct sk_buff *))
+{
+#elif  LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
 static unsigned int ndpi_nat_do_chain(const struct nf_hook_ops *ops,
                                          struct sk_buff *skb,
                                          const struct net_device *in,
@@ -2226,7 +2260,9 @@ static unsigned int ndpi_nat_do_chain(void *priv,
 	spin_lock_bh (&ct_ndpi->lock);
 	if(!test_nat_done(ct_ndpi)) {
 		nat_info = "check";
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3,18,0)
+		if(hooknum != NF_INET_PRE_ROUTING)
+#elif LINUX_VERSION_CODE < KERNEL_VERSION(3,19,0)
 		if(ops->hooknum != NF_INET_PRE_ROUTING)
 #else
 		if(state->hook != NF_INET_PRE_ROUTING)
