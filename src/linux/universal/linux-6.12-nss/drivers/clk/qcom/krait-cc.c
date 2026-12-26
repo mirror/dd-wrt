@@ -27,6 +27,7 @@ enum {
 
 #define QSB_RATE	225000000
 #define AUX_RATE	800000000
+#define L2_RATE		1000000000
 #define HFPLL_RATE	600000000
 
 static unsigned int sec_mux_map[] = {
@@ -434,10 +435,10 @@ static int krait_cc_probe(struct platform_device *pdev)
 		if (cur_rate < AUX_RATE) {
 			dev_info(dev, "%s @ Undefined rate %ld. Forcing new rate.\n",
 				 cpu < 4 ? cpu_s : l2_s, cur_rate);
-			cur_rate = AUX_RATE;
+			cur_rate = cpu < 4 ? AUX_RATE : L2_RATE;
 		}
 
-		clk_set_rate(clk, AUX_RATE);
+		clk_set_rate(clk, cpu < 4 ? AUX_RATE : L2_RATE);
 		clk_set_rate(clk, HFPLL_RATE);
 		clk_set_rate(clk, cur_rate);
 		dev_info(dev, "%s @ %lu KHz\n", cpu < 4 ? cpu_s : l2_s,
