@@ -225,7 +225,9 @@ char *ct_info(const struct nf_conn * ct,char *buf,size_t buf_size,int dir) {
  const struct nf_conntrack_tuple *t;
  char b_proto[6];
  if(!ct) {
-	 strlcpy(buf," null ",buf_size-1);
+	 memset(
+	 strncpy(buf," null ",buf_size-1);
+	 buf[buf_size - 1] = 0;
 	 return buf;
  }
  t = &ct->tuplehash[!dir ? IP_CT_DIR_ORIGINAL: IP_CT_DIR_REPLY].tuple;
