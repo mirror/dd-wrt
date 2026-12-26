@@ -148,6 +148,7 @@ static struct hikvision_dispatch dispatch[] = {
 	{ "nicBroken alarm", hik_generic },
 	{ "ipConflict alarm", hik_generic },
 	{ "illAccess alarm", hik_generic },
+	{ "illaccess alarm", hik_generic },
 };
 
 static int alarmserver_in(char *url, webs_t wp, size_t len, char *boundary)
