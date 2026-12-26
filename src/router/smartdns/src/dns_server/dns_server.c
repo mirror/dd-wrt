@@ -670,10 +670,12 @@ static int _dns_server_open_listener(struct dns_bind_ip *bind_ip)
 		return _dns_server_socket_udp(bind_ip);
 	case DNS_BIND_TYPE_TCP:
 		return _dns_server_socket_tcp(bind_ip);
+#ifdef HAVE_OPENSSL
 	case DNS_BIND_TYPE_HTTPS:
 		return _dns_server_socket_tls(bind_ip, DNS_CONN_TYPE_HTTPS_SERVER);
 	case DNS_BIND_TYPE_TLS:
 		return _dns_server_socket_tls(bind_ip, DNS_CONN_TYPE_TLS_SERVER);
+#endif
 	case DNS_BIND_TYPE_HTTP:
 		return _dns_server_socket_http(bind_ip);
 	default:

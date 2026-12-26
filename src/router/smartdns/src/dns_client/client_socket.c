@@ -91,6 +91,7 @@ int _dns_client_create_socket(struct dns_server_info *server_info)
 
 #define DNS_CLIENT_HTTP2_CLOSE_BATCH 32
 
+#ifdef HAVE_OPENSSL
 /*
  * Lock order is http2_ctx->mutex -> server_info->lock: the HTTP/2 layer does its
  * TLS I/O through bio callbacks that take server_info->lock while holding the
@@ -143,6 +144,7 @@ static struct http2_ctx *_dns_client_close_http2_streams(struct dns_server_info 
 
 	return http2_ctx;
 }
+#endif
 
 void _dns_client_close_socket_ext(struct dns_server_info *server_info, int no_del_conn_list)
 {
@@ -167,9 +169,11 @@ void _dns_client_close_socket_ext(struct dns_server_info *server_info, int no_de
 	pthread_mutex_unlock(&server_info->lock);
 
 again:
+#ifdef HAVE_OPENSSL
 	if (server_info->type == DNS_SERVER_HTTPS) {
 		closed_http2_ctx = _dns_client_close_http2_streams(server_info);
 	}
+#endif
 
 	pthread_mutex_lock(&server_info->lock);
 	if (server_info->process_depth > 0) {
