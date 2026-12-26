@@ -1,9 +1,9 @@
 # Romanian translation of procps-ng.
 # Mesajele în limba română pentru pachetul procps-ng.
-# Copyright © 2022, 2023, 2024 Free Software Foundation, Inc.
+# Copyright © 2022, 2023, 2024, 2026 Free Software Foundation, Inc.
 # This file is distributed under the same license as the procps-ng package.
 #
-# Remus-Gabriel Chelu <remusgabriel.chelu@disroot.org>, 2022, 2023, 2024.
+# Remus-Gabriel Chelu <remusgabriel.chelu@disroot.org>, 2022 - 2024, 2026.
 #
 # Cronologia traducerii fișierului „procps-ng”:
 # Traducerea inițială, făcută de R-GC, pentru versiunea procps-ng 3.3.17rc1 (99% - tradus), noi-2022.
@@ -13,14 +13,16 @@
 # Actualizare a traducerii pentru versiunea 4.0.4-rc1, făcută de R-GC, aug-2023.
 # Corectare „hezacimal” → „hexazecimal” pentru versiunea 4.0.4-rc1, făcută de R-GC, sep-2023.
 # Actualizare a traducerii pentru versiunea 4.0.5rc1, făcută de R-GC, dec-2024.
+# Actualizare a traducerii pentru versiunea 4.0.6rc1, făcută de R-GC, ian-2026.
+# Actualizare a traducerii pentru versiunea 4.0.7rc1, făcută de R-GC, aug-2026.
 # Actualizare a traducerii pentru versiunea Y, făcută de X, Z(anul).
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: procps-ng 4.0.5rc1\n"
+"Project-Id-Version: procps-ng 4.0.7rc1\n"
 "Report-Msgid-Bugs-To: procps@freelists.org\n"
-"POT-Creation-Date: 2024-12-03 17:42+1100\n"
-"PO-Revision-Date: 2024-12-15 17:21+0100\n"
+"POT-Creation-Date: 2026-12-10 18:59+1100\n"
+"PO-Revision-Date: 2026-08-04 18:20+0200\n"
 "Last-Translator: Remus-Gabriel Chelu <remusgabriel.chelu@disroot.org>\n"
 "Language-Team: Romanian <translation-team-ro@lists.sourceforge.net>\n"
 "Language: ro\n"
@@ -30,7 +32,7 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < "
 "20)) ? 1 : 2);\n"
 "X-Bugs: Report translation errors to the Language-Team address.\n"
-"X-Generator: Poedit 3.5\n"
+"X-Generator: Poedit 3.8\n"
 
 #: local/fileutils.c:36
 msgid "write error"
@@ -40,7 +42,7 @@ msgstr "eroare de scriere"
 # acest mesaj și următoarele, pot să fie
 # vizualizate, rulînd comanda:
 # «free --help»
-#: src/free.c:73 src/hugetop.c:405 src/slabtop.c:108 src/uptime.c:106
+#: src/free.c:73 src/hugetop.c:427 src/slabtop.c:108 src/uptime.c:106
 #, c-format
 msgid " %s [options]\n"
 msgstr " %s [opțiuni]\n"
@@ -146,7 +148,7 @@ msgstr ""
 msgid " -w, --wide          wide output\n"
 msgstr " -w, --wide          ieșire largă\n"
 
-#: src/free.c:96 src/w.c:686
+#: src/free.c:96 src/w.c:758
 msgid "     --help     display this help and exit\n"
 msgstr "     --help     afișează acest mesaj de ajutor și iese\n"
 
@@ -251,7 +253,7 @@ msgstr "Total:"
 msgid "Comm:"
 msgstr "Com.:"
 
-#: src/hugetop.c:364
+#: src/hugetop.c:386
 msgid "     PID     SHARED    PRIVATE COMMAND"
 msgstr "     PID     PARTAJATĂ PRIVATĂ COMANDĂ"
 
@@ -275,39 +277,39 @@ msgstr "     PID     PARTAJATĂ PRIVATĂ COMANDĂ"
 # *****
 # din aceste ideii, a fost (re)plăsmuit mesajul, la
 # forma ce se poate vedea
-#: src/hugetop.c:407 src/slabtop.c:110
+#: src/hugetop.c:429 src/slabtop.c:110
 msgid " -d, --delay <secs>  delay updates\n"
 msgstr ""
 " -d, --delay <sec>   întârzierea dintre actualizări (intervalul de "
 "actualizare;\n"
 "                     sec = numărul de secunde pentru întârziere)\n"
 
-#: src/hugetop.c:408
+#: src/hugetop.c:430
 msgid " -n, --numa          display per NUMA nodes Huge pages information\n"
 msgstr ""
 " -n, --numa          afișează informații despre paginile imense pe nodurile "
 "NUM\n"
 
-#: src/hugetop.c:409 src/slabtop.c:111
+#: src/hugetop.c:431 src/slabtop.c:111
 msgid " -o, --once          only display once, then exit\n"
 msgstr " -o, --once          se afișează o singură dată, apoi se iese\n"
 
-#: src/hugetop.c:410
+#: src/hugetop.c:432
 msgid " -H, --human         display human-readable output\n"
 msgstr ""
 " -H, --human         afișează ieșirea într-o formă care poate fi citită "
 "ușor\n"
 "                     de către om\n"
 
-#: src/hugetop.c:446 src/slabtop.c:201
+#: src/hugetop.c:468 src/slabtop.c:201
 msgid "illegal delay"
 msgstr "întârziere incorectă"
 
-#: src/hugetop.c:449 src/slabtop.c:203 src/tload.c:142 src/vmstat.c:1085
+#: src/hugetop.c:471 src/slabtop.c:203 src/tload.c:142 src/vmstat.c:1085
 msgid "delay must be positive integer"
 msgstr "întârzierea trebuie să fie un număr întreg pozitiv"
 
-#: src/hugetop.c:477 src/slabtop.c:331
+#: src/hugetop.c:499 src/slabtop.c:331
 msgid "terminal setting retrieval"
 msgstr "se preiau configurările terminalului"
 
@@ -365,18 +367,18 @@ msgstr "trebuie să fie o valoare întreagă pentru a fi transmisă cu semnalul.
 msgid "invalid argument %c"
 msgstr "argument nevalid %c"
 
-#: src/kill.c:137 src/kill.c:154 src/pmap.c:779 src/pmap.c:794 src/skill.c:381
+#: src/kill.c:137 src/kill.c:154 src/pmap.c:805 src/pmap.c:820 src/skill.c:381
 #: src/skill.c:465 src/tload.c:135 src/tload.c:140 src/vmstat.c:1083
-#: src/vmstat.c:1092 src/watch.c:1175 src/watch.c:1196
+#: src/vmstat.c:1092 src/watch.c:1211 src/watch.c:1232
 msgid "failed to parse argument"
 msgstr "nu s-a reușit să se analizeze argumentul"
 
-#: src/kill.c:142 src/pgrep.c:830 src/pidof.c:250 src/pidof.c:290
-#: src/sysctl.c:890
+#: src/kill.c:142 src/pgrep.c:975 src/pidof.c:250 src/pidof.c:290
+#: src/sysctl.c:894
 msgid "internal error"
 msgstr "eroare internă"
 
-#: src/pgrep.c:93 src/pidof.c:40 src/skill.c:74
+#: src/pgrep.c:98 src/pidof.c:40 src/skill.c:74
 msgid "integer overflow"
 msgstr "depășire de număr întreg"
 
@@ -384,161 +386,183 @@ msgstr "depășire de număr întreg"
 # acest mesaj și următoarele, pot să fie
 # vizualizate, rulînd comanda:
 # «pgrep --help»
-#: src/pgrep.c:155
+#: src/pgrep.c:164
 #, c-format
 msgid " %s [options] <pattern>\n"
 msgstr " %s [opțiuni] <model>\n"
 
-#: src/pgrep.c:159
+#: src/pgrep.c:168
 msgid " -d, --delimiter <string>  specify output delimiter\n"
 msgstr " -d, --delimiter <șir>     specifică delimitatorul de ieșire\n"
 
-#: src/pgrep.c:160
+#: src/pgrep.c:169
 msgid " -l, --list-name           list PID and process name\n"
 msgstr " -l, --list-name           afișează numărul PID și numele procesului\n"
 
-#: src/pgrep.c:161
+#: src/pgrep.c:170
 msgid " -a, --list-full           list PID and full command line\n"
 msgstr ""
 " -a, --list-full           afișează numărul PID și linia de comandă "
 "completă\n"
 
-#: src/pgrep.c:162
+#: src/pgrep.c:171
+msgid "     --quiet               suppress all normal output\n"
+msgstr "     --quiet               suprimă toate detaliile de ieșire normale\n"
+
+#: src/pgrep.c:172
 msgid " -v, --inverse             negates the matching\n"
 msgstr ""
 " -v, --inverse             inversează potrivirile (afișează ce NU se "
 "potrivește\n"
 "                           cu modelul)\n"
 
-#: src/pgrep.c:163
+#: src/pgrep.c:173
 msgid " -w, --lightweight         list all TID\n"
 msgstr ""
 " -w, --lightweight         afișează toate numerele TID (Thread-ID,\n"
 "                           identificatoarele firelor procesului furnizat)\n"
 
-#: src/pgrep.c:166
+#: src/pgrep.c:176
 msgid " -<sig>                    signal to send (either number or name)\n"
 msgstr ""
 " -<sig>                    semnalul «sig» de trimis (fie număr, fie nume)\n"
 
-#: src/pgrep.c:167
+#: src/pgrep.c:177
 msgid " -H, --require-handler     match only if signal handler is present\n"
 msgstr ""
 " -H, --require-handler     potrivește numai dacă este prezent un gestionar "
 "de semnal\n"
 
-#: src/pgrep.c:168
+#: src/pgrep.c:178
 msgid " -q, --queue <value>       integer value to be sent with the signal\n"
 msgstr ""
 " -q, --queue <valoare>     valoarea numărului întreag care trebuie trimis "
 "cu\n"
 "                           semnalul\n"
 
-#: src/pgrep.c:169
+#: src/pgrep.c:179
 msgid " -e, --echo                display what is killed\n"
 msgstr " -e, --echo                afișează care proces este omorât\n"
 
-#: src/pgrep.c:173
+#: src/pgrep.c:180
+msgid ""
+" -m, --mrelease            release process memory immediately after kill\n"
+msgstr ""
+" -m, --mrelease            eliberează memoria procesului imediat după "
+"omorârea acestuia\n"
+
+#: src/pgrep.c:184
 msgid " -e, --echo                display PIDs before waiting\n"
 msgstr ""
 " -e, --echo                afișează numerele PID înainte de așteptare\n"
 
-#: src/pgrep.c:177
+#: src/pgrep.c:188
 msgid " -c, --count               count of matching processes\n"
 msgstr " -c, --count               numărul de procese care s-au potrivit\n"
 
-#: src/pgrep.c:178
-msgid " -f, --full                use full process name to match\n"
+#: src/pgrep.c:189
+msgid " -f, --full                use full command line to match\n"
 msgstr ""
-" -f, --full                utilizează numele complet al procesului pentru a "
-"potrivi\n"
+" -f, --full                utilizează linia de comandă completă pentru "
+"potrivire\n"
 
-#: src/pgrep.c:179
+#: src/pgrep.c:190
 msgid " -g, --pgroup <PGID,...>   match listed process group IDs\n"
 msgstr ""
 " -g, --pgroup <PGID,...>   găsește ID-urile grupurilor de procese listate\n"
 
-#: src/pgrep.c:180
+#: src/pgrep.c:191
 msgid " -G, --group <GID,...>     match real group IDs\n"
 msgstr " -G, --group <GID,...>     găsește ID-urile reale ale grupului\n"
 
-#: src/pgrep.c:181
+#: src/pgrep.c:192
 msgid " -i, --ignore-case         match case insensitively\n"
 msgstr ""
 " -i, --ignore-case         potrivește fără să diferențieze între majuscule "
 "și\n"
 "                           minuscule\n"
 
-#: src/pgrep.c:182
+#: src/pgrep.c:193
 msgid " -n, --newest              select most recently started\n"
 msgstr ""
 " -n, --newest              selectează procesul cel mai recent început\n"
 
-#: src/pgrep.c:183
+#: src/pgrep.c:194
 msgid " -o, --oldest              select least recently started\n"
 msgstr ""
 " -o, --oldest              selectează procesul cel mai puțin recent început\n"
 
-#: src/pgrep.c:184
+#: src/pgrep.c:195
 msgid " -O, --older <seconds>     select where older than seconds\n"
 msgstr ""
 " -O, --older <secunde>     selectează procesele care sunt mai vechi de\n"
 "                           <secunde> secunde\n"
 
-#: src/pgrep.c:185
+#: src/pgrep.c:196
+msgid " -p, --pid <PID,...>       match process PIDs\n"
+msgstr " -p, --pid <PID,...>       potrivește PID-urile proceselor\n"
+
+#: src/pgrep.c:197
 msgid ""
 " -P, --parent <PPID,...>   match only child processes of the given parent\n"
 msgstr ""
 " -P, --parent <PPID,...>   potrivește numai procesele-copil ale părintelui "
 "dat\n"
 
-#: src/pgrep.c:186
+#: src/pgrep.c:198
 msgid " -s, --session <SID,...>   match session IDs\n"
 msgstr " -s, --session <SID,...>   potrivește ID-urile de sesiune\n"
 
-#: src/pgrep.c:187
+#: src/pgrep.c:199
 msgid "     --signal <sig>        signal to send (either number or name)\n"
 msgstr ""
 "     --signal <sig>        semnalul «sig» de trimis (fie număr, fie nume)\n"
 
-#: src/pgrep.c:188
+#: src/pgrep.c:200
 msgid " -t, --terminal <tty,...>  match by controlling terminal\n"
 msgstr " -t, --terminal <tty,...>  potrivire prin terminalul de control\n"
 
-#: src/pgrep.c:189
+#: src/pgrep.c:201
 msgid " -u, --euid <ID,...>       match by effective IDs\n"
 msgstr " -u, --euid <ID,...>       potrivire prin ID-uri efective\n"
 
-#: src/pgrep.c:190
+#: src/pgrep.c:202
 msgid " -U, --uid <ID,...>        match by real IDs\n"
 msgstr " -U, --uid <ID,...>        potrivire prin ID-uri reale\n"
 
-#: src/pgrep.c:191
+#: src/pgrep.c:203
 msgid " -x, --exact               match exactly with the command name\n"
 msgstr " -x, --exact               se potrivește exact cu numele comenzii\n"
 
-#: src/pgrep.c:192
+#: src/pgrep.c:204
 msgid " -F, --pidfile <file>      read PIDs from file\n"
 msgstr " -F, --pidfile <fișier>    citește PID-urile din fișierul <fișier>\n"
 
-#: src/pgrep.c:193
+#: src/pgrep.c:205
 msgid " -L, --logpidfile          fail if PID file is not locked\n"
 msgstr " -L, --logpidfile          eșuează dacă fișierul PID nu este blocat\n"
 
-#: src/pgrep.c:194
+#: src/pgrep.c:206
 msgid " -r, --runstates <state>   match runstates [D,S,Z,...]\n"
 msgstr " -r, --runstates <stare>   potrivește stările de rulare [D,S,Z,...]\n"
 
-#: src/pgrep.c:195
+#: src/pgrep.c:207
 msgid " -A, --ignore-ancestors    exclude our ancestors from results\n"
 msgstr ""
 " -A, --ignore-ancestors    exclude predecesorii noștrii din rezultate\n"
 
-#: src/pgrep.c:196
+#: src/pgrep.c:208
+msgid ""
+" -Q, --shell-quote         output the command line in shell-quoted form\n"
+msgstr ""
+" -Q, --shell-quote         afișează linia de comandă în formatul citat din "
+"shell\n"
+
+#: src/pgrep.c:209
 msgid " --cgroup <grp,...>        match by cgroup v2 names\n"
 msgstr " --cgroup <nume_grup,...>  potrivește numele cgroup v2\n"
 
-#: src/pgrep.c:197
+#: src/pgrep.c:210
 msgid ""
 " --ns <PID>                match the processes that belong to the same\n"
 "                           namespace as <pid>\n"
@@ -546,7 +570,7 @@ msgstr ""
 " --ns <PID>                potrivește procesele care aparțin aceluiași\n"
 "                           spațiu de nume ca <pid>\n"
 
-#: src/pgrep.c:199
+#: src/pgrep.c:212
 msgid ""
 " --nslist <ns,...>         list which namespaces will be considered for\n"
 "                           the --ns option.\n"
@@ -558,66 +582,70 @@ msgstr ""
 "                           Spații de nume disponibile: ipc, mnt, net, pid, "
 "user, uts\n"
 
-#: src/pgrep.c:202
+#: src/pgrep.c:215
 msgid "  --env <name=val,...>     match on environment variable\n"
 msgstr "  --env <nume=val,...>     potrivire cu variabila de mediu\n"
 
-#: src/pgrep.c:225 src/pgrep.c:736 src/w.c:407
+#: src/pgrep.c:238 src/pgrep.c:871 src/w.c:424
 msgid "Unable to create pid info structure"
 msgstr "Nu se poate crea structura de informații pid"
 
-#: src/pgrep.c:364
+#: src/pgrep.c:290
+msgid "invalid empty list"
+msgstr "listă goală nevalidă"
+
+#: src/pgrep.c:389
 msgid "Unable to open pidfile"
 msgstr "Nu s-a putut deschide fișierul pid"
 
-#: src/pgrep.c:371
+#: src/pgrep.c:396
 msgid "Locking check for pidfile failed"
 msgstr "Verificarea blocajului pentru fișierul pid a eșuat"
 
-#: src/pgrep.c:401
+#: src/pgrep.c:437
 #, c-format
 msgid "invalid user name: %s"
 msgstr "nume de utilizator nevalid: %s"
 
-#: src/pgrep.c:418
+#: src/pgrep.c:454
 #, c-format
 msgid "invalid group name: %s"
 msgstr "nume de grup nevalid: %s"
 
-#: src/pgrep.c:429
+#: src/pgrep.c:465
 #, c-format
 msgid "invalid process group: %s"
 msgstr "grup de procese nevalid: %s"
 
-#: src/pgrep.c:441
+#: src/pgrep.c:477
 #, c-format
 msgid "invalid session id: %s"
 msgstr "ID de sesiune nevalid: %s"
 
-#: src/pgrep.c:453
+#: src/pgrep.c:489
 #, c-format
 msgid "not a number: %s"
 msgstr "nu este un număr: %s"
 
-#: src/pgrep.c:503
+#: src/pgrep.c:539
 #, c-format
 msgid "not a hex string: %s"
 msgstr "nu este un șir hexazecimal: %s"
 
-#: src/pgrep.c:538 src/skill.c:162
+#: src/pgrep.c:574 src/skill.c:162
 msgid "Unable to read process namespace information"
 msgstr "Nu se pot citi informațiile despre spațiul de nume ale procesului"
 
-#: src/pgrep.c:648
+#: src/pgrep.c:769
 #, c-format
 msgid "regex error: %s"
 msgstr "eroare expresie regulată: %s"
 
-#: src/pgrep.c:731
+#: src/pgrep.c:852
 msgid "Error reading reference namespace information\n"
 msgstr "Eroare la citirea informațiilor despre spațiul de nume de referință\n"
 
-#: src/pgrep.c:847
+#: src/pgrep.c:992
 #, c-format
 msgid ""
 "pattern that searches for process name longer than 15 characters will result "
@@ -629,12 +657,12 @@ msgstr ""
 "Încercați cu opțiunea «%s -f» pentru a se potrivi cu linia de comandă "
 "completă."
 
-#: src/pgrep.c:966
+#: src/pgrep.c:1158
 #, c-format
 msgid "Unknown signal \"%s\"."
 msgstr "Semnal necunoscut „%s”."
 
-#: src/pgrep.c:1138
+#: src/pgrep.c:1345
 #, c-format
 msgid ""
 "-L without -F makes no sense\n"
@@ -643,7 +671,16 @@ msgstr ""
 "„-L” fără „-F” nu are sens\n"
 "Încercați «%s --help» pentru mai multe informații."
 
-#: src/pgrep.c:1145
+#: src/pgrep.c:1352
+#, c-format
+msgid ""
+"Cannot use pidfile and pid option together\n"
+"Try `%s --help' for more information."
+msgstr ""
+"Opțiunile pidfile și pid nu pot fi utilizate împreună.\n"
+"Încercați «%s --help» pentru mai multe informații."
+
+#: src/pgrep.c:1357
 #, c-format
 msgid ""
 "pidfile not valid\n"
@@ -652,7 +689,25 @@ msgstr ""
 "fișierul de PID nu este valid\n"
 "Încercați «%s --help» pentru mai multe informații."
 
-#: src/pgrep.c:1154
+#: src/pgrep.c:1365
+#, c-format
+msgid ""
+"Cannot use --quiet and -a,--list-full options together\n"
+"Try `%s --help' for more information."
+msgstr ""
+"Opțiunile „--quiet” și „-a,--list-full” nu pot fi utilizate împreună.\n"
+"Încercați «%s --help» pentru informații suplimentare."
+
+#: src/pgrep.c:1370
+#, c-format
+msgid ""
+"Cannot use --quiet and -l,--list-name options together\n"
+"Try `%s --help' for more information."
+msgstr ""
+"Opțiunile „--quiet” și „-l,--list-name” nu pot fi utilizate împreună.\n"
+"Încercați «%s --help» pentru informații suplimentare."
+
+#: src/pgrep.c:1379
 #, c-format
 msgid ""
 "only one pattern can be provided\n"
@@ -661,7 +716,7 @@ msgstr ""
 "doar un model poate fi furnizat\n"
 "Încercați «%s --help» pentru mai multe informații."
 
-#: src/pgrep.c:1158
+#: src/pgrep.c:1383
 #, c-format
 msgid ""
 "no matching criteria specified\n"
@@ -670,31 +725,41 @@ msgstr ""
 "nu sunt specificate criterii de potrivire\n"
 "Încercați «%s --help» pentru mai multe informații."
 
-#: src/pgrep.c:1210
+#: src/pgrep.c:1453
+#, c-format
+msgid "pidfd_open for process %ld failed"
+msgstr "pidfd_open pentru procesul %ld a eșuat"
+
+#: src/pgrep.c:1456
 #, c-format
 msgid "%s killed (pid %lu)\n"
 msgstr "%s omorât (pid %lu)\n"
 
-#: src/pgrep.c:1217
+#: src/pgrep.c:1461
+#, c-format
+msgid "pid %ld killed, but process_mrelease failed"
+msgstr "pid-ul %ld a fost omorât, dar process_mrelease a eșuat"
+
+#: src/pgrep.c:1471
 #, c-format
 msgid "killing pid %ld failed"
 msgstr "omorârea pid-ului %ld a eșuat"
 
-#: src/pgrep.c:1229
+#: src/pgrep.c:1485
 #, c-format
 msgid "waiting for %s (pid %lu)\n"
 msgstr "se așteaptă %s (pid %lu)\n"
 
-#: src/pgrep.c:1233
+#: src/pgrep.c:1489
 msgid "pidfd_open() not implemented in Linux < 5.3"
 msgstr "funcția pidfd_open() nu este implementată în nucleui Linux < 5.3"
 
-#: src/pgrep.c:1236
+#: src/pgrep.c:1492
 #, c-format
 msgid "opening pid %ld failed"
 msgstr "deschiderea pid-ului %ld a eșuat"
 
-#: src/pgrep.c:1250
+#: src/pgrep.c:1506
 msgid "epoll_wait failed"
 msgstr "epoll_wait a eșuat"
 
@@ -861,139 +926,143 @@ msgid " -p, --show-path             show path in the mapping\n"
 msgstr " -p, --show-path             afișează ruta în coloana de asociere\n"
 
 #: src/pmap.c:134
+msgid " -k, --use-kernel-name       use names provided by kernel\n"
+msgstr " -k, --use-kernel-name       utilizează numele furnizate de nucleul\n"
+
+#: src/pmap.c:135
 msgid " -A, --range=<low>[,<high>]  limit results to the given range\n"
 msgstr " -A, --range=<jos>[,<sus>]   limitează rezultatele la intervalul dat\n"
 
-#: src/pmap.c:219
+#: src/pmap.c:220
 msgid "shared memory detach"
 msgstr "detașare memorie partajată"
 
-#: src/pmap.c:224
+#: src/pmap.c:225
 msgid "shared memory remove"
 msgstr "eliminare memorie partajată"
 
-#: src/pmap.c:249
+#: src/pmap.c:256
 msgid "  [ anon ]"
 msgstr "  [ anon ]"
 
-#: src/pmap.c:252
+#: src/pmap.c:259
 msgid "  [ stack ]"
 msgstr "  [ stivă ]"
 
-#: src/pmap.c:338 src/pmap.c:344
+#: src/pmap.c:346 src/pmap.c:352
 msgid "Unknown format in smaps file!"
 msgstr "Format necunoscut în fișierul smaps!"
 
-#: src/pmap.c:369
+#: src/pmap.c:389
 msgid "ERROR: memory allocation failed"
 msgstr "EROARE: alocarea memoriei a eșuat"
 
-#: src/pmap.c:386
+#: src/pmap.c:406
 msgid "inconsistent detail field in smaps file, line:\n"
 msgstr "câmp de detaliu inconsecvent în fișierul smaps, linia:\n"
 
-#: src/pmap.c:739
+#: src/pmap.c:765
 msgid "total kB"
 msgstr "total ko"
 
-#: src/pmap.c:750
+#: src/pmap.c:776
 #, c-format
 msgid "mapped: %ldK    writeable/private: %ldK    shared: %ldK\n"
 msgstr "atribuit: %ldK    inscriptibil/privat: %ldK    partajat: %ldK\n"
 
 #. Translation Hint: keep total string length
 #. * as 24 characters. Adjust %16 if needed
-#: src/pmap.c:759
+#: src/pmap.c:785
 #, c-format
 msgid " total %16ldK\n"
 msgstr " total %16ldK\n"
 
 #. Translation Hint: keep total string length
 #. * as 16 characters. Adjust %8 if needed
-#: src/pmap.c:765
+#: src/pmap.c:791
 #, c-format
 msgid " total %8ldK\n"
 msgstr " total %8ldK\n"
 
-#: src/pmap.c:840
+#: src/pmap.c:866
 #, c-format
 msgid "config line too long - line %d"
 msgstr "linia de configurare este prea lungă - linia %d"
 
-#: src/pmap.c:865
+#: src/pmap.c:891
 #, c-format
 msgid "unsupported section found in the config - line %d"
 msgstr "secțiune neacceptată găsită în linia de configurare %d"
 
-#: src/pmap.c:868 src/pmap.c:879 src/pmap.c:890 src/pmap.c:913 src/pmap.c:925
+#: src/pmap.c:894 src/pmap.c:905 src/pmap.c:916 src/pmap.c:939 src/pmap.c:951
 #, c-format
 msgid "syntax error found in the config - line %d"
 msgstr "eroare de sintaxă găsită în linia de configurare %d"
 
-#: src/pmap.c:895 src/pmap.c:1018
+#: src/pmap.c:921 src/pmap.c:1044
 msgid "memory allocation failed"
 msgstr "alocarea memoriei a eșuat"
 
-#: src/pmap.c:947
+#: src/pmap.c:973
 msgid "the file already exists - delete or rename it first"
 msgstr "fișierul există deja - ștergeți-l sau redenumiți-l mai întâi"
 
-#: src/pmap.c:1010
+#: src/pmap.c:1036
 msgid "HOME variable undefined"
 msgstr "Variabila HOME nedefinită"
 
-#: src/pmap.c:1069
+#: src/pmap.c:1097
 msgid "option -r is ignored as SunOS compatibility"
 msgstr "opțiunea „-r” este ignorată pentru compatibilitate cu SunOS"
 
-#: src/pmap.c:1116
+#: src/pmap.c:1147
 msgid "options -c, -C, -d, -n, -N, -x, -X are mutually exclusive"
 msgstr "opțiunile „-c”, „-C”, „-d”, „-n”, „-N”, „-x”, „-X” se exclud reciproc"
 
-#: src/pmap.c:1119
+#: src/pmap.c:1150
 msgid "options -p, -q are mutually exclusive with -n, -N"
 msgstr "opțiunile „-p”, „-q” se exclud reciproc cu „-n”, „-N”"
 
-#: src/pmap.c:1122 src/pmap.c:1171
+#: src/pmap.c:1153 src/pmap.c:1202
 msgid "too many arguments"
 msgstr "prea multe argumente"
 
-#: src/pmap.c:1126
+#: src/pmap.c:1157
 msgid "rc file successfully created, feel free to edit the content"
 msgstr ""
 "fișierul de configurare „rc” a fost creat cu succes, nu ezitați să editați "
 "conținutul acestuia"
 
-#: src/pmap.c:1129
+#: src/pmap.c:1160
 msgid "couldn't create the rc file"
 msgstr "nu s-a putut crea fișierul de configurare „rc”"
 
-#: src/pmap.c:1141
+#: src/pmap.c:1172
 #, c-format
 msgid "~/.%src file successfully created, feel free to edit the content"
 msgstr ""
 "Fișierul „~/.%src” a fost creat cu succes, nu ezitați să editați conținutul "
 "acestuia"
 
-#: src/pmap.c:1144
+#: src/pmap.c:1175
 #, c-format
 msgid "couldn't create ~/.%src"
 msgstr "nu s-a putut crea fișierul „~/.%src”"
 
-#: src/pmap.c:1149
+#: src/pmap.c:1180
 msgid "argument missing"
 msgstr "lipsește argumentul"
 
-#: src/pmap.c:1162
+#: src/pmap.c:1193
 msgid "couldn't read the rc file"
 msgstr "nu s-a putut citii fișierul de configurare „rc”"
 
-#: src/pmap.c:1164
+#: src/pmap.c:1195
 #, c-format
 msgid "couldn't read ~/.%src"
 msgstr "nu s-a putut citii fișierul „~/.%src”"
 
-#: src/pmap.c:1173 src/pmap.c:1198
+#: src/pmap.c:1204 src/pmap.c:1229
 msgid "library failed pids statistics"
 msgstr "biblioteca a eșuat în statisticile de pid"
 
@@ -1002,50 +1071,60 @@ msgstr "biblioteca a eșuat în statisticile de pid"
 msgid "Signal %d (%s) caught by %s (%s).\n"
 msgstr "Semnalul %d (%s) a fost captat de %s (%s).\n"
 
-#: src/ps/display.c:75 src/ps/display.c:252 src/ps/display.c:408
-#: src/ps/output.c:2386 src/ps/parser.c:509 src/ps/parser.c:756
-#: src/ps/select.c:95 src/ps/sortformat.c:263 src/ps/sortformat.c:301
+#: src/ps/display.c:75 src/ps/display.c:252 src/ps/display.c:411
+#: src/ps/output.c:2391 src/ps/parser.c:522 src/ps/parser.c:769
+#: src/ps/select.c:111 src/ps/sortformat.c:263 src/ps/sortformat.c:301
 #: src/ps/sortformat.c:562
 msgid "please report this bug"
 msgstr "raportați acestă eroare"
 
-#: src/ps/display.c:315 src/ps/display.c:485
-#, c-format
-msgid "fatal library error, reap\n"
-msgstr "eroare fatală de bibliotecă, reap\n"
+#: src/ps/display.c:307
+msgid "Fatal library error, unable to select pids"
+msgstr "Eroare fatală de bibliotecă, imposibil de selectat pid-urile"
 
-#: src/ps/display.c:365
+#: src/ps/display.c:314
+msgid "Fatal library error, unable to reap pids"
+msgstr ""
+"Eroare fatală de bibliotecă, nu s-au putut obține datele referitoare la pid-"
+"uri"
+
+#: src/ps/display.c:363
 #, c-format
 msgid "could not find start_time\n"
 msgstr "nu s-a putut găsi start_time\n"
 
-#: src/ps/display.c:375
+#: src/ps/display.c:373
 #, c-format
 msgid "could not find ppid\n"
 msgstr "nu s-a putut găsi ppid\n"
 
-#: src/ps/global.c:293
+#: src/ps/display.c:485
+#, c-format
+msgid "fatal library error, reap\n"
+msgstr "eroare fatală de bibliotecă, reap\n"
+
+#: src/ps/global.c:294
 #, c-format
 msgid "your %dx%d screen size is bogus. expect trouble\n"
 msgstr ""
 "dimensiunea ecranului dumneavoastră %dx%d este falsă. Așteptați-vă la "
 "probleme\n"
 
-#: src/ps/global.c:366 src/ps/global.c:378
+#: src/ps/global.c:367 src/ps/global.c:379
 msgid "environment specified an unknown personality"
 msgstr "mediul a specificat o personalitate necunoscută"
 
-#: src/ps/global.c:370
+#: src/ps/global.c:371
 #, c-format
 msgid "cannot strdup() personality text\n"
 msgstr "textul de personalitate nu poate fi duplicat cu strdup()\n"
 
-#: src/ps/global.c:501
+#: src/ps/global.c:502
 #, c-format
 msgid "fatal library error, context\n"
 msgstr "eroare fatală de bibliotecă, context\n"
 
-#: src/ps/global.c:509
+#: src/ps/global.c:510
 #, c-format
 msgid "fatal library error, lookup self\n"
 msgstr "eroare fatală de bibliotecă, căutare a ei însăși\n"
@@ -1068,7 +1147,7 @@ msgstr "eroare fatală de bibliotecă, căutare a ei însăși\n"
 #. .
 #. . It must be limited to 15 characters or less.
 #.
-#: src/ps/global.c:548
+#: src/ps/global.c:549
 msgid "help"
 msgstr "help"
 
@@ -1397,14 +1476,22 @@ msgstr ""
 "     --context        afișează contextul de securitate (pentru SELinux)\n"
 
 #: src/ps/help.c:154
+msgid ""
+"     --delimiter <d>  Use <d> as a column delimiter instead of variable "
+"space\n"
+msgstr ""
+"     --delimiter <d>  utilizează  <d> ca delimitator de coloană în locul "
+"spațiului variabil\n"
+
+#: src/ps/help.c:155
 msgid "     --headers        repeat header lines, one per page\n"
 msgstr "     --headers        repetă liniile de antet, câte una pe pagină\n"
 
-#: src/ps/help.c:155
+#: src/ps/help.c:156
 msgid "     --no-headers     do not print header at all\n"
 msgstr "     --no-headers     nu afișează deloc antetele\n"
 
-#: src/ps/help.c:156
+#: src/ps/help.c:157
 msgid ""
 "     --cols, --columns, --width <num>\n"
 "                      set screen width\n"
@@ -1412,7 +1499,7 @@ msgstr ""
 "     --cols, --columns, --width <num>\n"
 "                      stabilesc lățimea ecranului\n"
 
-#: src/ps/help.c:158
+#: src/ps/help.c:159
 msgid ""
 "     --rows, --lines <num>\n"
 "                      set screen height\n"
@@ -1420,13 +1507,13 @@ msgstr ""
 "     --rows, --lines <num>\n"
 "                      stabilesc înălțimea ecranului\n"
 
-#: src/ps/help.c:160
+#: src/ps/help.c:161
 msgid "     --signames       display signal masks using signal names\n"
 msgstr ""
 "     --signames       afișează măștile semnalelor folosind numele "
 "semnalelor\n"
 
-#: src/ps/help.c:163
+#: src/ps/help.c:164
 msgid ""
 "\n"
 "Show threads:\n"
@@ -1434,23 +1521,23 @@ msgstr ""
 "\n"
 "Afișează firele de execuție:\n"
 
-#: src/ps/help.c:164
+#: src/ps/help.c:165
 msgid "  H                   as if they were processes\n"
 msgstr "  H                   ca și când ar fi procese\n"
 
-#: src/ps/help.c:165
+#: src/ps/help.c:166
 msgid " -L                   possibly with LWP and NLWP columns\n"
 msgstr " -L                   eventual cu coloane LWP și NLWP\n"
 
-#: src/ps/help.c:166
+#: src/ps/help.c:167
 msgid " -m, m                after processes\n"
 msgstr " -m, m                sunt afișate, după procese\n"
 
-#: src/ps/help.c:167
+#: src/ps/help.c:168
 msgid " -T                   possibly with SPID column\n"
 msgstr " -T                   eventual cu coloană SPID\n"
 
-#: src/ps/help.c:170
+#: src/ps/help.c:171
 msgid ""
 "\n"
 "Miscellaneous options:\n"
@@ -1458,53 +1545,53 @@ msgstr ""
 "\n"
 "Opțiuni diverse:\n"
 
-#: src/ps/help.c:171
+#: src/ps/help.c:172
 msgid " -c                   show scheduling class with -l option\n"
 msgstr " -c                   afișează clasa de programare cu opțiunea „-l”\n"
 
-#: src/ps/help.c:172
+#: src/ps/help.c:173
 msgid "  c                   show true command name\n"
 msgstr "  c                   afișează numele adevărat al comenzii\n"
 
-#: src/ps/help.c:173
+#: src/ps/help.c:174
 msgid "  e                   show the environment after command\n"
 msgstr "  e                   afișează mediul după comandă\n"
 
-#: src/ps/help.c:174
+#: src/ps/help.c:175
 msgid ""
 "  k,    --sort        specify sort order as: [+|-]key[,[+|-]key[,...]]\n"
 msgstr ""
 "  k,    --sort        specificați ordinea de sortare după cum urmează:\n"
 "                      [+|-]cheie[,[+|-]cheie[,...]]\n"
 
-#: src/ps/help.c:175
+#: src/ps/help.c:176
 msgid "  L                   show format specifiers\n"
 msgstr "  L                   afișează specificatorii de format\n"
 
-#: src/ps/help.c:176
+#: src/ps/help.c:177
 msgid "  n                   display numeric uid and wchan\n"
 msgstr "  n                   afișează uid și wchan numeric\n"
 
-#: src/ps/help.c:177
+#: src/ps/help.c:178
 msgid "  S,    --cumulative  include some dead child process data\n"
 msgstr ""
 "  S,    --cumulative  include unele date asupra proceselor-copii moarte\n"
 
-#: src/ps/help.c:178
+#: src/ps/help.c:179
 msgid " -y                   do not show flags, show rss (only with -l)\n"
 msgstr ""
 " -y                   nu afișează fanioane, afișează „rss” (utilizată\n"
 "                      doar cu opțiunea „-l”)\n"
 
-#: src/ps/help.c:179
+#: src/ps/help.c:180
 msgid " -V, V, --version     display version information and exit\n"
 msgstr " -V, V, --version     afișează informații despre versiune și iese\n"
 
-#: src/ps/help.c:180
+#: src/ps/help.c:181
 msgid " -w, w                unlimited output width\n"
 msgstr " -w, w                lățime de ieșire nelimitată\n"
 
-#: src/ps/help.c:181
+#: src/ps/help.c:182
 #, c-format
 msgid ""
 "\n"
@@ -1527,7 +1614,7 @@ msgstr ""
 #. .  The word for "help" will be translated elsewhere.  Thus, the only
 #. .  translations below will be: "Try", "or" and "for additional...".
 #. .
-#: src/ps/help.c:202
+#: src/ps/help.c:203
 #, c-format
 msgid ""
 "\n"
@@ -1540,7 +1627,7 @@ msgstr ""
 "  sau «%s --%s <%s|%s|%s|%s|%s|%s>»\n"
 " pentru un mesaj de ajutor mai amplu.\n"
 
-#: src/ps/help.c:215
+#: src/ps/help.c:216
 #, c-format
 msgid ""
 "\n"
@@ -1557,328 +1644,338 @@ msgstr "Nu s-a putut obține ora de pornire a sistemului"
 msgid "Unable to get total memory"
 msgstr "Nu s-a putut obține memoria totală"
 
-#: src/ps/output.c:2233
+#: src/ps/output.c:2237
 #, c-format
 msgid "fix bigness error\n"
 msgstr "remediați eroarea de mărime\n"
 
-#: src/ps/output.c:2316
+#: src/ps/output.c:2320
 #, c-format
 msgid "bad alignment code\n"
 msgstr "cod de aliniere defectuos\n"
 
-#: src/ps/parser.c:63
+#: src/ps/parser.c:65
 msgid "the option is exclusive: "
 msgstr "opțiunea este exclusivă: "
 
-#: src/ps/parser.c:93
+#: src/ps/parser.c:95 src/ps/parser.c:106
 msgid "process ID list syntax error"
 msgstr "eroare de sintaxă a listei de ID-uri de proces"
 
-#: src/ps/parser.c:94 src/ps/parser.c:95
+#: src/ps/parser.c:96 src/ps/parser.c:97 src/ps/parser.c:107
+#: src/ps/parser.c:108
 msgid "process ID out of range"
 msgstr "ID-ul procesului în afara intervalului"
 
-#: src/ps/parser.c:108
+#: src/ps/parser.c:121
 msgid "user name does not exist"
 msgstr "numele de utilizator nu există"
 
-#: src/ps/parser.c:114
+#: src/ps/parser.c:127
 msgid "user ID out of range"
 msgstr "ID-ul utilizatorului în afara intervalului"
 
-#: src/ps/parser.c:127
+#: src/ps/parser.c:140
 msgid "group name does not exist"
 msgstr "numele grupului nu există"
 
-#: src/ps/parser.c:133
+#: src/ps/parser.c:146
 msgid "group ID out of range"
 msgstr "ID-ul grupului în afara intervalului"
 
-#: src/ps/parser.c:149 src/ps/parser.c:173
+#: src/ps/parser.c:162 src/ps/parser.c:186
 msgid "TTY could not be found"
 msgstr "TTY (terminalul) nu a putut fi găsit"
 
-#: src/ps/parser.c:175
+#: src/ps/parser.c:188
 msgid "list member was not a TTY"
 msgstr "elementul din listă nu era un TTY"
 
-#: src/ps/parser.c:200
+#: src/ps/parser.c:213
 msgid "improper list"
 msgstr "listă necorespunzătoare"
 
-#: src/ps/parser.c:249
+#: src/ps/parser.c:262
 msgid "list of command names must follow -C"
 msgstr ""
 "o listă de nume de comenzi trebuie să urmeze după opțiunea „-C”, ca argument "
 "al acesteia"
 
-#: src/ps/parser.c:257
+#: src/ps/parser.c:270
 msgid "date format must follow -D"
 msgstr "formatul de dată trebuie să urmeze după „-D”"
 
-#: src/ps/parser.c:270
+#: src/ps/parser.c:283
 msgid "list of real groups must follow -G"
 msgstr "opțiunea „-G”, trebuie să fie urmată de lista de grupuri reale"
 
-#: src/ps/parser.c:283
+#: src/ps/parser.c:296
 msgid "list of jobs must follow -J"
 msgstr "opțiunea „-J”, trebuie să fie urmată de lista de sarcini"
 
-#: src/ps/parser.c:311
+#: src/ps/parser.c:324
 msgid "format or sort specification must follow -O"
 msgstr ""
 "opțiunea „-O”, trebuie să fie urmată de specificația de format sau sortare"
 
-#: src/ps/parser.c:322
+#: src/ps/parser.c:335
 msgid "list of PRM groups must follow -R"
 msgstr "opțiunea „-R”, trebuie să fie urmată de lista grupurilor PRM"
 
-#: src/ps/parser.c:341
+#: src/ps/parser.c:354
 msgid "list of real users must follow -U"
 msgstr "opțiunea „-U”, trebuie să fie urmată de lista de utilizatori reali"
 
-#: src/ps/parser.c:382
+#: src/ps/parser.c:395
 msgid "list of session leaders OR effective group names must follow -g"
 msgstr ""
 "opțiunea „-g”, trebuie să fie urmată de lista de lideri de sesiune SAU lista "
 "numelor efective de grup"
 
-#: src/ps/parser.c:393
+#: src/ps/parser.c:406
 msgid "list of session leaders OR effective group IDs was invalid"
 msgstr ""
 "lista de lideri de sesiune SAU lista de ID-uri efective de grup a fost "
 "nevalidă"
 
-#: src/ps/parser.c:417
+#: src/ps/parser.c:430
 msgid "format specification must follow -o"
 msgstr "opțiunea „-o”, trebuie să fie urmată de specificația de format"
 
-#: src/ps/parser.c:423
+#: src/ps/parser.c:436
 msgid "list of process IDs must follow -p"
 msgstr "opțiunea „-p”, trebuie să fie urmată de lista de ID-uri de proces"
 
-#: src/ps/parser.c:440
+#: src/ps/parser.c:453
 msgid "the -r option is reserved"
 msgstr "opțiunea „-r” este rezervată"
 
-#: src/ps/parser.c:446
+#: src/ps/parser.c:459
 msgid "list of session IDs must follow -s"
 msgstr "opțiunea „-s”, trebuie să fie urmată de lista de ID-uri de sesiune"
 
-#: src/ps/parser.c:454
+#: src/ps/parser.c:467
 msgid "list of terminals (pty, tty...) must follow -t"
 msgstr ""
 "opțiunea „-t”, trebuie să fie urmată de lista de terminale (pty, tty...)"
 
-#: src/ps/parser.c:462
+#: src/ps/parser.c:475
 msgid "list of users must follow -u"
 msgstr "opțiunea „-u”, trebuie să fie urmată de lista de utilizatori"
 
-#: src/ps/parser.c:484
+#: src/ps/parser.c:497
 msgid "must set personality to get -x option"
 msgstr "personalitatea trebuie să fie definită pentru a accesa opțiunea „-x”"
 
-#: src/ps/parser.c:499
+#: src/ps/parser.c:512
 msgid "list of zones (contexts, labels, whatever?) must follow -z"
 msgstr ""
 "opțiunea „-z”, trebuie să fie urmată de lista de zone (contexte, etichete, "
 "altceva?)"
 
-#: src/ps/parser.c:506
+#: src/ps/parser.c:519
 msgid "embedded '-' among SysV options makes no sense"
 msgstr "„-” încorporat printre opțiunile SysV nu are sens"
 
-#: src/ps/parser.c:512
+#: src/ps/parser.c:525
 msgid "unsupported SysV option"
 msgstr "opțiune SysV neacceptată"
 
-#: src/ps/parser.c:525
+#: src/ps/parser.c:538
 msgid "cannot happen - problem #1"
 msgstr "nu se poate întâmpla - problema nr. 1"
 
-#: src/ps/parser.c:529
+#: src/ps/parser.c:542
 msgid "cannot happen - problem #2"
 msgstr "nu se poate întâmpla - problema nr. 2"
 
-#: src/ps/parser.c:531
+#: src/ps/parser.c:544
 msgid "second chance parse failed, not BSD or SysV"
 msgstr "a doua încercare de analizare a eșuat, nu BSD sau SysV"
 
-#: src/ps/parser.c:548
+#: src/ps/parser.c:561
 msgid "option A is reserved"
 msgstr "opțiunea „A” este rezervată"
 
-#: src/ps/parser.c:553
+#: src/ps/parser.c:566
 msgid "option C is reserved"
 msgstr "opțiunea „C” este rezervată"
 
-#: src/ps/parser.c:573
+#: src/ps/parser.c:586
 msgid "format or sort specification must follow O"
 msgstr ""
 "opțiunea „O”, trebuie să fie urmată de specificația de format sau sortare"
 
-#: src/ps/parser.c:598
+#: src/ps/parser.c:611
 msgid "list of users must follow U"
 msgstr "opțiunea „U”, trebuie să fie urmată de lista de utilizatori"
 
-#: src/ps/parser.c:610
+#: src/ps/parser.c:623
 msgid "obsolete W option not supported (you have a /dev/drum?)"
 msgstr ""
 "opțiunea învechită „W”, nu este acceptată (aveți un dispozitiv „/dev/drum”?)"
 
-#: src/ps/parser.c:646 src/ps/parser.c:921 src/ps/parser.c:930
+#: src/ps/parser.c:659 src/ps/parser.c:941 src/ps/parser.c:950
 msgid "only one heading option may be specified"
 msgstr "poate fi specificată doar o singură opțiune de antet"
 
-#: src/ps/parser.c:661
+#: src/ps/parser.c:674
 msgid "long sort specification must follow 'k'"
 msgstr "opțiunea „k”, trebuie să fie urmată de specificația de sortare lungă"
 
-#: src/ps/parser.c:689
+#: src/ps/parser.c:702
 msgid "format specification must follow o"
 msgstr "opțiunea „o”, trebuie să fie urmată de specificația de format"
 
-#: src/ps/parser.c:695
+#: src/ps/parser.c:708
 msgid "list of process IDs must follow p"
 msgstr "opțiunea „p”, trebuie să fie urmată de lista de ID-uri de proces"
 
-#: src/ps/parser.c:753
+#: src/ps/parser.c:766
 msgid "embedded '-' among BSD options makes no sense"
 msgstr "„-” încorporat printre opțiunile BSD nu are sens"
 
-#: src/ps/parser.c:759
+#: src/ps/parser.c:772
 msgid "unsupported option (BSD syntax)"
 msgstr "opțiune neacceptată (sintaxă BSD)"
 
-#: src/ps/parser.c:847 src/ps/parser.c:859
+#: src/ps/parser.c:861 src/ps/parser.c:873
 msgid "unknown gnu long option"
 msgstr "opțiune lungă gnu necunoscută"
 
-#: src/ps/parser.c:867
+#: src/ps/parser.c:881
 msgid "list of real groups must follow --Group"
 msgstr "opțiunea „--Group”, trebuie să fie urmată de lista de grupuri reale"
 
-#: src/ps/parser.c:875
+#: src/ps/parser.c:889
 msgid "list of real users must follow --User"
 msgstr ""
 "opțiunea „--User”, trebuie să fie urmată de lista de utilizatorilor reali"
 
-#: src/ps/parser.c:894
+#: src/ps/parser.c:908
 msgid "number of columns must follow --cols, --width, or --columns"
 msgstr ""
 "opțiunile „--cols”, „--width”, sau „--columns”, trebuie să fie urmate de "
 "numărul de coloane"
 
-#: src/ps/parser.c:897
+#: src/ps/parser.c:911
 msgid "option --cumulative does not take an argument"
 msgstr "opțiunea „--cumulative” nu acceptă un argument"
 
-#: src/ps/parser.c:902
+#: src/ps/parser.c:916
 msgid "date format must follow --date-format"
 msgstr "opțiunea „--date-format”, trebuie să fie urmată de formatul de dată"
 
-#: src/ps/parser.c:908
+#: src/ps/parser.c:922
+msgid "delimiter character must follow --delimiter"
+msgstr ""
+"opțiunea „--delimiter”, trebuie să fie urmată de caracterul delimitator"
+
+#: src/ps/parser.c:923
+msgid "delimiter must be a single character"
+msgstr "delimitatorul trebuie să fie un singur caracter"
+
+#: src/ps/parser.c:928
 msgid "option --deselect does not take an argument"
 msgstr "opțiunea „--deselect” nu acceptă un argument"
 
-#: src/ps/parser.c:920
+#: src/ps/parser.c:940
 msgid "option --no-heading does not take an argument"
 msgstr "opțiunea „--no-heading” nu acceptă un argument"
 
-#: src/ps/parser.c:929
+#: src/ps/parser.c:949
 msgid "option --heading does not take an argument"
 msgstr "opțiunea „--heading” nu acceptă un argument"
 
-#: src/ps/parser.c:935
+#: src/ps/parser.c:955
 msgid "option --forest does not take an argument"
 msgstr "opțiunea „--forest” nu acceptă un argument"
 
-#: src/ps/parser.c:941
+#: src/ps/parser.c:961
 msgid "format specification must follow --format"
 msgstr "opțiunea „--format”, trebuie să fie urmată de specificația de format"
 
-#: src/ps/parser.c:947
+#: src/ps/parser.c:967
 msgid "list of effective groups must follow --group"
 msgstr "opțiunea „--group”, trebuie să fie urmată de lista de grupuri efective"
 
-#: src/ps/parser.c:965
+#: src/ps/parser.c:985
 msgid "list of process IDs must follow --pid"
 msgstr "opțiunea „--pid”, trebuie să fie urmată de lista de ID-uri de proces"
 
-#: src/ps/parser.c:981
+#: src/ps/parser.c:1001
 msgid "list of process IDs must follow --ppid"
 msgstr ""
 "opțiunea „--ppid”, trebuie să fie urmată de lista de ID-uri de proces "
 "(părinte)"
 
-#: src/ps/parser.c:999
+#: src/ps/parser.c:1019
 msgid "number of rows must follow --rows or --lines"
 msgstr ""
 "opțiunile „--rows” sau „--lines”, trebuie să fie urmate de numărul de linii"
 
-#: src/ps/parser.c:1003
+#: src/ps/parser.c:1023
 msgid "some sid thing(s) must follow --sid"
 msgstr ""
 "opțiunea „--sid”, trebuie să fie urmată de ceva legat de sid (id-ul sesiunii)"
 
-#: src/ps/parser.c:1015
+#: src/ps/parser.c:1035
 msgid "long sort specification must follow --sort"
 msgstr ""
 "opțiunea „--sort”, trebuie să fie urmată de specificația de sortare lungă"
 
-#: src/ps/parser.c:1021
+#: src/ps/parser.c:1041
 msgid "list of ttys must follow --tty"
 msgstr ""
 "opțiunea „--tty”, trebuie să fie urmată de lista de terminale (pty, tty...)"
 
-#: src/ps/parser.c:1029
+#: src/ps/parser.c:1049
 msgid "list of effective users must follow --user"
 msgstr ""
 "opțiunea „--user”, trebuie să fie urmată de lista de utilizatori efectivi"
 
-#: src/ps/parser.c:1145
+#: src/ps/parser.c:1166
 msgid "way bad"
 msgstr "foarte rău"
 
-#: src/ps/parser.c:1159
+#: src/ps/parser.c:1180
 msgid "garbage option"
 msgstr "opțiune deșeu"
 
-#: src/ps/parser.c:1163
+#: src/ps/parser.c:1184
 msgid "something broke"
 msgstr "ceva s-a rupt"
 
-#: src/ps/parser.c:1183
+#: src/ps/parser.c:1204
 msgid "thread display conflicts with forest display"
 msgstr ""
 "afișarea firelor de execuție (o ramură a arborelui de procese) intră în "
 "conflict cu afișarea arborelui de proces(e)"
 
-#: src/ps/parser.c:1188
+#: src/ps/parser.c:1209
 msgid "thread flags conflict; can't use H with m or -m"
 msgstr ""
 "conflict ale opțiunilor firelor de execuție; nu se poate utiliza opțiunea "
 "„H” cu opțiunea „m” sau cu opțiunea „-m”"
 
-#: src/ps/parser.c:1190
+#: src/ps/parser.c:1211
 msgid "thread flags conflict; can't use both m and -m"
 msgstr ""
 "conflict ale opțiunilor firelor de execuție; nu se poate utiliza atât "
 "opțiunea „m” cât și opțiunea „-m”"
 
-#: src/ps/parser.c:1192
+#: src/ps/parser.c:1213
 msgid "thread flags conflict; can't use both -L and -T"
 msgstr ""
 "conflict ale opțiunilor firelor de execuție; nu se poate utiliza atât "
 "opțiunea „-L” cât și opțiunea „-T”"
 
-#: src/ps/parser.c:1265 src/ps/parser.c:1266
+#: src/ps/parser.c:1286 src/ps/parser.c:1287
 #, c-format
 msgid "error: %s\n"
 msgstr "eroare: %s.\n"
 
-#: src/ps/select.c:71
+#: src/ps/select.c:82
 msgid "process selection options conflict"
 msgstr "conflict între opțiunile de selecție a(le) procesului(elor)"
 
@@ -2046,7 +2143,7 @@ msgstr "ID de proces nevalid: %s"
 msgid "Unable to create pid Pids_info structure"
 msgstr "Nu s-a putut crea structura pid Pids_info"
 
-#: src/skill.c:288 src/w.c:410
+#: src/skill.c:288 src/w.c:427
 msgid "Unable to load process information"
 msgstr "Nu s-au putut încărca informațiile de proces"
 
@@ -2310,8 +2407,8 @@ msgstr "Minim / Mediu / Maxim obiect"
 #. Translation Hint: Please keep alignment of the
 #. * following intact.
 #: src/slabtop.c:289
-msgid "  OBJS ACTIVE  USE OBJ SIZE  SLABS OBJ/SLAB CACHE SIZE NAME"
-msgstr "  OBJS ACTIVE  USE OBJ DIM.  SLABS OBJ/SLAB MTamp DIM. NUME"
+msgid "    OBJS   ACTIVE  USE OBJ SIZE  SLABS OBJ/SLAB CACHE SIZE NAME"
+msgstr "    OBJS   ACTIVE  USE DIM. OBJ  SLABS OBJ/SLAB DIM. CACHE NUME"
 
 #: src/slabtop.c:326 src/vmstat.c:797
 msgid "Unable to create slabinfo structure"
@@ -2430,7 +2527,7 @@ msgstr "  -d                   alias de „-h”\n"
 msgid "\"%s\" is an unknown key"
 msgstr "„%s” este o cheie necunoscută"
 
-#: src/sysctl.c:362 src/sysctl.c:530 src/sysctl.c:567
+#: src/sysctl.c:362 src/sysctl.c:530 src/sysctl.c:568
 #, c-format
 msgid "cannot stat %s"
 msgstr "nu se poate obține starea %s"
@@ -2450,40 +2547,40 @@ msgstr "se citește cheia „%s”"
 msgid "unable to open directory \"%s\""
 msgstr "nu se poate deschide directorul „%s”"
 
-#: src/sysctl.c:579
+#: src/sysctl.c:580
 msgid "strdup key"
 msgstr "cheie strdup"
 
-#: src/sysctl.c:586 src/sysctl.c:593 src/sysctl.c:626
+#: src/sysctl.c:587 src/sysctl.c:594
 #, c-format
 msgid "setting key \"%s\""
 msgstr "se configurează cheia „%s”"
 
-#: src/sysctl.c:603
+#: src/sysctl.c:604
 #, c-format
 msgid "\"%s\" is an unknown key%s"
 msgstr "„%s” este o cheie necunoscută%s"
 
-#: src/sysctl.c:604 src/sysctl.c:613 src/sysctl.c:617
+#: src/sysctl.c:605 src/sysctl.c:614 src/sysctl.c:618 src/sysctl.c:628
 msgid ", ignoring"
 msgstr ", se ignoră"
 
-#: src/sysctl.c:612
+#: src/sysctl.c:613
 #, c-format
 msgid "permission denied on key \"%s\"%s"
 msgstr "permisiunea a fost refuzată pentru cheia „%s”%s"
 
-#: src/sysctl.c:616
+#: src/sysctl.c:617 src/sysctl.c:627
 #, c-format
 msgid "setting key \"%s\"%s"
 msgstr "se configurează cheia „%s”%s"
 
-#: src/sysctl.c:692
+#: src/sysctl.c:696
 #, c-format
 msgid "%s(%d): invalid syntax, continuing..."
 msgstr "%s(%d): sintaxă nevalidă, se continuă..."
 
-#: src/sysctl.c:784
+#: src/sysctl.c:788
 #, c-format
 msgid ""
 "GLOB_TILDE is not supported on your platform, the tilde in \"%s\" won't be "
@@ -2492,21 +2589,21 @@ msgstr ""
 "GLOB_TILDE nu este acceptată pe platforma dumneavoastră, tilde din „%s” nu "
 "va fi extinsă."
 
-#: src/sysctl.c:790
+#: src/sysctl.c:794
 msgid "glob failed"
 msgstr "glob() a eșuat"
 
-#: src/sysctl.c:796
+#: src/sysctl.c:800
 #, c-format
 msgid "cannot open \"%s\""
 msgstr "nu se poate deschide „%s”"
 
-#: src/sysctl.c:900 src/sysctl.c:907
+#: src/sysctl.c:904 src/sysctl.c:911
 #, c-format
 msgid "* Applying %s ...\n"
 msgstr "* Se aplică %s...\n"
 
-#: src/sysctl.c:1073
+#: src/sysctl.c:1081
 #, c-format
 msgid ""
 "no variables specified\n"
@@ -2515,7 +2612,7 @@ msgstr ""
 "nicio variabilă specificată\n"
 "Încercați «%s --help» pentru informații suplimentare."
 
-#: src/sysctl.c:1077
+#: src/sysctl.c:1085
 #, c-format
 msgid ""
 "options -N and -q cannot coexist\n"
@@ -2631,7 +2728,7 @@ msgid "Effective User Id"
 msgstr "ID-ul utilizatorului efectiv"
 
 #. Translation Hint: maximum 'USER' = 8 +
-#: src/top/top_nls.c:143 src/w.c:829
+#: src/top/top_nls.c:143 src/w.c:1136
 msgid "USER"
 msgstr "UTILIZ."
 
@@ -3364,6 +3461,7 @@ msgid ""
 " %s [options]\n"
 "\n"
 "Options:\n"
+" -A, --apply-defaults            if present, ignore config file(s)\n"
 " -b, --batch-mode                run in non-interactive batch mode\n"
 " -c, --cmdline-toggle            reverse last remembered 'c' state\n"
 " -d, --delay =SECS [.TENTHS]     iterative delay as SECS [.TENTHS]\n"
@@ -3388,46 +3486,46 @@ msgid ""
 "For more details see top(1)."
 msgstr ""
 
-#: src/top/top_nls.c:435
+#: src/top/top_nls.c:436
 #, c-format
 msgid "bad delay interval '%s'"
 msgstr "interval de întârziere greșit „%s”"
 
-#: src/top/top_nls.c:436
+#: src/top/top_nls.c:437
 #, c-format
 msgid "bad iterations argument '%s'"
 msgstr "argumentul iterațiilor este greșit „%s”"
 
-#: src/top/top_nls.c:437
+#: src/top/top_nls.c:438
 #, c-format
 msgid "pid limit (%d) exceeded"
 msgstr "limita pid (%d) a fost depășită"
 
-#: src/top/top_nls.c:438
+#: src/top/top_nls.c:439
 #, c-format
 msgid "bad pid '%s'"
 msgstr "pid incorect „%s”"
 
-#: src/top/top_nls.c:439
+#: src/top/top_nls.c:440
 #, c-format
 msgid "-%c argument missing"
 msgstr "argumentul opțiunii „-%c”, lipsește"
 
-#: src/top/top_nls.c:440
+#: src/top/top_nls.c:441
 #, c-format
 msgid "bad width arg '%s'"
 msgstr "argument de lățime incorect „%s”"
 
-#: src/top/top_nls.c:441
+#: src/top/top_nls.c:442
 #, c-format
 msgid "unknown option '%s'"
 msgstr "opțiune necunoscută „%s”"
 
-#: src/top/top_nls.c:442
+#: src/top/top_nls.c:443
 msgid "-d disallowed in \"secure\" mode"
 msgstr "opțiunea „-d” nu este permisă în modul „securizat”"
 
-#: src/top/top_nls.c:443
+#: src/top/top_nls.c:444
 msgid "-d requires positive argument"
 msgstr "opțiunea „-d” necesită un argument pozitiv"
 
@@ -3469,243 +3567,243 @@ msgstr "opțiunea „-d” necesită un argument pozitiv"
 # iar a doua e în mama ei de engleză...)
 # pentru ca acest mesaj să apară întreg,
 # și nu trunchiat (mă refer la mesjul lung).
-#: src/top/top_nls.c:444
+#: src/top/top_nls.c:445
 msgid "On"
 msgstr "On"
 
-#: src/top/top_nls.c:445
+#: src/top/top_nls.c:446
 msgid "Off"
 msgstr "Off"
 
-#: src/top/top_nls.c:446
+#: src/top/top_nls.c:447
 #, c-format
 msgid "%s from %s"
 msgstr "%s de la %s"
 
-#: src/top/top_nls.c:447
+#: src/top/top_nls.c:448
 #, c-format
 msgid "Forest mode %s"
 msgstr "Modul arborescent %s"
 
-#: src/top/top_nls.c:448
+#: src/top/top_nls.c:449
 msgid "failed tty get"
 msgstr "nu s-a putut obține terminalul (tty)"
 
-#: src/top/top_nls.c:449
+#: src/top/top_nls.c:450
 #, c-format
 msgid "failed tty set: %s"
 msgstr "nu s-a putut configura terminalul (tty): %s"
 
-#: src/top/top_nls.c:450
+#: src/top/top_nls.c:451
 msgid "Choose field group (1 - 4)"
 msgstr "Alegeți grupul câmpului (de la 1 la 4)"
 
-#: src/top/top_nls.c:451
+#: src/top/top_nls.c:452
 msgid "Command disabled, 'A' mode required"
 msgstr "Comanda este dezactivată, este necesar modul „A”"
 
-#: src/top/top_nls.c:452
+#: src/top/top_nls.c:453
 #, c-format
 msgid "Command disabled, activate %s with '-' or '_'"
 msgstr "Comanda a fost dezactivată, activați %s cu „-” sau „_”"
 
-#: src/top/top_nls.c:453
+#: src/top/top_nls.c:454
 msgid "No colors to map!"
 msgstr "Nu există culori aplicabile!"
 
-#: src/top/top_nls.c:454
+#: src/top/top_nls.c:455
 #, c-format
 msgid "Failed '%s' open: %s"
 msgstr "Deschiderea lui „%s” a eșuat: %s"
 
-#: src/top/top_nls.c:455
+#: src/top/top_nls.c:456
 #, c-format
 msgid "Wrote configuration to '%s'"
 msgstr "S-a scris configurația în „%s”"
 
-#: src/top/top_nls.c:456
+#: src/top/top_nls.c:457
 #, c-format
 msgid "Change delay from %.1f to"
 msgstr "Se modifică întârzierea de la %.1f la"
 
-#: src/top/top_nls.c:457
+#: src/top/top_nls.c:458
 #, c-format
 msgid "Show threads %s"
 msgstr "Afișează firele de execuție %s"
 
-#: src/top/top_nls.c:458
+#: src/top/top_nls.c:459
 #, c-format
 msgid "Irix mode %s"
 msgstr "Modul Irix %s"
 
-#: src/top/top_nls.c:459
+#: src/top/top_nls.c:460
 #, c-format
 msgid "PID to signal/kill [default pid = %d]"
 msgstr "PID pentru a trimite semnal sau a omorî [pid implicit=%d]"
 
-#: src/top/top_nls.c:460
+#: src/top/top_nls.c:461
 #, c-format
 msgid "Send pid %d signal [%d/sigterm]"
 msgstr "Trimite semnal la pid %d [%d/sigterm]"
 
-#: src/top/top_nls.c:461
+#: src/top/top_nls.c:462
 #, c-format
 msgid "Failed signal pid '%d' with '%d': %s"
 msgstr "Trimiterea semnalului „%2$d” către pid „%1$d”: %3$s a eșuat"
 
-#: src/top/top_nls.c:462
+#: src/top/top_nls.c:463
 msgid "Invalid signal"
 msgstr "Semnal nevalid"
 
-#: src/top/top_nls.c:463
+#: src/top/top_nls.c:464
 #, c-format
 msgid "PID to renice [default pid = %d]"
 msgstr "PID a cărui valoare „nice” se va schimba [pid implicit = %d]"
 
-#: src/top/top_nls.c:464
+#: src/top/top_nls.c:465
 #, c-format
 msgid "Renice PID %d to value"
 msgstr "Schimbă valoarea „nice” a PID %d la valoarea"
 
-#: src/top/top_nls.c:465
+#: src/top/top_nls.c:466
 #, c-format
 msgid "Failed renice of PID %d to %d: %s"
 msgstr "Nu s-a putut schimba valoarea „nice” a PID %d în %d: %s"
 
-#: src/top/top_nls.c:466
+#: src/top/top_nls.c:467
 #, c-format
 msgid "Rename window '%s' to (1-3 chars)"
 msgstr "Redenumește fereastra „%s” la (1-3 caractere)"
 
-#: src/top/top_nls.c:467
+#: src/top/top_nls.c:468
 #, c-format
 msgid "Cumulative time %s"
 msgstr "Timpul cumulat %s"
 
-#: src/top/top_nls.c:468
+#: src/top/top_nls.c:469
 #, c-format
 msgid "Maximum tasks = %d, change to (0 is unlimited)"
 msgstr "Numărul maxim de sarcini = %d, schimbați la (0 este nelimitat)"
 
-#: src/top/top_nls.c:469
+#: src/top/top_nls.c:470
 msgid "Invalid maximum"
 msgstr "Maxim nevalid"
 
-#: src/top/top_nls.c:470
+#: src/top/top_nls.c:471
 msgid "Which user (blank for all)"
 msgstr "Care utilizator (necompletat, pentru toți)"
 
-#: src/top/top_nls.c:471
+#: src/top/top_nls.c:472
 msgid "Unknown command - try 'h' for help"
 msgstr "Comandă necunoscută - încercați „h” pentru ajutor"
 
-#: src/top/top_nls.c:472
+#: src/top/top_nls.c:473
 #, c-format
 msgid "scroll coordinates: y = %d/%d (tasks), x = %d/%d (fields)"
 msgstr "coordonatele derulării: y = %d/%d (sarcini), x = %d/%d (câmpuri)"
 
-#: src/top/top_nls.c:473
+#: src/top/top_nls.c:474
 msgid "failed memory allocate"
 msgstr "alocarea memoriei a eșuat"
 
-#: src/top/top_nls.c:474
+#: src/top/top_nls.c:475
 msgid "failed memory re-allocate"
 msgstr "re-alocarea memoriei a eșuat"
 
-#: src/top/top_nls.c:475
+#: src/top/top_nls.c:476
 msgid "Unacceptable floating point"
 msgstr "Număr zecimal inacceptabil"
 
-#: src/top/top_nls.c:476
+#: src/top/top_nls.c:477
 msgid "Invalid user"
 msgstr "Utilizator nevalid"
 
-#: src/top/top_nls.c:477
+#: src/top/top_nls.c:478
 msgid "forest view"
 msgstr "vizualizare arborescentă"
 
-#: src/top/top_nls.c:478
+#: src/top/top_nls.c:479
 msgid "failed pid maximum size test"
 msgstr "testul de dimensiune maximă a pid-ului a eșuat"
 
-#: src/top/top_nls.c:479
+#: src/top/top_nls.c:480
 msgid "failed number of cpus test"
 msgstr "testul numărului de cpus, a eșuat"
 
-#: src/top/top_nls.c:480
+#: src/top/top_nls.c:481
 #, c-format
 msgid "incompatible rcfile, you should delete '%s'"
 msgstr "fișier rc incompatibil, ar trebui să ștergeți „%s”"
 
-#: src/top/top_nls.c:481
+#: src/top/top_nls.c:482
 #, c-format
 msgid "window entry #%d corrupt, please delete '%s'"
 msgstr "intrarea de fereastră #%d este coruptă, trebuie să ștergeți „%s”"
 
-#: src/top/top_nls.c:482
+#: src/top/top_nls.c:483
 msgid "Unavailable in secure mode"
 msgstr "Indisponibil în modul securizat"
 
-#: src/top/top_nls.c:483
+#: src/top/top_nls.c:484
 msgid "Only 1 cpu detected"
 msgstr "Doar 1 CPU a fost detectat"
 
-#: src/top/top_nls.c:484
+#: src/top/top_nls.c:485
 msgid "Unacceptable integer"
 msgstr "Număr întreg inacceptabil"
 
-#: src/top/top_nls.c:485
+#: src/top/top_nls.c:486
 msgid "conflicting process selections (U/p/u)"
 msgstr "selecții de proces în conflict (U/p/u)"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 kibibytes (1024 bytes)
-#: src/top/top_nls.c:488
+#: src/top/top_nls.c:489
 msgid "KiB"
 msgstr "Kio"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 mebibytes (1,048,576 bytes)
-#: src/top/top_nls.c:491
+#: src/top/top_nls.c:492
 msgid "MiB"
 msgstr "Mio"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 gibibytes (1,073,741,824 bytes)
-#: src/top/top_nls.c:494
+#: src/top/top_nls.c:495
 msgid "GiB"
 msgstr "Gio"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 tebibytes (1,099,511,627,776 bytes)
-#: src/top/top_nls.c:497
+#: src/top/top_nls.c:498
 msgid "TiB"
 msgstr "Tio"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 pebibytes (1,024 tebibytes)
-#: src/top/top_nls.c:500
+#: src/top/top_nls.c:501
 msgid "PiB"
 msgstr "Pio"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 exbibytes (1,024 pebibytes)
-#: src/top/top_nls.c:503
+#: src/top/top_nls.c:504
 msgid "EiB"
 msgstr "Eio"
 
-#: src/top/top_nls.c:504
+#: src/top/top_nls.c:505
 msgid "Threads"
 msgstr "Fire exec"
 
-#: src/top/top_nls.c:505
+#: src/top/top_nls.c:506
 msgid "Tasks"
 msgstr "Sarcini"
 
 #. Translation Hint: The following "word" is meant to represent either a single
 #. .                 cpu or all of the processors in a multi-processor computer
 #. .                 (should be exactly 6 characters, excluding leading % & colon)
-#: src/top/top_nls.c:509
+#: src/top/top_nls.c:510
 #, c-format
 msgid "%Cpu(s):"
 msgstr "%Cpu(s):"
@@ -3713,73 +3811,73 @@ msgstr "%Cpu(s):"
 #. Translation Hint: The following "word" is meant to represent a single processor
 #. and 'the Cp' prefix will be combined with a  core id: 'p', 'e' or 'u'
 #. .                 (if 'Cp' is translated, it must be exactly 2 characters long)
-#: src/top/top_nls.c:513
+#: src/top/top_nls.c:514
 #, c-format
 msgid "%%Cp%c%-3d:"
 msgstr "%%Cp%c%-3d:"
 
 #. Translation Hint: The following word "another" must have 1 trailing space
-#: src/top/top_nls.c:515
+#: src/top/top_nls.c:516
 msgid "another "
 msgstr "altul "
 
-#: src/top/top_nls.c:516
+#: src/top/top_nls.c:517
 msgid "Locate next inactive, use \"L\""
 msgstr "Găsește următorul inactiv, utilizați „L”"
 
-#: src/top/top_nls.c:517
+#: src/top/top_nls.c:518
 msgid "Locate string"
 msgstr "Găsește șirul"
 
-#: src/top/top_nls.c:518
+#: src/top/top_nls.c:519
 #, c-format
 msgid "%s\"%s\" not found"
 msgstr "%s„%s” nu a fost găsit"
 
-#: src/top/top_nls.c:519
+#: src/top/top_nls.c:520
 #, c-format
 msgid "width incr is %d, change to (0 default, -1 auto)"
 msgstr "incrementul de lățime este %d, schimbați la (0 implicit, -1 automat)"
 
-#: src/top/top_nls.c:520
+#: src/top/top_nls.c:521
 msgid "rcfile has inspect/other-filter error(s), save anyway?"
 msgstr ""
 "erori detectate în fișierul rc prin inspecție sau altă filtrare, îl salvați "
 "oricum?"
 
-#: src/top/top_nls.c:521
+#: src/top/top_nls.c:522
 #, c-format
 msgid "unrecognized field name '%s'"
 msgstr "nume de câmp nerecunoscut „%s”"
 
-#: src/top/top_nls.c:522
+#: src/top/top_nls.c:523
 msgid "even using field names only, window is now too small"
 msgstr "chiar și folosind numai nume de câmpuri, fereastra este acum prea mică"
 
-#: src/top/top_nls.c:523
+#: src/top/top_nls.c:524
 msgid "Open Files"
 msgstr "Deschide fișiere"
 
-#: src/top/top_nls.c:524
+#: src/top/top_nls.c:525
 msgid "NUMA Info"
 msgstr "Info NUMA"
 
-#: src/top/top_nls.c:525
+#: src/top/top_nls.c:526
 msgid "Log"
 msgstr "Jurnal"
 
-#: src/top/top_nls.c:526
+#: src/top/top_nls.c:527
 msgid ""
 "the '=' key will eventually show the actual file read or command(s) "
 "executed ..."
 msgstr ""
 "tasta „=” va afișa în cele din urmă fișierul citit sau comenzile executate..."
 
-#: src/top/top_nls.c:527
+#: src/top/top_nls.c:528
 msgid "demo"
 msgstr "demo"
 
-#: src/top/top_nls.c:528
+#: src/top/top_nls.c:529
 #, c-format
 msgid ""
 "This is simulated output representing the contents of some file or the "
@@ -3806,8 +3904,8 @@ msgid ""
 "\n"
 "  /bin/echo -e \"pipe\\tOpen Files\\tlsof -P -p %d 2>&1\" >> ~/.toprc\n"
 "  /bin/echo -e \"file\\tNUMA Info\\t/proc/%d/numa_maps\" >> ~/.toprc\n"
-"  /bin/echo -e \"pipe\\tLog\\ttail -n200 /var/log/syslog | sort -Mr\" >> ~/."
-"toprc\n"
+"  /bin/echo -e \"pipe\\tLog\\ttail -n200 /var/log/syslog | sort -Mr\" >> "
+"~/.toprc\n"
 "\n"
 "If you don't know the location or name of the top rcfile, use the 'W' "
 "command\n"
@@ -3853,8 +3951,8 @@ msgstr ""
 "\n"
 "  /bin/echo -e \"pipe\\tOpen Files\\tlsof -P -p %d 2>&1\" >> ~/.toprc\n"
 "  /bin/echo -e \"file\\tNUMA Info\\t/proc/%d/numa_maps\" >> ~/.toprc\n"
-"  /bin/echo -e \"pipe\\tLog\\ttail -n200 /var/log/syslog | sort -Mr\" >> ~/."
-"toprc\n"
+"  /bin/echo -e \"pipe\\tLog\\ttail -n200 /var/log/syslog | sort -Mr\" >> "
+"~/.toprc\n"
 "\n"
 "Dacă nu cunoașteți locația sau numele fișierului rc de sus, utilizați "
 "comanda\n"
@@ -3879,107 +3977,107 @@ msgstr ""
 "\n"
 "Distrați-vă!\n"
 
-#: src/top/top_nls.c:560
+#: src/top/top_nls.c:561
 msgid "to enable 'Y' press <Enter> then type 'W' and restart top"
 msgstr ""
 "pentru a activa „Y” apăsați <Enter> apoi tastați „W” și reporniți «top»"
 
-#: src/top/top_nls.c:561
+#: src/top/top_nls.c:562
 msgid "to enable 'Y' please consult the top man page (press Enter)"
 msgstr ""
 "pentru a activa „Y”, consultați pagina de manual a «top» (apăsați Enter)"
 
-#: src/top/top_nls.c:562
+#: src/top/top_nls.c:563
 #, c-format
 msgid "Selection failed with: %s\n"
 msgstr "Selectarea a eșuat cu: %s\n"
 
-#: src/top/top_nls.c:563
+#: src/top/top_nls.c:564
 #, c-format
 msgid "unable to inspect, pid %d not found"
 msgstr "nu se poate inspecta, pid %d nu a fost găsit"
 
-#: src/top/top_nls.c:564
+#: src/top/top_nls.c:565
 #, c-format
 msgid "inspect at PID [default pid = %d]"
 msgstr "efectuează inspecția la PID [pid implicit = %d]"
 
-#: src/top/top_nls.c:565
+#: src/top/top_nls.c:566
 #, c-format
 msgid "%s: %*d-%-*d lines, %*d-%*d columns, %lu bytes read"
 msgstr "%s: %*d-%-*d linii, %*d-%*d coloane, %lu octeți citiți"
 
-#: src/top/top_nls.c:566
+#: src/top/top_nls.c:567
 msgid "patience please, working ..."
 msgstr "aveți răbdare, se lucrează..."
 
-#: src/top/top_nls.c:567
+#: src/top/top_nls.c:568
 msgid "working, use Ctrl-C to end ..."
 msgstr "funcționează, utilizați Ctrl-C pentru a încheia..."
 
 #. Translation Hint: Below are 2 abbreviations which can be as long as needed:
 #. .                 FLD = FIELD, VAL = VALUE
-#: src/top/top_nls.c:570
+#: src/top/top_nls.c:571
 #, c-format
 msgid "add filter #%d (%s) as: [!]FLD?VAL"
 msgstr "adăugați filtrul #%d (%s) ca: [!]CÂMP?VALOARE"
 
-#: src/top/top_nls.c:571
+#: src/top/top_nls.c:572
 msgid "ignoring case"
 msgstr "ignoră diferența majuscule/minuscule"
 
-#: src/top/top_nls.c:572
+#: src/top/top_nls.c:573
 msgid "case sensitive"
 msgstr "respectă diferența majuscule/minuscule"
 
-#: src/top/top_nls.c:573
+#: src/top/top_nls.c:574
 msgid "duplicate filter was ignored"
 msgstr "filtrul duplicat a fost ignorat"
 
-#: src/top/top_nls.c:574
+#: src/top/top_nls.c:575
 #, c-format
 msgid "'%s' filter delimiter is missing"
 msgstr "delimitatorul filtrului „%s” lipsește"
 
-#: src/top/top_nls.c:575
+#: src/top/top_nls.c:576
 #, c-format
 msgid "'%s' filter value is missing"
 msgstr "valoarea filtrului „%s” lipsește"
 
-#: src/top/top_nls.c:576
+#: src/top/top_nls.c:577
 msgid "include"
 msgstr "include"
 
-#: src/top/top_nls.c:577
+#: src/top/top_nls.c:578
 msgid "exclude"
 msgstr "exclude"
 
-#: src/top/top_nls.c:578
+#: src/top/top_nls.c:579
 #, c-format
 msgid "<Enter> to resume, filters: %s"
 msgstr "<Enter> pentru a relua, filtre: %s"
 
-#: src/top/top_nls.c:579
+#: src/top/top_nls.c:580
 msgid "none"
 msgstr "niciunul"
 
 #. Translation Hint: The following word 'Node' should be exactly
 #. 4 characters, excluding leading %%, fmt chars & colon)
-#: src/top/top_nls.c:582
+#: src/top/top_nls.c:583
 #, c-format
 msgid "%%Node%-2d:"
 msgstr "%%Nod %-2d:"
 
-#: src/top/top_nls.c:583
+#: src/top/top_nls.c:584
 #, c-format
 msgid "expand which numa node (0-%d)"
 msgstr "extinde care nod numa (0-%d)"
 
-#: src/top/top_nls.c:584
+#: src/top/top_nls.c:585
 msgid "invalid numa node"
 msgstr "nod numa nevalid"
 
-#: src/top/top_nls.c:585
+#: src/top/top_nls.c:586
 msgid "sorry, NUMA extensions unavailable"
 msgstr "scuze, extensiile NUMA nu sunt disponibile"
 
@@ -3987,42 +4085,38 @@ msgstr "scuze, extensiile NUMA nu sunt disponibile"
 #. .                 'Swap' represents the linux swap file --
 #. .                 please make both translations exactly 4 characters,
 #. .                 padding with extra spaces as necessary
-#: src/top/top_nls.c:590
+#: src/top/top_nls.c:591
 msgid "Mem "
 msgstr "Mem "
 
-#: src/top/top_nls.c:591
+#: src/top/top_nls.c:592
 msgid "Swap"
 msgstr "Swap"
 
-#: src/top/top_nls.c:592
+#: src/top/top_nls.c:593
 #, c-format
 msgid "library failed memory statistics, at %d: %s"
 msgstr "biblioteca a eșuat în statisticile de memorie, la %d: %s"
 
-#: src/top/top_nls.c:593
+#: src/top/top_nls.c:594
 #, c-format
 msgid "library failed cpu statistics, at %d: %s"
 msgstr "biblioteca a eșuat în statisticile cpu, la %d: %s"
 
-#: src/top/top_nls.c:594
+#: src/top/top_nls.c:595
 #, c-format
 msgid "library failed pids statistics, at %d: %s"
 msgstr "biblioteca a eșuat în statisticile de pid, la %d: %s"
 
-#: src/top/top_nls.c:595
+#: src/top/top_nls.c:596
 #, c-format
 msgid "bad memory scaling arg '%s'"
 msgstr "argument de scalare a memoriei greșit „%s”"
 
-#: src/top/top_nls.c:596
+#: src/top/top_nls.c:597
 #, c-format
 msgid "PID to collapse/expand [default pid = %d]"
 msgstr "PID pentru a restrânge sau extinde [pid implicit = %d]"
-
-#: src/top/top_nls.c:597
-msgid "wrong mode, command inactive"
-msgstr "mod greșit, comandă inactivă"
 
 #: src/top/top_nls.c:598
 msgid "saving prevents older top from reading, save anyway?"
@@ -4101,6 +4195,24 @@ msgstr "grupuri suplimentare pentru pid %d, %s"
 msgid "message log, last 10 messages:"
 msgstr "jurnal de mesaje, ultimele 10 mesaje:"
 
+#: src/top/top_nls.c:614
+#, c-format
+msgid "option '%s' must be used alone"
+msgstr "opțiunea „%s” trebuie utilizată singură"
+
+#: src/top/top_nls.c:615
+#, c-format
+msgid "Core%-3d:"
+msgstr "Core%-3d:"
+
+#: src/top/top_nls.c:616
+msgid "sorry, distinct cpu core types do not exist"
+msgstr "scuze, nu există tipuri distincte de nuclee CPU"
+
+#: src/top/top_nls.c:617
+msgid "sorry, system cpu core data is unavailable"
+msgstr "scuze, datele privind nucleele cpu-ului sistemului nu sunt disponibile"
+
 # ************************
 # R-GC, scrie:
 # acest mesaj, poate să fie vizualizat
@@ -4137,7 +4249,7 @@ msgstr "jurnal de mesaje, ultimele 10 mesaje:"
 #. .  source file.
 #. .
 #. .  Caution:
-#. .    The next three items represent pages for interacting with a user.
+#. .    The next four items represent pages for interacting with a user.
 #. .    In all cases, the last lines of text must be treated with care.
 #. .
 #. .    They must not end with a newline character so that at runtime the
@@ -4147,7 +4259,7 @@ msgstr "jurnal de mesaje, ultimele 10 mesaje:"
 #. .    last line (the one without the newline). So please avoid any line
 #. .    wraps that could place them there.
 #. .
-#: src/top/top_nls.c:658
+#: src/top/top_nls.c:662
 #, c-format
 msgid ""
 "Help for Interactive Commands~2 - %s\n"
@@ -4179,15 +4291,16 @@ msgid ""
 "other filter(s)\n"
 "  V,v,F   . Toggle: '~1V~2' forest view; '~1v~2' hide/show children; '~1F~2' "
 "keep focused\n"
-"\n"
-"%s  ^G,K,N,U  View: ctl groups ~1^G~2; cmdline ~1^K~2; environment ~1^N~2; "
-"supp groups ~1^U~2\n"
-"  Y,!,^E,P  Inspect '~1Y~2'; Combine Cpus '~1!~2'; Scale time ~1^E~2; View "
-"namespaces ~1^P~2\n"
-"  W,q       Write config file '~1W~2'; Quit '~1q~2'\n"
 "          ( commands shown with '.' require a ~1visible~2 task display "
 "~1window~2 ) \n"
-"Press '~1h~2' or '~1?~2' for help with ~1Windows~2,\n"
+"\n"
+"%s  Y,^E      Inspect a task '~1Y~2'; Scale process time '~1^E~2'\n"
+"  !,^       Progressively Combine Cpus '~1!~2'; Display Cores vs. Cpus "
+"'~1^~2' \n"
+"  W         Write config file '~1W~2'\n"
+"\n"
+"Press '~1h~2' for help with ~1Specialized~2 keys, '~1H~2' for help with "
+"~1Windows~2,\n"
 "Type 'q' or <Esc> to continue "
 msgstr ""
 "Ajutor pentru comenzile interactive~2 - %s\n"
@@ -4215,28 +4328,93 @@ msgstr ""
 "„x” sau „y”)\n"
 " u,U,o,O . Filtr. după: „~1u~2”/„~1U~2” utilizator efectiv/oricare; „~1o~2”/"
 "„~1O~2” alt criteriu\n"
-" n,#,^O  . Def.: „~1n~2”/„~1#~2” max sarcini afișate; Afișare: "
-"~1Ctrl~2+„~1O~2” alte filtre\n"
+" n,#,^O  . Def.: „~1n~2”/„~1#~2” max sarcini afișate; Afișare: ~1Ctrl~2+"
+"„~1O~2” alte filtre\n"
 " V,v,F   . Comut.: „~1V~2” vizual. arbores.; „~1v~2” asc/afiș copil; „~1F~2” "
 "menține focal\n"
+"          ( comenzile cu „.” necesită o ~1fereastră~2 de afișare a sarcinii "
+"~1vizibilă~2 ) \n"
 "\n"
-"%s ^G,K,N,U  Vizualiz.: grupuri ctl ~1^G~2; linie cmd ~1^K~2; mediu ~1^N~2; "
-"grupuri supl ~1^U~2\n"
-" Y,!,^E,P   Inspect „~1Y~2”; Combină Cpus „~1!~2”; Scală timp ~1^E~2; Vizual "
-"spații_nume ~1^P~2\n"
-" W,q         Scrie fișierul config „~1W~2”;Ieșire '~1q~2'\n"
-"         (comenzile cu „.” necesită o ~1fereastră~2 de afișare a sarcinii "
-"~1vizibilă~2) \n"
-"Apăsați „~1h~2” sau „~1?~2” pentru ajutor cu ~1Fereastra~2,\n"
+"%s Y,^E       Inspect. o sarcină „~1Y~2”; Scala timpului de procesare "
+"„~1^E~2”\n"
+"  !,^       Combinare progresivă a CPU-urilor „~1!~2”; Afișează Cores vs. "
+"Cpus „~1^~2” \n"
+" W          Scrie fișierul config „~1W~2”\n"
+"\n"
+"Apăsați „~1h~2” pt. ajutor cu tastele ~1Speciale~2, „~1H~2” pentru ajutor cu "
+"~1Fereastra~2,\n"
 "Tastați „q” sau <Esc> pentru a continua "
 
-#: src/top/top_nls.c:684
+#: src/top/top_nls.c:689
+#, c-format
+msgid ""
+"Help for Specialized Keys - %s\n"
+"\n"
+"These keys invoke a separate window at the bottom of the screen while "
+"normal\n"
+"top monitoring continues uninterrupted. Keying the same '~1Ctrl~2' command "
+"a\n"
+"second time removes that separate window as does the '~1=~2' command.\n"
+"\n"
+"The following are applied to the 1st task displayed. The Up/Down ~1arrow "
+"keys~2\n"
+"will be important in choosing a target process as is a more stable display\n"
+"like forest view or a sort on PID or a larger delay interval.\n"
+"   ~1^A~6   Display Capabilities          (Ctrl key + 'a')\n"
+"   ~1^G~6   Display Control Groups        (Ctrl key + 'g')\n"
+"   ~1^K~6   Display Cmdline               (Ctrl key + 'k')\n"
+"   ~1^N~6   Display Environment           (Ctrl key + 'n')\n"
+"   ~1^P~6   Display Namespaces            (Ctrl key + 'p')\n"
+"   ~1^U~6   Display Supplementary Groups  (Ctrl key + 'u')\n"
+"\n"
+"The 'Ctrl+L' command is not associated with a specific task. Rather, up to\n"
+"10 of the most recent messages issued by top are recalled for review.\n"
+"   ~1^L~6  :Display Logged Messages       (Ctrl key + 'l')\n"
+"\n"
+"The Tab key (forward) or Shift+Tab combination (backward) can be used to\n"
+"highlight individual elements being displayed in the bottom window.\n"
+"\n"
+"Type 'q' or <Esc> to continue "
+msgstr ""
+"Ajutor pentru tastele Speciale - %s\n"
+"\n"
+"Aceste taste deschid o fereastră separată în partea de jos a ecranului,\n"
+"în timp ce monitorizarea normală din partea de sus continuă fără "
+"întrerupere.\n"
+"Apăsarea aceleiași comenzi „~1Ctrl~2” a doua oară închide fereastra "
+"separată,\n"
+"la fel ca și comanda „~1=~2”.\n"
+"\n"
+"Următoarele se aplică primei sarcini afișate. Tastele sus/jos ~1~2 vor fi\n"
+"importante în alegerea unui proces țintă, la fel ca și un afișaj mai "
+"stabil,\n"
+"cum ar fi vizualizarea arborescentă, sortarea după PID sau un interval de\n"
+"întârziere mai mare.\n"
+"   ~1^A~6   Afișează Capacități             (Tasta Ctrl + 'a')\n"
+"   ~1^G~6   Afișează Grupuri de control     (Tasta Ctrl + 'g')\n"
+"   ~1^K~6   Afișează LiniaCmd               (Tasta Ctrl + 'k')\n"
+"   ~1^N~6   Afișează Mediul                 (Tasta Ctrl + 'n')\n"
+"   ~1^P~6   Afișează Spații de nume         (Tasta Ctrl + 'p')\n"
+"   ~1^U~6   Afișează Grupuri suplimentare   (Tasta Ctrl + 'u')\n"
+"\n"
+"Comanda „Ctrl+L” nu este asociată cu o sarcină specifică. În schimb, sunt\n"
+"reapelate pt. revizuire până la 10 dintre cele mai recente mesaje emise de "
+"top.\n"
+"   ~1^L~6  :Afișează mesajele înregistrate  (Tasta Ctrl + 'l')\n"
+"\n"
+"Tasta Tab (înainte) sau combinația Shift+Tab (înapoi) poate fi utilizată "
+"pentru\n"
+"a evidenția elementele individuale afișate în fereastra inferioară.\n"
+"\n"
+"Tastați „q” sau <Esc> pentru a continua. "
+
+#: src/top/top_nls.c:716
 #, c-format
 msgid ""
 "Help for Windows / Field Groups~2 - \"Current Window\" = ~1 %s ~6\n"
 "\n"
-". Use multiple ~1windows~2, each with separate config opts (color,fields,"
-"sort,etc)\n"
+". Use multiple ~1windows~2, each with separate config opts "
+"(color,fields,sort,etc)\n"
 ". The 'current' window controls the ~1Summary Area~2 and responds to your "
 "~1Commands~2\n"
 "  . that window's ~1task display~2 can be turned ~1Off~2 & ~1On~2, growing/"
@@ -4245,8 +4423,8 @@ msgid ""
 "('i','R','n','c', etc)\n"
 "    until a ~1different window~2 has been activated, making it the 'current' "
 "window\n"
-". You ~1change~2 the 'current' window by: ~1 1~2) cycling forward/backward;"
-"~1 2~2) choosing\n"
+". You ~1change~2 the 'current' window by: ~1 1~2) cycling forward/"
+"backward;~1 2~2) choosing\n"
 "  a specific field group; or~1 3~2) exiting the color mapping or fields "
 "screens\n"
 ". Commands ~1available anytime   -------------~2\n"
@@ -4272,8 +4450,8 @@ msgid ""
 "become visible)\n"
 "\n"
 "In '~1A~2' mode, '~1*~4' keys are your ~1essential~2 commands.  Please try "
-"the '~1a~2' and '~1w~2'\n"
-"commands plus the 'g' sub-commands NOW.  Press <Enter> to make 'Current' "
+"the 'a' and 'w'\n"
+"commands or the 'g' command numbers NOW.  Press <Enter> to make 'Current' "
 msgstr ""
 "Ajutor pentru ferestre / grupuri de câmpuri~2 - \"Fereastra curentă\" = ~1 "
 "%s ~6\n"
@@ -4315,8 +4493,8 @@ msgstr ""
 "devină vizibilă)\n"
 "\n"
 "În modul '~1A~2', tastele '~1*~4' sunt comenzile dvs ~1esențiale~2. "
-"Încercați cmds '~1a~2' și '~1w~2'\n"
-"plus subcomenzile 'g' ACUM. Apăsați <Enter> pentru a o face fereastra "
+"Încercați cmds „a” și „w”\n"
+"sau numerele comenzii „g” ACUM. Apăsați <Enter> pentru a o face fereastra "
 "„Actuală” "
 
 #. Translation Notes ------------------------------------------------
@@ -4328,14 +4506,14 @@ msgstr ""
 #. .  If you decide to proceed with translation, please take care
 #. .  to not disturb the spaces and the tilde + number delimiters.
 #. .
-#: src/top/top_nls.c:719
+#: src/top/top_nls.c:751
 #, c-format
 msgid ""
 "Help for color mapping~2 - \"Current Window\" = ~1 %s ~6\n"
 "\n"
 "   color - 04:25:44 up 8 days, 50 min,  7 users,  load average:\n"
-"   Tasks:~3  64 ~2total,~3   2 ~3running,~3  62 ~2sleeping,~3   0 ~2stopped,"
-"~3\n"
+"   Tasks:~3  64 ~2total,~3   2 ~3running,~3  62 ~2sleeping,~3   0 "
+"~2stopped,~3\n"
 "   %%Cpu(s):~3  76.5 ~2user,~3  11.2 ~2system,~3   0.0 ~2nice,~3  12.3 "
 "~2idle~3\n"
 "   ~1 Nasty Message! ~4  -or-  ~1Input Prompt~5\n"
@@ -4364,8 +4542,8 @@ msgstr ""
 "\n"
 "   culoare - 04:25:44 funcționează 8 zile, 50 min,  7 utilizatori,  "
 "încărcarea medie:\n"
-"   Sarcini:~3  64 ~2total,~3   2 ~3rulând,~3  62 ~2dormind,~3   0 ~2oprite,"
-"~3\n"
+"   Sarcini:~3  64 ~2total,~3   2 ~3rulând,~3  62 ~2dormind,~3   0 "
+"~2oprite,~3\n"
 "   %%Cpu(s):~3  76.5 ~2utilizator,~3  11.2 ~2sistem,~3   0.0 ~2„nice”,~3  "
 "12.3 ~2inactiv~3\n"
 "   ~1 Mesaj urât! ~4  -sau-  ~1Solicitare de intrare~5\n"
@@ -4410,20 +4588,20 @@ msgstr ""
 #. Translation Hint: As is true for the text above, the "keys" shown to the left and
 #. .                 also embedded in the translatable text (along with escape seqs)
 #. .                 should never themselves be translated.
-#: src/top/top_nls.c:748
+#: src/top/top_nls.c:780
 msgid ""
-"  d,k,r,^R '~1d~2' set delay; '~1k~2' kill; '~1r~2' renice; ~1Ctrl~2+'~1R~2' "
-"renice autogroup\n"
+"  d,k,r,^R  Set delay '~1d~2'; Kill '~1k~2'; Renice '~1r~2; Renice autogroup "
+"'~1Ctrl~2+'~1R~2'\n"
 msgstr ""
-" d,k,r,^R „~1d~2” def. întârzierea; „~1k~2” omoară; „~1r~2” renice; "
-"~1Ctrl~2+„~1R~2” renice autogrup\n"
+" d,k,r,^R „~1d~2” Def. întârzierea; „~1k~2” Omoară; „~1r~2” Renice; "
+"„~1Ctrl~2+~1R~2” Renice autogrup\n"
 
 #. Translation Hint:
 #. .  This Fields Management header should be 3 lines long so as
 #. .  to allow 1 blank line before the fields & descriptions.
 #. .  If absolutely necessary, 4 lines could be used (but never more).
 #. .
-#: src/top/top_nls.c:756
+#: src/top/top_nls.c:788
 #, c-format
 msgid ""
 "Fields Management~2 for window ~1%s~6, whose current sort field is ~1%s~2\n"
@@ -4441,7 +4619,7 @@ msgstr ""
 #. Translation Hint:
 #. .  The next 5 items must each be translated as a single line.
 #. .
-#: src/top/top_nls.c:764
+#: src/top/top_nls.c:796
 #, c-format
 msgid ""
 "%s:~3 %u ~2total,~3 %u ~2running,~3 %u ~2sleep,~3 %u ~2d-sleep,~3 %u "
@@ -4453,41 +4631,41 @@ msgstr ""
 #. Translation Hint: Only the following abbreviations need be translated
 #. .                 us = user, sy = system, ni = nice, id = idle, wa = wait,
 #. .                 hi hardware interrupt, si = software interrupt
-#: src/top/top_nls.c:770
+#: src/top/top_nls.c:802
 #, c-format
 msgid ""
-"%s~3 %#5.1f ~2us,~3 %#5.1f ~2sy,~3 %#5.1f ~2ni,~3 %#5.1f ~2id,~3 %#5.1f ~2wa,"
-"~3 %#5.1f ~2hi,~3 %#5.1f ~2si~3 ~1"
+"%s~3 %#5.1f ~2us,~3 %#5.1f ~2sy,~3 %#5.1f ~2ni,~3 %#5.1f ~2id,~3 %#5.1f "
+"~2wa,~3 %#5.1f ~2hi,~3 %#5.1f ~2si~3 ~1"
 msgstr ""
-"%s~3 %#5.1f ~2us,~3 %#5.1f ~2sy,~3 %#5.1f ~2ni,~3 %#5.1f ~2id,~3 %#5.1f ~2wa,"
-"~3 %#5.1f ~2hi,~3 %#5.1f ~2si~3 ~1"
+"%s~3 %#5.1f ~2us,~3 %#5.1f ~2sy,~3 %#5.1f ~2ni,~3 %#5.1f ~2id,~3 %#5.1f "
+"~2wa,~3 %#5.1f ~2hi,~3 %#5.1f ~2si~3 ~1"
 
 #. Translation Hint: Only the following abbreviations need be translated
 #. .                 us = user, sy = system, ni = nice, id = idle, wa = wait,
 #. .                 hi hardware interrupt, si = software interrupt, st = steal time
-#: src/top/top_nls.c:776
+#: src/top/top_nls.c:808
 #, c-format
 msgid ""
-"%s~3%#5.1f ~2us,~3%#5.1f ~2sy,~3%#5.1f ~2ni,~3%#5.1f ~2id,~3%#5.1f ~2wa,"
-"~3%#5.1f ~2hi,~3%#5.1f ~2si,~3%#5.1f ~2st~3 ~1"
+"%s~3%#5.1f ~2us,~3%#5.1f ~2sy,~3%#5.1f ~2ni,~3%#5.1f ~2id,~3%#5.1f "
+"~2wa,~3%#5.1f ~2hi,~3%#5.1f ~2si,~3%#5.1f ~2st~3 ~1"
 msgstr ""
-"%s~3%#5.1f ~2us,~3%#5.1f ~2sy,~3%#5.1f ~2ni,~3%#5.1f ~2id,~3%#5.1f ~2wa,"
-"~3%#5.1f ~2hi,~3%#5.1f ~2si,~3%#5.1f ~2st~3 ~1"
+"%s~3%#5.1f ~2us,~3%#5.1f ~2sy,~3%#5.1f ~2ni,~3%#5.1f ~2id,~3%#5.1f "
+"~2wa,~3%#5.1f ~2hi,~3%#5.1f ~2si,~3%#5.1f ~2st~3 ~1"
 
 #. Translation Hint: next 2 must be treated together, with WORDS above & below aligned
-#: src/top/top_nls.c:780
-#, c-format
+#: src/top/top_nls.c:812
+#, fuzzy, c-format
 msgid ""
-"%s %s:~3 %9.9s~2total,~3 %9.9s~2free,~3 %9.9s~2used,~3 %9.9s~2buff/cache~3 "
+"%s %s:~3 %9.9s~2total,~3 %9.9s~2used,~3 %9.9s~2avail,~3 %9.9s~2buff/cache~3 "
 "~1    "
 msgstr ""
 "%s %s:~3 %9.9s~2total,~3 %9.9s~2liberă,~3 %9.9s~2utilizată,~3 %9.9s~2buff/"
 "cache~3 ~1    "
 
-#: src/top/top_nls.c:782
-#, c-format
+#: src/top/top_nls.c:814
+#, fuzzy, c-format
 msgid ""
-"%s %s:~3 %9.9s~2total,~3 %9.9s~2free,~3 %9.9s~2used.~3 %9.9s~2avail %s~3"
+"%s %s:~3 %9.9s~2total,~3 %9.9s~2used,~3 %9.9s~2free.~3  %9.9s~2free %s~3"
 msgstr ""
 "%s %s:~3 %9.9s~2total,~3 %9.9s~2liberă,~3 %9.9s~2utilizată.~3 %9.9s~2dispo "
 "%s~3"
@@ -4495,7 +4673,7 @@ msgstr ""
 #. Translation Hint:
 #. .  The next 2 headers for 'Inspection' must each be 3 lines or less
 #. .
-#: src/top/top_nls.c:788
+#: src/top/top_nls.c:820
 #, c-format
 msgid ""
 "Inspection~2 Pause at: pid ~1%d~6, running ~1%s~6\n"
@@ -4508,7 +4686,7 @@ msgstr ""
 "„q” sau <Esc> pentru ~1a ieși~5 !\n"
 "Opțiuni~2: ~1%s\n"
 
-#: src/top/top_nls.c:793
+#: src/top/top_nls.c:825
 #, c-format
 msgid ""
 "Inspection~2 View at pid: ~1%s~3, running ~1%s~3.  Locating: ~1%s~6\n"
@@ -4523,11 +4701,11 @@ msgstr ""
 "Sau~2:   <Enter> pentru a ~1selecta altă~5; „q” sau <Esc> pentru ~1a "
 "ieși~5 !\n"
 
-#: src/uptime.c:49 src/w.c:532
+#: src/uptime.c:49 src/w.c:545
 msgid "Cannot get container uptime"
 msgstr "Nu se poate obține timpul de funcționare al containerului"
 
-#: src/uptime.c:52 src/uptime.c:176 src/w.c:535
+#: src/uptime.c:52 src/uptime.c:176 src/w.c:548
 msgid "Cannot get system uptime"
 msgstr "Nu se poate obține timpul de funcționare a sistemului"
 
@@ -4637,7 +4815,7 @@ msgstr " ----marcaj timp----"
 msgid "Unable to create vmstat structure"
 msgstr "Nu se poate crea structura vmstat"
 
-#: src/vmstat.c:424 src/vmstat.c:896 src/vmstat.c:955
+#: src/vmstat.c:424 src/vmstat.c:896 src/vmstat.c:955 src/w.c:784
 msgid "Unable to create system stat structure"
 msgstr "Nu se poate crea structura statistică a sistemului"
 
@@ -4649,7 +4827,7 @@ msgstr "Nu s-a putut obține timpul de funcționare"
 msgid "Unable to select memory information"
 msgstr "Nu se pot selecta informațiile de memorie"
 
-#: src/vmstat.c:453 src/vmstat.c:502 src/vmstat.c:898
+#: src/vmstat.c:453 src/vmstat.c:502 src/vmstat.c:898 src/w.c:786
 msgid "Unable to select stat information"
 msgstr "Nu se pot selecta informațiile statistice"
 
@@ -5023,30 +5201,30 @@ msgstr "opțiunea „-S” necesită k, K, m sau M ca argument (implicit este Ki
 # acest mesaj și următoarele, pot să fie
 # vizualizate, rulînd comanda:
 # «watch --help»
-#: src/watch.c:117
+#: src/watch.c:122
 #, c-format
 msgid " %s [options] command\n"
 msgstr " %s [opțiuni] comanda\n"
 
-#: src/watch.c:120
+#: src/watch.c:125
 msgid "  -b, --beep             beep if command has a non-zero exit\n"
 msgstr ""
 "  -b, --beep             emite un bip dacă comanda are o ieșire diferită de "
 "zero\n"
 
-#: src/watch.c:121
+#: src/watch.c:126
 msgid "  -c, --color            interpret ANSI color and style sequences\n"
 msgstr ""
 "  -c, --color            interpretează secvențele de culoare și stil ANSI\n"
 
-#: src/watch.c:122
+#: src/watch.c:127
 msgid ""
 "  -C, --no-color         do not interpret ANSI color and style sequences\n"
 msgstr ""
 "  -C, --no-color         nu interpretează secvențele de culoare și stil "
 "ANSI\n"
 
-#: src/watch.c:123
+#: src/watch.c:128
 msgid ""
 "  -d, --differences[=<permanent>]\n"
 "                         highlight changes between updates\n"
@@ -5054,17 +5232,21 @@ msgstr ""
 "  -d, --differences[=<permanent>]\n"
 "                         evidențiază modificările dintre actualizări\n"
 
-#: src/watch.c:125
+#: src/watch.c:130
 msgid "  -e, --errexit          exit if command has a non-zero exit\n"
 msgstr ""
 "  -e, --errexit          iese dacă comanda are o ieșire diferită de zero\n"
 
-#: src/watch.c:126
+#: src/watch.c:131
+msgid "  -f, --follow           Follow the output and don't clear screen\n"
+msgstr "  -f, --follow           monitorizează ieșirea și nu șterge ecranul\n"
+
+#: src/watch.c:132
 msgid "  -g, --chgexit          exit when output from command changes\n"
 msgstr ""
 "  -g, --chgexit          iese atunci când ieșirea de la comandă se modifică\n"
 
-#: src/watch.c:127
+#: src/watch.c:133
 msgid ""
 "  -q, --equexit <cycles>\n"
 "                         exit when output from command does not change\n"
@@ -5072,90 +5254,97 @@ msgstr ""
 "  -q, --equexit <cicluri>\n"
 "                         iese când ieșirea din comandă nu se modifică\n"
 
-#: src/watch.c:129
+#: src/watch.c:135
 msgid "  -n, --interval <secs>  seconds to wait between updates\n"
 msgstr ""
 "  -n, --interval <secunde>\n"
 "                         numărul de secunde de așteptare între actualizări\n"
 
-#: src/watch.c:130
+#: src/watch.c:136
 msgid "  -p, --precise          -n includes command running time\n"
 msgstr ""
 "  -p, --precise          ca „-n”, dar include timpul de execuție a comenzii\n"
 
-#: src/watch.c:131
+#: src/watch.c:137
 msgid "  -r, --no-rerun         do not rerun program on window resize\n"
 msgstr ""
 "  -r, --no-rerun         nu reexecută programul la redimensionarea "
 "ferestrei\n"
 
-#: src/watch.c:132
+#: src/watch.c:138
 msgid "  -s, --shotsdir         directory to store screenshots\n"
 msgstr ""
 "  -s, --shotsdir         director pentru stocarea capturilor de ecran\n"
 
-#: src/watch.c:133
+#: src/watch.c:139
 msgid "  -t, --no-title         turn off header\n"
 msgstr "  -t, --no-title         nu afișează antetul (titlurile)\n"
 
-#: src/watch.c:134
+#: src/watch.c:140
 msgid "  -w, --no-wrap          turn off line wrapping\n"
 msgstr "  -w, --no-wrap          dezactivează întreruperile de linie\n"
 
-#: src/watch.c:135
+#: src/watch.c:141
 msgid "  -x, --exec             pass command to exec instead of \"sh -c\"\n"
 msgstr ""
 "  -x, --exec             pasează comanda lui „exec” în loc de „sh -c”\n"
 
-#: src/watch.c:138
+#: src/watch.c:144
 msgid " -v, --version  output version information and exit\n"
 msgstr " -v, --version  afișează informații despre versiune și iese\n"
 
-#: src/watch.c:539
+#: src/watch.c:588
 #, c-format
 msgid "Every %.1fs: "
 msgstr "La fiecare %.1fs: "
 
-#: src/watch.c:880
+#: src/watch.c:941
 msgid "unable to create IPC pipes"
 msgstr "nu se pot crea conductele IPC"
 
-#: src/watch.c:887
+#: src/watch.c:948
 msgid "unable to fork process"
 msgstr "nu se poate bifurca procesul"
 
-#: src/watch.c:933
+#: src/watch.c:994
 msgid "fdopen"
 msgstr "fdopen"
 
-#: src/watch.c:1150
+#: src/watch.c:1183
 msgid "Could not parse interval from WATCH_INTERVAL"
 msgstr "Nu s-a putut analiza intervalul de la WATCH_INTERVAL"
 
-#: src/watch.c:1296
+#: src/watch.c:1253
+#, c-format
+msgid "Follow -f option conflicts with change options -d,-e or -q"
+msgstr ""
+"Opțiunea „-f” intră în conflict cu opțiunile de modificare „-d”, „-e” sau „-"
+"q”."
+
+#: src/watch.c:1349
 msgid "command exit with a non-zero status, press a key to exit"
 msgstr ""
 "comanda a ieșit cu o stare diferită de zero, apăsați o tastă pentru a ieși"
 
-#: src/w.c:294 src/w.c:309
+#: src/w.c:301 src/w.c:316
 #, c-format
 msgid " %2lludays"
 msgstr " %2lluzile"
 
 #. Translation Hint: Minutes:Seconds
 #. Translation Hint: Hours:Minutes
-#: src/w.c:303 src/w.c:313
+#: src/w.c:310 src/w.c:320
 #, c-format
 msgid " %2llu:%02um"
 msgstr " %2llu:%02um"
 
 #. Translation Hint: Seconds:Centiseconds
-#: src/w.c:321
+#: src/w.c:328
 #, c-format
 msgid " %2llu.%02us"
 msgstr " %2llu.%02us"
 
-#: src/w.c:538
+#: src/w.c:551
 msgid "Cannot format uptime"
 msgstr "Nu se poate formata timpul de funcționare"
 
@@ -5163,7 +5352,7 @@ msgstr "Nu se poate formata timpul de funcționare"
 # acest mesaj și următoarele, pot să fie
 # vizualizate, rulînd comanda:
 # «w--help»
-#: src/w.c:675
+#: src/w.c:744
 #, c-format
 msgid " %s [options] [user]\n"
 msgstr " %s [opțiuni] [utilizator]\n"
@@ -5172,43 +5361,54 @@ msgstr " %s [opțiuni] [utilizator]\n"
 # acest mesaj și următoarele, pot să fie
 # vizualizate, rulînd comanda:
 # «tload --help»
-#: src/w.c:677
+#: src/w.c:746
 msgid " -c, --container     show container uptime\n"
 msgstr " -c, --container     afișează timpul de funcționare al containerului\n"
 
-#: src/w.c:678
+#: src/w.c:747
 msgid " -h, --no-header     do not print header\n"
 msgstr " -h, --no-header     nu afișează antetul(titlurile)\n"
 
-#: src/w.c:679
+#: src/w.c:748
 msgid " -u, --no-current    ignore current process username\n"
 msgstr ""
 " -u, --no-current    ignoră numele de utilizator al procesului curent\n"
 
-#: src/w.c:680
+#: src/w.c:749
 msgid " -s, --short         short format\n"
 msgstr " -s, --short         formatul scurt\n"
 
-#: src/w.c:681
-msgid " -f, --from          show remote hostname field\n"
-msgstr " -f, --from          afișează câmpul de nume de gazdă de la distanță\n"
+#: src/w.c:750
+msgid " -t, --terminal      show terminals\n"
+msgstr " -t, --terminal      afișează terminalele\n"
 
-#: src/w.c:682
+#: src/w.c:752
+#, c-format
+msgid " -f, --from          toggle remote hostname field (default: %s)\n"
+msgstr ""
+" -f, --from          afișează/ascunde câmpul de nume de gazdă de la distanță "
+"(implicit: %s)\n"
+
+#: src/w.c:754
 msgid " -o, --old-style     old style output\n"
 msgstr " -o, --old-style     ieșire în stil vechi\n"
 
-#: src/w.c:683
+#: src/w.c:755
 msgid ""
 " -i, --ip-addr       display IP address instead of hostname (if possible)\n"
 msgstr ""
 " -i, --ip-addr       afișează adresa IP în loc de numele gazdei (dacă este "
 "posibil)\n"
 
-#: src/w.c:684
+#: src/w.c:756
 msgid " -p, --pids          show the PID(s) of processes in WHAT\n"
 msgstr " -p, --pids          afișează numărul PID ale proceselor în WHAT\n"
 
-#: src/w.c:790
+#: src/w.c:945
+msgid "Unable to sort processes by TTY"
+msgstr "Imposibil de sortat procesele după TTY"
+
+#: src/w.c:1092
 #, c-format
 msgid ""
 "User length environment PROCPS_USERLEN must be between 8 and %i, ignoring.\n"
@@ -5216,7 +5416,7 @@ msgstr ""
 "Lungimea variabilei de mediu a utilizatorului PROCS_USERLEN trebuie să fie "
 "între 8 și %i, se ignoră.\n"
 
-#: src/w.c:800
+#: src/w.c:1102
 #, c-format
 msgid ""
 "from length environment PROCPS_FROMLEN must be between 8 and %d, ignoring\n"
@@ -5224,40 +5424,44 @@ msgstr ""
 "valoarea lungimii variabilei de mediu, PROCPS_FROMLEN, trebuie să fie între "
 "8 și %d, se ignoră\n"
 
+#: src/w.c:1130
+msgid "Unable to sort processes by PID"
+msgstr "Imposibil de sortat procesele după PID"
+
 #. Translation Hint: Following five uppercase messages are
 #. * headers. Try to keep alignment intact.
-#: src/w.c:829
+#: src/w.c:1136
 #, c-format
 msgid "%-*s TTY      "
 msgstr "%-*s TTY      "
 
-#: src/w.c:831
+#: src/w.c:1138
 msgid "FROM"
 msgstr "DIN "
 
-#: src/w.c:833
+#: src/w.c:1140
 #, c-format
 msgid " LOGIN@   IDLE   JCPU   PCPU  WHAT\n"
 msgstr " ORA AUT. INACT. JCPU   PCPU  CARE\n"
 
-#: src/w.c:835
+#: src/w.c:1142
 #, c-format
 msgid "   IDLE WHAT\n"
 msgstr "   IDLE WHAT\n"
 
-#: src/w.c:845
+#: src/w.c:1155
 msgid "error getting sessions"
 msgstr "eroare la obținerea sesiunilor"
 
-#: src/w.c:855
+#: src/w.c:1164
 msgid "session get class failed"
 msgstr "sesiunea de obținere a clasei a eșuat"
 
-#: src/w.c:861
+#: src/w.c:1170
 msgid "get user name failed"
 msgstr "obținerea numelui de utilizator a eșuat"
 
-#: local/c.h:153
+#: local/c.h:163
 msgid ""
 "\n"
 "Usage:\n"
@@ -5265,7 +5469,7 @@ msgstr ""
 "\n"
 "Utilizare:\n"
 
-#: local/c.h:154
+#: local/c.h:164
 msgid ""
 "\n"
 "Options:\n"
@@ -5273,19 +5477,19 @@ msgstr ""
 "\n"
 "Opțiuni:\n"
 
-#: local/c.h:155
+#: local/c.h:165
 msgid "\n"
 msgstr "\n"
 
-#: local/c.h:156
+#: local/c.h:166
 msgid " -h, --help     display this help and exit\n"
 msgstr " -h, --help     afișează acest mesaj de ajutor și iese\n"
 
-#: local/c.h:157
+#: local/c.h:167
 msgid " -V, --version  output version information and exit\n"
 msgstr " -V, --version  afișează informații despre versiune și iese\n"
 
-#: local/c.h:158
+#: local/c.h:168
 #, c-format
 msgid ""
 "\n"
@@ -5294,10 +5498,13 @@ msgstr ""
 "\n"
 "Pentru mai multe detalii, consultați %s.\n"
 
-#: local/c.h:160
+#: local/c.h:170
 #, c-format
 msgid "%s from %s\n"
 msgstr "%s de la %s\n"
+
+#~ msgid "wrong mode, command inactive"
+#~ msgstr "mod greșit, comandă inactivă"
 
 #~ msgid "r"
 #~ msgstr "r"

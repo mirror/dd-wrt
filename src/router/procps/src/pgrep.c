@@ -1,7 +1,7 @@
 /*
  * pgrep/pkill -- utilities to filter the process table
  *
- * Copyright © 2009-2025 Craig Small <csmall@dropbear.xyz>
+ * Copyright © 2009-2026 Craig Small <csmall@dropbear.xyz>
  * Copyright © 2013-2023 Jim Warner <james.warner@comcast.net>
  * Copyright © 2011-2012 Sami Kerola <kerolasa@iki.fi>
  * Copyright © 2012      Roberto Polli <rpolli@babel.it>
@@ -48,6 +48,9 @@
 #include <sys/epoll.h>
 #endif
 
+#ifdef HAVE_SYS_PIDFD_H
+#include <sys/pidfd.h>
+#endif
 /* EXIT_SUCCESS is 0 */
 /* EXIT_FAILURE is 1 */
 #define EXIT_USAGE 2
@@ -68,20 +71,20 @@ enum pids_item Items[] = {
     PIDS_ID_PPID,
     PIDS_ID_PGRP,
     PIDS_ID_EUID,
-    PIDS_ID_RUID,
-    PIDS_ID_RGID,
+    PIDS_noop, //PIDS_ID_RUID,
+    PIDS_noop, //PIDS_ID_RGID,
     PIDS_ID_SESSION,
     PIDS_ID_TGID,
     PIDS_TICS_BEGAN,
     PIDS_TTY_NAME,
     PIDS_CMD,
     PIDS_CMDLINE,
-    PIDS_CMDLINE_V,
+    PIDS_noop, //PIDS_CMDLINE_V,
     PIDS_STATE,
     PIDS_TIME_ELAPSED,
-    PIDS_CGROUP_V,
-    PIDS_SIGCATCH,
-    PIDS_ENVIRON_V
+    PIDS_noop, //PIDS_CGROUP_V,
+    PIDS_noop, //PIDS_SIGCATCH,
+    PIDS_noop //PIDS_ENVIRON_V
 };
 #define ITEMS_COUNT (sizeof Items / sizeof *Items)
 
@@ -126,6 +129,7 @@ static int opt_echo = 0;
 static int opt_threads = 0;
 static int opt_shell_quote = 0;
 static bool opt_mrelease = false;
+static bool opt_quiet = false;
 
 static pid_t opt_ns_pid = 0;
 static bool use_sigqueue = false;
@@ -164,6 +168,7 @@ static int __attribute__ ((__noreturn__)) usage(int opt)
         fputs(_(" -d, --delimiter <string>  specify output delimiter\n"),fp);
         fputs(_(" -l, --list-name           list PID and process name\n"),fp);
         fputs(_(" -a, --list-full           list PID and full command line\n"),fp);
+        fputs(_("     --quiet               suppress all normal output\n"), fp);
         fputs(_(" -v, --inverse             negates the matching\n"),fp);
         fputs(_(" -w, --lightweight         list all TID\n"), fp);
         break;
@@ -181,7 +186,7 @@ static int __attribute__ ((__noreturn__)) usage(int opt)
 #endif
     }
     fputs(_(" -c, --count               count of matching processes\n"), fp);
-    fputs(_(" -f, --full                use full process name to match\n"), fp);
+    fputs(_(" -f, --full                use full command line to match\n"), fp);
     fputs(_(" -g, --pgroup <PGID,...>   match listed process group IDs\n"), fp);
     fputs(_(" -G, --group <GID,...>     match real group IDs\n"), fp);
     fputs(_(" -i, --ignore-case         match case insensitively\n"), fp);
@@ -281,7 +286,15 @@ static struct el *split_list (const char *restrict str, int (*convert)(const cha
             /* add 1 because slot zero is a count */
             list = xrealloc (list, (1 + size) * sizeof *list);
         }
+        if (i == 0 && ptr[0] == ',' && ptr[1] == '\0') {
+            warnx(_("invalid empty list"));
+            break;
+        }
         sep_pos = strchr (ptr, ',');
+        if (sep_pos == ptr) {
+            ptr++;
+            continue;
+        }
         if (sep_pos)
             *sep_pos = 0;
         /* Use ++i instead of i++ because slot zero is a count */
@@ -289,7 +302,7 @@ static struct el *split_list (const char *restrict str, int (*convert)(const cha
             exit (EXIT_USAGE);
         if (sep_pos)
             ptr = sep_pos + 1;
-    } while (sep_pos);
+    } while (sep_pos && *ptr != '\0');
 
     free (copy);
     if (!i) {
@@ -356,7 +369,8 @@ static int has_fcntl(int fd)
  * on success
  *
  * Note: pidfile only needs to start with a number and
- * then have EOL/EOF or whitespace
+ * may have more than one line each with a single pid
+ * then have EOL/EOF or whitespace.
  */
 static struct el *read_pidfile(
         const char *restrict pidfile,
@@ -364,6 +378,9 @@ static struct el *read_pidfile(
 {
     FILE *fp;
     char pidbuf[256];
+    int i = 0;
+    int size = 0;
+    struct el *list = NULL;
 
     if (strcmp(pidfile, "-") == 0)
         fp = stdin;
@@ -374,27 +391,38 @@ static struct el *read_pidfile(
         }
     if (check_lock) {
         int fd = fileno(fp);
-        if (fp < 0 || (!has_flock(fd) && !has_fcntl(fd))) {
+        if (fd < 0 || (!has_flock(fd) && !has_fcntl(fd))) {
             fclose(fp);
             err(EXIT_FAILURE, _("Locking check for pidfile failed"));
             return NULL;
         }
     }
-    if (fgets(pidbuf, sizeof pidbuf, fp) != NULL) {
+
+    for(;fgets(pidbuf, sizeof pidbuf, fp) != NULL;) {
         long pid;
         char *end = NULL;
-
         errno = 0;
         pid = strtol(pidbuf, &end, 10);
-        if (errno == 0 && pidbuf != end && end != NULL && (*end == '\0' || isspace(*end))) {
-            struct el *list = NULL;
-            list = xmalloc(2 * sizeof *list);
-            list[0].num = 1;
-            list[1].num = pid;
-            return list;
+        if (errno != 0 || end == NULL || !(*end == '\0' || isspace(*end))) {
+            i = 0;
+            break;
+        } else if (pidbuf == end) {
+            break;
         }
+        if (i == size) {
+            grow_size(size);
+            list = xrealloc(list, (1 + size) * sizeof *list);
+        }
+        list[++i].num = pid;
     }
-    return NULL;
+
+    if (!i || ferror(fp)) {
+        free(list);
+        list = NULL;
+    } else {
+        list[0].num = i;
+    }
+    return list;
 }
 
 static int conv_uid (const char *restrict name, struct el *restrict e)
@@ -596,7 +624,9 @@ static int match_env_list(
     for (i = list[0].num; i > 0; i--) {
         for (j = 0; values[j] && values[j][0]; j++) {
             if (NULL == strchr(list[i].str, '=')) {
-                if (strncmp(values[j], list[i].str, strlen(list[i].str)) == 0)
+                size_t n = strlen(list[i].str);
+                if (strncmp(values[j], list[i].str, n) == 0 &&
+                    values[j][n] == '=')
                     return 1;
             } else {
                 if (strcmp(values[j], list[i].str) == 0)
@@ -822,6 +852,20 @@ static struct el * select_procs (int *num)
               _("Error reading reference namespace information\n"));
     }
 
+    /* Enable additional reads, if required */
+    if (opt_ruid)
+        Items[EU_RUID] = PIDS_ID_RUID;
+    if (opt_rgid)
+        Items[EU_RGID] = PIDS_ID_RGID;
+    if (opt_shell_quote && opt_longlong)
+        Items[EU_CMDLINE_V] = PIDS_CMDLINE_V;
+    if (opt_cgroup)
+        Items[EU_CGROUP] = PIDS_CGROUP_V;
+    if (require_handler)
+        Items[EU_SIGCATCH] = PIDS_SIGCATCH;
+    if (opt_env)
+        Items[EU_ENVIRON] = PIDS_ENVIRON_V;
+
     if (procps_pids_new(&info, Items, ITEMS_COUNT) < 0)
         errx(EXIT_FATAL,
               _("Unable to create pid info structure"));
@@ -872,7 +916,7 @@ static struct el * select_procs (int *num)
 
         task_cmdline = PIDS_GETSTR(CMDLINE);
 
-        if (opt_long || opt_longlong || opt_shell_quote || (match && opt_pattern)) {
+        if (opt_long || opt_longlong || opt_shell_quote || opt_echo || (match && opt_pattern)) {
             if (opt_shell_quote) {
                 char *quoted;
                 if (opt_longlong) {
@@ -976,33 +1020,50 @@ static int signal_option(int *argc, char **argv)
 
 #if !defined(HAVE_PIDFD_OPEN)
 
-#ifndef __NR_pidfd_open
+#ifndef SYS_pidfd_open
 #ifdef __alpha__
-#define __NR_pidfd_open 544
+#define SYS_pidfd_open 544
 #else
-#define __NR_pidfd_open 434
+#define SYS_pidfd_open 434
 #endif
 #endif
 
 static int pidfd_open (pid_t pid, unsigned int flags)
 {
-	return syscall(__NR_pidfd_open, pid, flags);
+	return syscall(SYS_pidfd_open, pid, flags);
+}
+#endif
+
+#ifndef HAVE_PIDFD_SEND_SIGNAL
+
+#ifndef SYS_pidfd_send_signal
+#ifdef __alpha__
+#define SYS_pidfd_send_signal 534
+#else
+#define SYS_pidfd_send_signal 424
+#endif
+#endif
+
+static int pidfd_send_signal(int pidfd, int sig, siginfo_t *info,
+        unsigned int flags)
+{
+    return syscall(SYS_pidfd_send_signal, pidfd, sig, info, flags);
 }
 #endif
 
 #if !defined(HAVE_PROCESS_MRELEASE)
 
-#ifndef __NR_process_mrelease
+#ifndef SYS_process_mrelease
 #ifdef __alpha__
-#define __NR_process_mrelease 558
+#define SYS_process_mrelease 558
 #else
-#define __NR_process_mrelease 448
+#define SYS_process_mrelease 448
 #endif
 #endif
 
 static int process_mrelease(int pidfd, unsigned int flags)
 {
-	return syscall(__NR_process_mrelease, pidfd, flags);
+	return syscall(SYS_process_mrelease, pidfd, flags);
 }
 #endif
 
@@ -1020,6 +1081,7 @@ static void parse_opts (int argc, char **argv)
         NSLIST_OPTION,
         CGROUP_OPTION,
         ENV_OPTION,
+        QUIET_OPTION
     };
     static const struct option longopts[] = {
         {"signal", required_argument, NULL, SIGNAL_OPTION},
@@ -1052,6 +1114,7 @@ static void parse_opts (int argc, char **argv)
         {"ns", required_argument, NULL, NS_OPTION},
         {"nslist", required_argument, NULL, NSLIST_OPTION},
         {"queue", required_argument, NULL, 'q'},
+        {"quiet", no_argument, NULL, QUIET_OPTION},
         {"runstates", required_argument, NULL, 'r'},
         {"env", required_argument, NULL, ENV_OPTION},
         {"shell-quote", no_argument, NULL, 'Q'},
@@ -1258,6 +1321,9 @@ static void parse_opts (int argc, char **argv)
                 usage('?');
             ++criteria_count;
             break;
+        case QUIET_OPTION:
+            opt_quiet = true;
+            break;
         case 'H':
             require_handler = true;
             ++criteria_count;
@@ -1293,6 +1359,19 @@ static void parse_opts (int argc, char **argv)
                          program_invocation_short_name);
     }
 
+    if (opt_quiet) {
+        if (opt_longlong)
+            errx(EXIT_USAGE,
+                    _("Cannot use --quiet and -a,--list-full options together\n"
+                        "Try `%s --help' for more information."),
+                    program_invocation_short_name);
+        if (opt_long)
+            errx(EXIT_USAGE,
+                    _("Cannot use --quiet and -l,--list-name options together\n"
+                        "Try `%s --help' for more information."),
+                    program_invocation_short_name);
+    }
+
     if (argc - optind == 1)
         opt_pattern = argv[optind];
 
@@ -1306,8 +1385,24 @@ static void parse_opts (int argc, char **argv)
                      program_invocation_short_name);
 }
 
-inline static int execute_kill(pid_t pid, int sig_num)
+inline static int execute_kill(int pidfd, pid_t pid, int sig_num)
 {
+    if (pidfd >= 0) {
+        siginfo_t sinfo;
+        int rc;
+        if (use_sigqueue) {
+            memset(&sinfo, 0, sizeof(sinfo));
+            sinfo.si_code = SI_QUEUE;
+            sinfo.si_signo = sig_num;
+            sinfo.si_errno = 0;
+            sinfo.si_uid = getuid();
+            sinfo.si_pid = getpid();
+            sinfo.si_value.sival_int = sigval.sival_int;
+        }
+        rc = pidfd_send_signal(pidfd, sig_num, (use_sigqueue?&sinfo:NULL), 0);
+        if (rc == 0 || errno != ENOSYS)
+            return rc;
+    } // ENOSYS will fall through to below
     if (use_sigqueue)
         return sigqueue(pid, sig_num, sigval);
     else
@@ -1343,7 +1438,7 @@ int main (int argc, char **argv)
     case PGREP:
         if (opt_count) {
             fprintf(stdout, "%d\n", num);
-        } else {
+        } else if (!opt_quiet) {
             if (opt_long || opt_longlong)
                 output_strlist (procs,num);
             else
@@ -1353,12 +1448,10 @@ int main (int argc, char **argv)
     case PKILL:
         for (i = 0; i < num; i++) {
             int pidfd = -1;
-            if (opt_mrelease) {
-                pidfd = pidfd_open(procs[i].num, 0);
-                if (pidfd < 0)
-                    err(EXIT_FAILURE, _("pidfd_open for process %ld failed"), procs[i].num);
-            }
-            if (execute_kill (procs[i].num, opt_signal) != -1) {
+            pidfd = pidfd_open(procs[i].num, 0);
+            if (opt_mrelease && pidfd < 0)
+                err(EXIT_FAILURE, _("pidfd_open for process %ld failed"), procs[i].num);
+            if (execute_kill (pidfd, procs[i].num, opt_signal) != -1) {
                 if (opt_echo)
                     printf(_("%s killed (pid %lu)\n"), procs[i].str, procs[i].num);
                 kill_count++;
@@ -1399,7 +1492,7 @@ int main (int argc, char **argv)
                     warn(_("opening pid %ld failed"), procs[i].num);
                 continue;
             }
-            ev.events = EPOLLIN | EPOLLET;
+            ev.events = EPOLLIN | EPOLLET | EPOLLONESHOT;
             ev.data.fd = pidfd;
             if (epoll_ctl(epollfd, EPOLL_CTL_ADD, pidfd, &ev) != -1)
                 poll_count++;

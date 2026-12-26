@@ -416,7 +416,10 @@ static int pr_cmd_or_cmdline(
 {
     char *endp;
     int rightward, fh;
-setREL4(CMDLINE,CMD,ENVIRON,STATE)
+/* note: ENVIRON might also be needed, but it must be set elsewhere
+         in 'finalize_stacks' (display.c) so as to avoid EACCES for
+         files requiring root privilege if we only need cmd/cmdline */
+setREL3(CMDLINE,CMD,STATE)
     endp = outbuf;
     rightward = max_rightward;
     fh = forest_helper(outbuf);
@@ -883,9 +886,7 @@ setREL1(ENVIRON)
     int rightward = max_rightward;
     char *e = rSv(ENVIRON, str, pp);
 
-    if(e[0] != '-' || e[1] != '\0') {
-      escape_str(endp, e, OUTBUF_SIZE_AT(endp), &rightward);
-    }
+    escape_str(endp, e, OUTBUF_SIZE_AT(endp), &rightward);
     return max_rightward-rightward;
 }
 #undef OUTBUF_SIZE_AT
@@ -1489,10 +1490,10 @@ setREL1(ID_TGID)
   if(!ps_getpidcon && !tried_load){
     void *handle = dlopen("libselinux.so.1", RTLD_NOW);
     if(handle){
+      dlerror();
       ps_freecon = dlsym(handle, "freecon");
       if(dlerror())
         ps_freecon = 0;
-      dlerror();
       ps_getpidcon = dlsym(handle, "getpidcon");
       if(dlerror())
         ps_getpidcon = 0;
@@ -1505,7 +1506,7 @@ setREL1(ID_TGID)
     tried_load++;
   }
 #endif
-  if(ps_getpidcon && selinux_enabled && !ps_getpidcon(rSv(ID_TGID, s_int, pp), &context)){
+  if(ps_freecon && ps_getpidcon && selinux_enabled && !ps_getpidcon(rSv(ID_TGID, s_int, pp), &context)){
     size_t max_len = OUTBUF_SIZE-1;
     len = strlen(context);
     if(len > max_len) len = max_len;
@@ -1697,7 +1698,7 @@ static const format_struct format_array[] = { /*
 {"command",   "COMMAND", pr_args,          PIDS_CMDLINE,            27,    XXX,  PO|UNLIMITED}, /*args*/
 {"context",   "CONTEXT", pr_context,       PIDS_ID_TGID,            31,    LNX,  ET|LEFT},
 {"cp",        "CP",      pr_cp,            PIDS_UTILIZATION,         3,    DEC,  ET|RIGHT}, /*cpu*/
-{"cpu",       "CPU",     pr_nop,           PIDS_noop,                3,    BSD,  AN|RIGHT}, /* FIXME ... HP-UX wants this as the CPU number for SMP? */
+{"cpu",       "CPU",     pr_psr,           PIDS_PROCESSOR,           3,    BSD,  TO|RIGHT},
 {"cpuid",     "CPUID",   pr_psr,           PIDS_PROCESSOR,           5,    BSD,  TO|RIGHT}, // OpenBSD: 8 wide!
 {"cputime",   "TIME",    pr_time,          PIDS_TIME_ALL,            8,    DEC,  ET|RIGHT}, /*time*/
 {"cputimes",  "TIME",    pr_times,         PIDS_TIME_ALL,            8,    LNX,  ET|RIGHT}, /*time*/
@@ -1738,7 +1739,7 @@ static const format_struct format_array[] = { /*
 {"gid",       "GID",     pr_egid,          PIDS_ID_EGID,             5,    SUN,  ET|RIGHT},
 {"group",     "GROUP",   pr_egroup,        PIDS_ID_EGROUP,           8,    U98,  ET|USER},
 {"htprv",     "HTPRV",   pr_hugetblprv,    PIDS_SMAP_HUGE_TLBPRV,    5,    XXX,  PO|RIGHT},
-{"htshr",     "HTSHR",   pr_hugetblshr,    PIDS_SMAP_HUGE_TLBPRV,    5,    XXX,  PO|RIGHT},
+{"htshr",     "HTSHR",   pr_hugetblshr,    PIDS_SMAP_HUGE_TLBSHR,    5,    XXX,  PO|RIGHT},
 {"ignored",   "IGNORED", pr_sigignore,     PIDS_SIGIGNORE,           9,    BSD,  TO|SIGNAL},/*sigignore*/
 {"inblk",     "INBLK",   pr_nop,           PIDS_noop,                5,    BSD,  AN|RIGHT}, /*inblock*/
 {"inblock",   "INBLK",   pr_nop,           PIDS_noop,                5,    DEC,  AN|RIGHT}, /*inblk*/
@@ -2336,7 +2337,7 @@ void show_one_proc(const proc_t *restrict const p, const format_node *restrict f
 
     /* real size -- don't forget in 'amount' is number of cells */
     outbuf[OUTBUF_SIZE-1] = '\0';
-    sz = strlen(outbuf);
+    sz = strnlen(outbuf, OUTBUF_SIZE-1);
 
     /* print data, set x position stuff */
     if(!fmt->next){

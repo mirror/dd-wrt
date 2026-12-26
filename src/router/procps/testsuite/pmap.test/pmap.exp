@@ -4,17 +4,20 @@
 set pmap "${topdir}src/pmap"
 set mypid [pid]
 
-set pmap_procname "${mypid}:\\s+\\S+\[^\\r\]+\\s+"
-set pmap_initname "1:\\s+\\S+\[^\\r\]+\\s+"
+proc pmap_make_name {name} {return "${name}:\\s+\\S+\[^\\r\]+\\s+"}
+set pmap_procname [pmap_make_name ${mypid}]
+set pmap_initname [pmap_make_name 1]
 set pmap_std_header $pmap_procname
 set pmap_device_header "${pmap_procname}Address\\s+Kbytes\\s+Mode\\s+Offset\\s+Device\\s+Mapping\\s+"
-set pmap_ext_header "${pmap_procname}Address\\s+Kbytes\\s+RSS\\s+Dirty\\s+Mode\\s+Mapping\\s+"
-set pmap_generic_header "${pmap_procname}\\s+\(?:\[A-Z\]\[a-z\]+ +\)+"
+proc pmap_make_ext_header {name} {return "[pmap_make_name ${name}]Address\\s+Kbytes\\s+RSS\\s+Dirty\\s+Mode\\s+Mapping\\s+"}
+set pmap_ext_header [pmap_make_ext_header ${mypid}]
+proc pmap_make_generic_header {name} {return "[pmap_make_name ${name}]\\s+\(?:\[A-Z\]\[a-z\]+ +\)+"}
+set pmap_generic_header [pmap_make_generic_header ${mypid}]
 
 set pmap_std_items "\(\[0-9a-f\]+\\s+\\d+K \[rwx-\]{5}\\s+\\S+\[^\\r\]+\\s*\)+"
 set pmap_device_items "\(\[0-9a-f\]+\\s+\\d+ \[rwx-\]{5}\\s+\[0-9a-f\]+\\s+\[0-9a-f\]{3}:\[0-9a-f\]{5}\\s+\\S+\[^\\r\]+\\s*\)+"
 set pmap_ext_items "\(\[0-9a-f\]+\\s+\\d+\\s+\\d+\\s+\\d+ \[rwx-\]{5}\\s+\\S+\[^\\r\]+\\s*\)+"
-set pmap_kernel_items "\(\[0-9a-f\]+\\s+\\d+K \[rwx-\]{5}\\s+\\\[(vdso|vsyscall)\\\]\\s*\)+"
+set pmap_kernel_items "\(\[0-9a-f\]+\\s+\\d+K \[rwx-\]{5}\\s+\\\[(vdso|vsyscall|heap)\\\]\\s*\)+"
 
 set pmap_std_footer "total\\s+\\d+K\\s*\$"
 set pmap_device_footer "mapped:\\s+\\d+K\\s+writeable\/private:\\s+\\d+K\\s+shared:\\s+\\d+K\\s*\$"
@@ -80,26 +83,27 @@ if  { [ file readable "/proc/self/smaps" ] == 0 } {
 proc expect_twice_total { test } {
     set totkb 0
     expect {
-        -re "\r\n\\s+(\\d+)\\s+.*KB" {
+        -re "\r\n\\s+(\\d+)\\s+\[0-9 \]+KB" {
             set totkb $expect_out(1,string)
             expect {
-                -re "\r\n\\s+$totkb\[0-9 \]*KB" { pass "$test" }
-                eof { fail "$test: first match" }
-                timeout { fail "$test: first match" }
+                -re "\r\n\\s+$totkb\\s+\[0-9 \]+KB" { pass "$test" }
+                eof { fail "$test: match second process: $totkb" }
+                timeout { fail "$test: match second process: $totkb" }
             }
         }
-        eof { fail "$test: second match" }
-        timeout { fail "$test: second match" }
+        eof { fail "$test: match first process" }
+        timeout { fail "$test: match first process" }
     }
 }
 
-set test "pmap X pid pid has same total"
-spawn $pmap -X $mypid $mypid
-expect_twice_total "$test"
+# Disabled twice total as there can be a small change issue #409
+#set test "pmap X pid pid has same total"
+#spawn $pmap -X $mypid $mypid
+#expect_twice_total "$test"
 
-set test "pmap XX pid pid has same total"
-spawn $pmap -XX $mypid $mypid
-expect_twice_total "$test"
+#set test "pmap XX pid pid has same total"
+#spawn $pmap -XX $mypid $mypid
+#expect_twice_total "$test"
 
 set test "pmap finding shm"
 make_testshm_proc
@@ -108,6 +112,28 @@ if { $shmid == "" } {
 } else {
     spawn $pmap $testshmproc_pid
     expect_pass $test "\[ shmid=0x$shmid \]"
+}
+
+set test "pmap finding a map containing address $shmaddr"
+if { $shmaddr == "" } {
+    unsupported "$test - could not know the address of shm"
+} {
+    spawn $pmap -A $shmaddr $testshmproc_pid
+    expect_table $test [pmap_make_name ${testshmproc_pid}] \
+        "0*${shmaddr}\\s+\\d+K \[-rs\]{5}\\s+\\\[ shmid=0x$shmid \\\]\\s*" \
+        $pmap_std_footer
+
+    set test "pmap finding a map containing address $shmaddr with -x"
+    spawn $pmap -x -A $shmaddr $testshmproc_pid
+    expect_table $test [pmap_make_ext_header $testshmproc_pid] \
+        "0*${shmaddr}\\s+\\d+\\s+\\d+\\s+\\d+ \[-rs\]{5}\\s+\\\[ shmid=0x$shmid \\\]\\s*" \
+        $pmap_ext_footer
+
+    set test "pmap finding a map containing address $shmaddr with -X"
+    spawn $pmap -X -A $shmaddr $testshmproc_pid
+    expect_table $test [pmap_make_generic_header $testshmproc_pid] \
+        "\[^\\r=\]+\\r\\s*0*${shmaddr}\[^\\r\]+\\r" \
+        "\[= \]+"
 }
 kill_testshm_proc
 

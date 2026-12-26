@@ -1,7 +1,7 @@
 /*
  * w - show what logged in users are doing.
  *
- * Copyright © 2009-2025 Craig Small <csmall@dropbear.xyz>
+ * Copyright © 2009-2026 Craig Small <csmall@dropbear.xyz>
  * Copyright © 2011-2023 Jim Warner <james.warner@comcast.net>
  * Copyright © 2011-2012 Sami Kerola <kerolasa@iki.fi>
  * Copyright © 2002-2006 Albert Cahalan
@@ -342,7 +342,7 @@ static time_t idletime(const char *restrict const tty)
         return 0;
     }
     free(ttypath);
-    return time(NULL) - sbuf.st_atime;
+    return time(NULL) - (sbuf.st_atime > sbuf.st_mtime ? sbuf.st_atime : sbuf.st_mtime);
 }
 
 /* 7 character formatted login time */
@@ -592,11 +592,13 @@ static void get_session_tty(
     /* Second method - use utmp */
     if (u) {
         for (i = 0; i < UT_LINESIZE; i++) {
-            if (tty[i] == 0)
+            if (u->ut_line[i] == '\0')
                 break;
             /* clean up tty if garbled */
             if (isalnum(u->ut_line[i]) || (u->ut_line[i] == '/'))
                 tty[i] = u->ut_line[i];
+            else
+                tty[i] = '\0';
         }
         tty[i] = '\0';
         if (tty[0] != '\0')
@@ -746,7 +748,9 @@ static void __attribute__ ((__noreturn__))
 	fputs(_(" -u, --no-current    ignore current process username\n"),out);
 	fputs(_(" -s, --short         short format\n"),out);
 	fputs(_(" -t, --terminal      show terminals\n"),out);
-	fputs(_(" -f, --from          show remote hostname field\n"),out);
+	fprintf(out,
+	      _(" -f, --from          toggle remote hostname field (default: %s)\n"),
+	      FROM_STRING);
 	fputs(_(" -o, --old-style     old style output\n"),out);
 	fputs(_(" -i, --ip-addr       display IP address instead of hostname (if possible)\n"), out);
 	fputs(_(" -p, --pids          show the PID(s) of processes in WHAT\n"), out);
@@ -761,7 +765,7 @@ static void __attribute__ ((__noreturn__))
 /*
  * print_logintime expects a time of seconds since epoch
  * libproc returns a process start time in tics since
- * boot. This function convers the start time to
+ * boot. This function converts the start time to
  * seconds since epoch
  */
 time_t get_starttime(
@@ -807,7 +811,7 @@ void print_terminal_user(
     char ttypath[5 + UT_LINESIZE + 1] = "/dev/";
     char uname[UT_NAMESIZE + 1] = "?";
     int pids_length = 0;
-    utmp_t *u;
+    utmp_t *u = NULL;  // unnecessary, just avoid -Wmaybe-uninitialized
 
     hertz = procps_hertz_get();
     strncpy(ttypath + 5, ttyname, UT_LINESIZE);
@@ -886,7 +890,7 @@ void print_terminal_user(
 #if (defined(WITH_SYSTEMD) || defined(WITH_ELOGIND)) && defined(HAVE_SD_SESSION_GET_LEADER)
         sd_session_get_leader(session, &ut_pid);
 #endif
-        if (ut_pid == -1)
+        if (ut_pid == -1 && u != NULL)
             ut_pid = u->ut_pid;
         pids_length = printf(" %6d/%6d", ut_pid, last_pid);
         if (pids_length > maxcmd) {
@@ -898,6 +902,7 @@ void print_terminal_user(
     /* what */
     printf(" %.*s\n", maxcmd, cmdline);
     free(session);
+    (void)first_pid;
 }
 
 /*
@@ -930,8 +935,8 @@ void print_user_terminals(
     pid_t last_pid;
     char cmdline[MAX_CMD_WIDTH+1];
     char ttyname[UT_NAMESIZE+1];
-    unsigned long long jcpu;
-    unsigned long long pcpu;
+    unsigned long long jcpu = 0;
+    unsigned long long pcpu = 0;
 
 
     if (!procps_pids_sort(pids_info,
@@ -1144,10 +1149,9 @@ int main(int argc, char **argv)
 	char **sessions_list;
 	int sessions = 0;
 
-	if (sd_booted() > 0)
-		sessions = sd_get_sessions (&sessions_list);
+	sessions = sd_get_sessions (&sessions_list);
 
-	if (sessions < 0 && sessions != -ENOENT)
+	if (sessions < 0 && ( sessions != -ENOENT && sessions != -EPERM))
 		error(EXIT_FAILURE, -sessions, _("error getting sessions"));
 
 	if (sessions > 0) {

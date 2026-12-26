@@ -21,7 +21,7 @@ DEJATOOL += \
 
 if !CYGWIN
 if WITH_NCURSES
-DEJATOOL += slabtop
+DEJATOOL += slabtop hugetop
 endif
 
 DEJATOOL += sysctl
@@ -31,13 +31,16 @@ if BUILD_KILL
 DEJATOOL += kill
 endif
 
+if BUILD_PIDOF
+DEJATOOL += pidof
+endif
+
 if BUILD_W
 DEJATOOL += w
 endif
 
 DEJATOOL += \
 	free \
-	hugetop \
 	lib \
 	pgrep \
 	pkill \

@@ -1,6 +1,6 @@
 .\"
 .\" Copyright (c) 2018-2023 Jim Warner <james.warner@comcast.net>
-.\" Copyright (c) 2019-2023 Craig Small <csmall@dropbear.xyz>
+.\" Copyright (c) 2019-2026 Craig Small <csmall@dropbear.xyz>
 .\" Copyright (c) 2013      Jaromir Capik <jcapik@redhat.com>
 .\" Copyright (c) 1998      Miquel van Smoorenburg
 .\"
@@ -10,54 +10,83 @@
 .\" (at your option) any later version.
 .\"
 .\"
-.TH PIDOF 1 2023-01-16 procps-ng
+.TH PIDOF 1 2026-10-27 procps-ng
 .SH NAME
 pidof \- find the process ID of a running program
 .SH SYNOPSIS
-.B pidof
-.RB [ \-s ]
-.RB [ \-c ]
-.RB [ \-q ]
-.RB [ \-w ]
-.RB [ \-x ]
+.SY pidof
+.RB [ \-cqstwx ]
 .RB [ \-o
-.IR omitpid [,.\|.\|.\&]]
-\&.\|.\|.\&
-.RB [ \-t ]
+.IR omit-pid [
+.BR , .\|.\|.\&]]
 .RB [ \-S
 .IR separator ]
-.IR program " .\|.\|."
+.I program
+\&.\|.\|.
+.YS
 .SH DESCRIPTION
 .B Pidof
-finds the process id's (pids) of the named programs. It prints those
-id's on the standard output.
+reports the identifiers
+of processes
+.RI ( pid s)
+with names matching
+.I program
+to the standard output stream.
 .SH OPTIONS
-.IP \fB\-s\fP
-Single shot - this instructs the program to only return one \fIpid\fP.
-.IP \fB\-c\fP
-Only return process ids that are running with the same root directory.
-This option is ignored for non-root users, as they will be unable to check
-the current root directory of processes they do not own.
-.IP \fB\-q\fP
-Quiet mode, suppress any output and only sets the exit status accordingly.
-.IP \fB\-w\fP
-Show also processes that do not have visible command line (e.g. kernel
-worker threads).
-.IP \fB\-x\fP
-Scripts too - this causes the program to also return process id's of
-shells running the named scripts.
-.IP "\fB-o\fP \fIomitpid\fP"
-Tells \fBpidof\fP to omit processes with that process id. The special
-pid \fB%PPID\fP can be used to name the parent process of the \fBpidof\fP
-program, in other words the calling shell or shell script.
-.IP \fB\-t\fP
-Shows all thread ids instead of pids.
-.IP "\fB-S\fP \fIseparator\fP"
-Use \fIseparator\fP as a separator put between pids. Used only when
-more than one pids are printed for the program.
+.TP
+.B \-c
+Report only pids using the same root directory as
+.BR pidof .
+Ignored for non-root users,
+who are unable to determine the root directory of processes
+they do not own.
+.TP
+.BI \-o " omit-pid"
+.RB [ , .\|.\|.]
+Do not report pids matching any
+.I omit-pid.
+.B Pidof
+interprets an
+.I omit-pid
+of
+.B %PPID
+as its parent process,
+in other words the calling shell or shell script.
+Specify multiple
+.I omit-pids
+by separating them with commas in the option argument.
+Specifying
+.B \-o
+more than once supplements the list of
+.I omit-pids.
+.TP
+.B \-q
+Operate quietly,
+suppressing output.
+See \[lq]EXIT STATUS\[rq] below.
+.TP
+.B \-s
+Report only a single matching pid.
+.TP
+.BI \-S " separator"
+Use \fIseparator\fP as a separator put between pids.
+Used only when more than one pids are printed for the program.
+If \fIseparator\fR is \[aq]\[aq] then pids are separated
+by the null byte \fI\[aq]\[rs]0\[aq]\fR.
 The \fB\-d\fR option is an alias for this option for sysvinit
 .B pidof
 compatibility.
+.TP
+.B \-t
+Report thread identifiers instead of pids.
+.TP
+.B \-w
+Report processes that lack a visible command line,
+such as kernel worker threads.
+.TP
+.B \-x
+Report pids of shells running scripts named
+.I program.
 .SH "EXIT STATUS"
 .TP
 .B 0
@@ -66,11 +95,17 @@ At least one program was found with the requested name.
 .B 1
 No program was found with the requested name.
 .SH BUGS
-When using the \fB\-x\fP option,
 .B pidof
-only has a simple method for detecting scripts and will miss scripts that,
-for example, use env. This limitation is due to how the scripts look in
-the proc filesystem.
+uses a simple method to match script names when the
+.B \-x
+option is specified,
+missing scripts that,
+for example,
+use
+.BR env (1).
+This limitation arises from how scripts appear in the
+.I /proc
+file system.
 .SH SEE ALSO
 .BR pgrep (1),
 .BR pkill (1)

@@ -406,7 +406,7 @@ static int ReadSetting(const char *restrict const name)
 			rc = EXIT_FAILURE;
 			break;
 		case EIO:	    /* Ignore stable_secret below /proc/sys/net/ipv6/conf */
-			rc = EXIT_FAILURE;
+			rc = EXIT_SUCCESS;
 			break;
 		default:
 			warn(_("reading key \"%s\""), outname);
@@ -458,7 +458,7 @@ static int ReadSetting(const char *restrict const name)
 					goto out;
 				}
 			case EIO:	    /* Ignore stable_secret below /proc/sys/net/ipv6/conf */
-				rc = EXIT_FAILURE;
+				rc = EXIT_SUCCESS;
 				break;
 			default:
 				warnx(_("reading key \"%s\""), outname);
@@ -528,10 +528,11 @@ static int DisplayAll(const char *restrict const path)
 			rc2 = stat(tmpdir, &ts);
 			if (rc2 != 0) {
 				warn(_("cannot stat %s"), tmpdir);
+				rc |= EXIT_FAILURE;
 			} else {
 				if (S_ISDIR(ts.st_mode)) {
 					strcat(tmpdir, "/");
-					DisplayAll(tmpdir);
+					rc |= DisplayAll(tmpdir);
 				} else {
 					rc |=
 					    ReadSetting(tmpdir +
@@ -623,9 +624,12 @@ static int WriteSetting(
             if (0 < fprintf(fp, "%s\n", value))
                 rc = EXIT_SUCCESS;
             if (close_stream(fp) != 0) {
-                warn(_("setting key \"%s\""), dotted_key);
+                warn(_("setting key \"%s\"%s"),
+                     dotted_key, (ignore_failure?_(", ignoring"):""));
 		free(dotted_key);
-                return EXIT_FAILURE;
+                if (!ignore_failure)
+                    rc = EXIT_FAILURE;
+                return rc;
             }
         }
     }
@@ -726,7 +730,7 @@ static int write_setting_list(const SettingList *sl)
             if (glob(node->path, 0, NULL, &globbuf) != 0)
                 continue;
 
-            for(i=0; i < globbuf.gl_pathc; i++) {
+            for(i=0; i < (int)globbuf.gl_pathc; i++) {
                 if (settinglist_findpath(sl, globbuf.gl_pathv[i]))
                     continue; // override or exclude
 
@@ -789,7 +793,7 @@ static int Preload(SettingList *setlist, const char *restrict const filename)
 	if (globerr != 0 && globerr != GLOB_NOMATCH)
 		err(EXIT_FAILURE, _("glob failed"));
 
-	for (j = 0; j < globbuf.gl_pathc; j++) {
+	for (j = 0; j < (int)globbuf.gl_pathc; j++) {
 		fp = (globbuf.gl_pathv[j][0] == '-' && !globbuf.gl_pathv[j][1])
 		    ? stdin : fopen(globbuf.gl_pathv[j], "r");
 		if (!fp) {

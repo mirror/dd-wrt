@@ -31,7 +31,8 @@
 #include "misc.h"
 
 // the following is development only, forcing display of "[ duplicate ENUM ]" strings
-// #define FALSE_THREADS        /* set most child string fields to NULL */
+// for the supgid and supgrp fields when displaying threads ...
+//#define FALSE_THREADS
 
 
 // This is to help document a transition from pid to tgid/tid caused
@@ -211,6 +212,8 @@ typedef struct proc_t {
 #define PROCPATHLEN 64  // must hold /proc/2000222000/task/2000222000/cmdline
 
 typedef struct PROCTAB {
+    int         pidfd;          // FD for the /proc/<pid> directory
+    int         taskfd;         // FD for the /proc/<pid>/tasks/<tid> directory
     DIR        *procfs;
 //    char deBug0[64];
     DIR        *taskdir;  // for threads
@@ -218,18 +221,14 @@ typedef struct PROCTAB {
     pid_t       taskdir_user;  // for threads
     int(*finder)(struct PROCTAB *__restrict const, proc_t *__restrict const);
     proc_t*(*reader)(struct PROCTAB *__restrict const, proc_t *__restrict const);
-    int(*taskfinder)(struct PROCTAB *__restrict const, const proc_t *__restrict const, proc_t *__restrict const, char *__restrict const);
-    proc_t*(*taskreader)(struct PROCTAB *__restrict const, proc_t *__restrict const, char *__restrict const);
+    int(*taskfinder)(struct PROCTAB *__restrict const, const proc_t *__restrict const, proc_t *__restrict const);
+    proc_t*(*taskreader)(struct PROCTAB *__restrict const, proc_t *__restrict const);
     pid_t      *pids;   // pids of the procs
     uid_t      *uids;   // uids of procs
     int         nuid;   // cannot really sentinel-terminate unsigned short[]
     int         i;  // generic
     int         hide_kernel;  // getenv LIBPROC_HIDE_KERNEL was set
     unsigned    flags;
-    unsigned    u;  // generic
-    void *      vp; // generic
-    char        path[PROCPATHLEN];  // must hold /proc/2000222000/task/2000222000/cmdline
-    unsigned pathlen;        // length of string in the above (w/o '\0')
 } PROCTAB;
 
 
@@ -273,7 +272,7 @@ typedef struct PROCTAB {
 #define PROC_EDITCMDLCVT     0x00080000 // edit `cmdline' as regular string
 #define PROC_EDITENVRCVT     0x00100000 // edit `environ' as regular string
 
-// these three also require the PROC_FILLSTATUS flage
+// these three also require the PROC_FILLSTATUS flag
 #define PROC_FILL_OUSERS   ( 0x00200000 | PROC_FILLSTATUS ) // obtain other user names
 #define PROC_FILL_OGROUPS  ( 0x00400000 | PROC_FILLSTATUS ) // obtain other group names
 #define PROC_FILL_SUPGRP   ( 0x00800000 | PROC_FILLSTATUS ) // obtain supplementary group names
@@ -300,20 +299,20 @@ PROCTAB *openproc(unsigned flags, ... /* pid_t *| uid_t *| dev_t *| char *[, int
 // Note: When NULL is used as the readproc 'p' or readeither 'x'
 //       parameter, the library will allocate the necessary proc_t storage.
 //
-//       Alternatively, you may provide your own reuseable buffer address
+//       Alternatively, you may provide your own reusable buffer address
 //       in which case that buffer *MUST* be initialized to zero one time
 //       only before first use.  Thereafter, the library will manage such
 //       a passed proc_t, freeing any additional acquired memory associated
 //       with the previous process or thread.
 proc_t *readproc(PROCTAB *__restrict const PT, proc_t *__restrict p);
 proc_t *readeither(PROCTAB *__restrict const PT, proc_t *__restrict x);
-int look_up_our_self(void);
+pid_t look_up_our_self(void);
 void closeproc(PROCTAB *PT);
 char **vectorize_this_str(const char *src);
 
 struct utlbuf_s;
 struct docker_ids;
-char *lxc_containers(const char *path, struct utlbuf_s *ub);
-struct docker_ids *docker_containers(const char *path, struct utlbuf_s *ub);
+char *lxc_containers(struct utlbuf_s *ub);
+struct docker_ids *docker_containers(struct utlbuf_s *ub);
 
 #endif

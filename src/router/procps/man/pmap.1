@@ -38,13 +38,13 @@ Show the device format.
 \fB\-q\fR, \fB\-\-quiet\fR
 Do not display some header or footer lines.
 .TP
-\fB\-A\fR, \fB\-\-range\fR \fIlow\fR,\fIhigh\fR
+\fB\-A\fR, \fB\-\-range\fR \fIlow\fR[,\fIhigh\fR]
 Limit results to the given range to
 .I low
 and
 .I high
-address range.  Notice that the low and high arguments are single string
-separated with comma.
+address range.  Notice that the \fIlow\fR and \fIhigh\fR arguments are single string
+separated with comma. \fIhigh\fR can be omitted.
 .TP
 \fB\-X\fR
 Show even more details than the \fB\-x\fR option. WARNING: format changes
@@ -78,7 +78,6 @@ Display help text and exit.
 Display version information and exit.
 .SH "EXIT STATUS"
 .PP
-.RS
 .TP
 .B 0
 Success.
@@ -88,7 +87,6 @@ Failure.
 .TP
 .B 42
 Did not find all processes asked for.
-.RE
 .SH "SEE ALSO"
 .BR ps (1),
 .BR pgrep (1)

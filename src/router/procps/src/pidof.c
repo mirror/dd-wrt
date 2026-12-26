@@ -1,7 +1,7 @@
 /*
  * pidof.c - Utility for listing pids of running processes
  *
- * Copyright © 2013-2023 Craig Small <csmall@dropbear.xyz>
+ * Copyright © 2013-2026 Craig Small <csmall@dropbear.xyz>
  * Copyright © 2016-2023 Jim Warner <james.warner@comcast.net>
  * Copyright © 2015-2020 Jan Rybar <jrybar@redhat.com>
  * Copyright © 2013      Jaromir Capik <jcapik@redhat.com>
@@ -307,7 +307,7 @@ int main (int argc, char **argv)
 	int first_pid = 1;
 
 	const char *separator = " ";
-	const char *opts = "scnqxwtmo:S:?Vh";
+	const char *opts = "scd:nqxwtmo:S:?Vh";
 
 	static const struct option longopts[] = {
 		{"check-root", no_argument, NULL, 'c'},
@@ -374,7 +374,7 @@ int main (int argc, char **argv)
 			  /* ... as this reworked solution does not use stat(2) at all */
 		case 'm': /* omitting relatives with argv[0] & argv[1] matching the argv[0] & argv[1] ...*/
 			  /* ... of explicitly omitted PIDs is too 'expensive' and as we don't know */
-			  /* ... wheter it is still needed, we won't re-implement it unless ... */
+			  /* ... whether it is still needed, we won't re-implement it unless ... */
 			  /* ... somebody gives us a good reason to do so :) */
 			break;
 		}
@@ -398,6 +398,8 @@ int main (int argc, char **argv)
 						first_pid = 0;
 						printf ("%ld", (long) procs[i].pid);
 					} else {
+						if (separator[0] == '\0')
+                                                    printf("\\0");
 						printf ("%s%ld", separator, (long) procs[i].pid);
 					}
 				}

@@ -1,7 +1,7 @@
 /*
  * slabinfo.c - slab pools related definitions for libproc2
  *
- * Copyright © 2015-2024 Jim Warner <james.warner@comcast.net>
+ * Copyright © 2015-2026 Jim Warner <james.warner@comcast.net>
  * Copyright © 2015-2023 Craig Small <csmall@dropbear.xyz>
  * Copyright © 2004-2006 Albert Cahalan
  * Copyright © 2003      Chris Rivera
@@ -34,6 +34,8 @@
 
 #include <sys/stat.h>
 #include <sys/types.h>
+
+#include "sort.h"
 
 #include "procps-private.h"
 #include "slabinfo.h"
@@ -668,7 +670,7 @@ static int slabinfo_stacks_fetch (
 
     // initialize stuff -----------------------------------
     if (!info->fetch.anchor) {
-        if (!(info->fetch.anchor = calloc(sizeof(void *), STACKS_INCR)))
+        if (!(info->fetch.anchor = calloc(STACKS_INCR, sizeof(void *))))
             return -1;
         n_alloc = STACKS_INCR;
     }
@@ -783,7 +785,7 @@ PROCPS_EXPORT int procps_slabinfo_new (
     /* do a priming read here for the following potential benefits: |
          1) see if that caller's permissions were sufficient (root) |
          2) make delta results potentially useful, even if 1st time |
-         3) elimnate need for history distortions 1st time 'switch' | */
+         3) eliminate need for history distortion 1st time 'switch' | */
     if (slabinfo_read_failed(p)) {
         procps_slabinfo_unref(&p);
         return -errno;
@@ -985,7 +987,8 @@ PROCPS_EXPORT struct slabinfo_stack **procps_slabinfo_sort (
     parms.offset = offset;
     parms.order = order;
 
-    qsort_r(stacks, numstacked, sizeof(void *), (QSR_t)Item_table[p->item].sortfunc, &parms);
+    if (!mergesort_r(stacks, numstacked, (QSR_t)Item_table[p->item].sortfunc, &parms))
+        return NULL;
     return stacks;
 } // end: procps_slabinfo_sort
 

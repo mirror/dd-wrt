@@ -3,14 +3,14 @@
 # This file is distributed under the same license as the procps-ng package.
 # Boyuan Yang <073plan@gmail.com>, 2017, 2019.
 # Mingye Wang <arthur200126@gmail.com>, 2015.
-# Wenbin Lv <wenbin816@gmail.com>, 2024.
+# Wenbin Lv <wenbin816@gmail.com>, 2024, 2026.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: procps-ng 4.0.5rc1\n"
+"Project-Id-Version: procps-ng 4.0.7rc1\n"
 "Report-Msgid-Bugs-To: procps@freelists.org\n"
-"POT-Creation-Date: 2024-12-03 17:42+1100\n"
-"PO-Revision-Date: 2024-12-13 18:26+0800\n"
+"POT-Creation-Date: 2026-12-10 18:59+1100\n"
+"PO-Revision-Date: 2026-08-04 23:37+0800\n"
 "Last-Translator: Wenbin Lv <wenbin816@gmail.com>\n"
 "Language-Team: Chinese (simplified) <i18n-zh@googlegroups.com>\n"
 "Language: zh_CN\n"
@@ -19,13 +19,13 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 "X-Bugs: Report translation errors to the Language-Team address.\n"
-"X-Generator: Poedit 3.5\n"
+"X-Generator: Poedit 3.9\n"
 
 #: local/fileutils.c:36
 msgid "write error"
 msgstr "写入错误"
 
-#: src/free.c:73 src/hugetop.c:405 src/slabtop.c:108 src/uptime.c:106
+#: src/free.c:73 src/hugetop.c:427 src/slabtop.c:108 src/uptime.c:106
 #, c-format
 msgid " %s [options]\n"
 msgstr " %s [选项]\n"
@@ -110,7 +110,7 @@ msgstr " -c N, --count N     重复输出 N 次，然后退出\n"
 msgid " -w, --wide          wide output\n"
 msgstr " -w, --wide          宽版输出\n"
 
-#: src/free.c:96 src/w.c:686
+#: src/free.c:96 src/w.c:758
 msgid "     --help     display this help and exit\n"
 msgstr "     --help     显示此帮助信息并退出\n"
 
@@ -202,35 +202,35 @@ msgstr "总计："
 msgid "Comm:"
 msgstr "分配："
 
-#: src/hugetop.c:364
+#: src/hugetop.c:386
 msgid "     PID     SHARED    PRIVATE COMMAND"
 msgstr "     PID       共享       私有 命令"
 
-#: src/hugetop.c:407 src/slabtop.c:110
+#: src/hugetop.c:429 src/slabtop.c:110
 msgid " -d, --delay <secs>  delay updates\n"
 msgstr " -d, --delay <秒>    延迟更新\n"
 
-#: src/hugetop.c:408
+#: src/hugetop.c:430
 msgid " -n, --numa          display per NUMA nodes Huge pages information\n"
 msgstr " -n, --numa          显示每个 NUMA 节点的大页信息\n"
 
-#: src/hugetop.c:409 src/slabtop.c:111
+#: src/hugetop.c:431 src/slabtop.c:111
 msgid " -o, --once          only display once, then exit\n"
 msgstr " -o, --once          只显示一次，然后退出\n"
 
-#: src/hugetop.c:410
+#: src/hugetop.c:432
 msgid " -H, --human         display human-readable output\n"
 msgstr " -H, --human         显示人类可读的输出\n"
 
-#: src/hugetop.c:446 src/slabtop.c:201
+#: src/hugetop.c:468 src/slabtop.c:201
 msgid "illegal delay"
 msgstr "非法的延迟"
 
-#: src/hugetop.c:449 src/slabtop.c:203 src/tload.c:142 src/vmstat.c:1085
+#: src/hugetop.c:471 src/slabtop.c:203 src/tload.c:142 src/vmstat.c:1085
 msgid "delay must be positive integer"
 msgstr "延迟必须是正整数"
 
-#: src/hugetop.c:477 src/slabtop.c:331
+#: src/hugetop.c:499 src/slabtop.c:331
 msgid "terminal setting retrieval"
 msgstr "获取终端设置"
 
@@ -278,154 +278,172 @@ msgstr "随信号传递的必须是一个整数值。"
 msgid "invalid argument %c"
 msgstr "无效的参数 %c"
 
-#: src/kill.c:137 src/kill.c:154 src/pmap.c:779 src/pmap.c:794 src/skill.c:381
+#: src/kill.c:137 src/kill.c:154 src/pmap.c:805 src/pmap.c:820 src/skill.c:381
 #: src/skill.c:465 src/tload.c:135 src/tload.c:140 src/vmstat.c:1083
-#: src/vmstat.c:1092 src/watch.c:1175 src/watch.c:1196
+#: src/vmstat.c:1092 src/watch.c:1211 src/watch.c:1232
 msgid "failed to parse argument"
 msgstr "无法解析参数"
 
-#: src/kill.c:142 src/pgrep.c:830 src/pidof.c:250 src/pidof.c:290
-#: src/sysctl.c:890
+#: src/kill.c:142 src/pgrep.c:975 src/pidof.c:250 src/pidof.c:290
+#: src/sysctl.c:894
 msgid "internal error"
 msgstr "内部错误"
 
-#: src/pgrep.c:93 src/pidof.c:40 src/skill.c:74
+#: src/pgrep.c:98 src/pidof.c:40 src/skill.c:74
 msgid "integer overflow"
 msgstr "整数溢出"
 
-#: src/pgrep.c:155
+#: src/pgrep.c:164
 #, c-format
 msgid " %s [options] <pattern>\n"
 msgstr " %s [选项] <模式>\n"
 
-#: src/pgrep.c:159
+#: src/pgrep.c:168
 msgid " -d, --delimiter <string>  specify output delimiter\n"
 msgstr " -d, --delimiter <字符串>  指定输出时使用的分隔符\n"
 
-#: src/pgrep.c:160
+#: src/pgrep.c:169
 msgid " -l, --list-name           list PID and process name\n"
 msgstr " -l, --list-name           列出 PID 和进程名\n"
 
-#: src/pgrep.c:161
+#: src/pgrep.c:170
 msgid " -a, --list-full           list PID and full command line\n"
 msgstr " -a, --list-full           列出 PID 和完整的命令行\n"
 
-#: src/pgrep.c:162
+#: src/pgrep.c:171
+msgid "     --quiet               suppress all normal output\n"
+msgstr "     --quiet               禁止所有正常输出\n"
+
+#: src/pgrep.c:172
 msgid " -v, --inverse             negates the matching\n"
 msgstr " -v, --inverse             反向匹配\n"
 
-#: src/pgrep.c:163
+#: src/pgrep.c:173
 msgid " -w, --lightweight         list all TID\n"
 msgstr " -w, --lightweight         列出所有 TID\n"
 
-#: src/pgrep.c:166
+#: src/pgrep.c:176
 msgid " -<sig>                    signal to send (either number or name)\n"
 msgstr " -<信号>                   需要发送的信号（编号或名称）\n"
 
-#: src/pgrep.c:167
+#: src/pgrep.c:177
 msgid " -H, --require-handler     match only if signal handler is present\n"
 msgstr " -H, --require-handler     仅匹配拥有信号处理函数的进程\n"
 
-#: src/pgrep.c:168
+#: src/pgrep.c:178
 msgid " -q, --queue <value>       integer value to be sent with the signal\n"
 msgstr " -q, --queue <值>          需要随信号发送的整数值\n"
 
-#: src/pgrep.c:169
+#: src/pgrep.c:179
 msgid " -e, --echo                display what is killed\n"
 msgstr " -e, --echo                显示被杀死的进程\n"
 
-#: src/pgrep.c:173
+#: src/pgrep.c:180
+msgid ""
+" -m, --mrelease            release process memory immediately after kill\n"
+msgstr " -m, --mrelease            杀死进程后立即释放进程内存\n"
+
+#: src/pgrep.c:184
 msgid " -e, --echo                display PIDs before waiting\n"
 msgstr " -e, --echo                在等待之前显示 PID\n"
 
-#: src/pgrep.c:177
+#: src/pgrep.c:188
 msgid " -c, --count               count of matching processes\n"
 msgstr " -c, --count               显示匹配到的进程的个数\n"
 
-#: src/pgrep.c:178
-msgid " -f, --full                use full process name to match\n"
-msgstr " -f, --full                使用进程的全名进行匹配\n"
+#: src/pgrep.c:189
+msgid " -f, --full                use full command line to match\n"
+msgstr " -f, --full                使用进程的完整命令行进行匹配\n"
 
-#: src/pgrep.c:179
+#: src/pgrep.c:190
 msgid " -g, --pgroup <PGID,...>   match listed process group IDs\n"
 msgstr " -g, --pgroup <PGID,...>   匹配列出的进程组 ID\n"
 
-#: src/pgrep.c:180
+#: src/pgrep.c:191
 msgid " -G, --group <GID,...>     match real group IDs\n"
 msgstr " -G, --group <GID,...>     匹配真实组 ID\n"
 
-#: src/pgrep.c:181
+#: src/pgrep.c:192
 msgid " -i, --ignore-case         match case insensitively\n"
 msgstr " -i, --ignore-case         不区分大小写\n"
 
-#: src/pgrep.c:182
+#: src/pgrep.c:193
 msgid " -n, --newest              select most recently started\n"
 msgstr " -n, --newest              选择最近启动的进程\n"
 
-#: src/pgrep.c:183
+#: src/pgrep.c:194
 msgid " -o, --oldest              select least recently started\n"
 msgstr " -o, --oldest              选择最早启动的进程\n"
 
-#: src/pgrep.c:184
+#: src/pgrep.c:195
 msgid " -O, --older <seconds>     select where older than seconds\n"
 msgstr " -O, --older <秒>          选择年龄大于 <秒> 的进程\n"
 
-#: src/pgrep.c:185
+#: src/pgrep.c:196
+msgid " -p, --pid <PID,...>       match process PIDs\n"
+msgstr " -p, --pid <PID,...>       匹配进程 PID\n"
+
+#: src/pgrep.c:197
 msgid ""
 " -P, --parent <PPID,...>   match only child processes of the given parent\n"
 msgstr " -P, --parent <PPID,...>   只匹配给定的父进程的子进程\n"
 
-#: src/pgrep.c:186
+#: src/pgrep.c:198
 msgid " -s, --session <SID,...>   match session IDs\n"
 msgstr " -s, --session <SID,...>   匹配会话 ID\n"
 
-#: src/pgrep.c:187
+#: src/pgrep.c:199
 msgid "     --signal <sig>        signal to send (either number or name)\n"
 msgstr "     --signal <信号>       需要发送的信号（编号或名称）\n"
 
-#: src/pgrep.c:188
+#: src/pgrep.c:200
 msgid " -t, --terminal <tty,...>  match by controlling terminal\n"
 msgstr " -t, --terminal <tty,...>  匹配由指定的终端控制的进程\n"
 
-#: src/pgrep.c:189
+#: src/pgrep.c:201
 msgid " -u, --euid <ID,...>       match by effective IDs\n"
 msgstr " -u, --euid <ID,...>       匹配有效 ID\n"
 
-#: src/pgrep.c:190
+#: src/pgrep.c:202
 msgid " -U, --uid <ID,...>        match by real IDs\n"
 msgstr " -U, --uid <ID,...>        匹配真实 ID\n"
 
-#: src/pgrep.c:191
+#: src/pgrep.c:203
 msgid " -x, --exact               match exactly with the command name\n"
 msgstr " -x, --exact               对命令名称进行精确匹配\n"
 
-#: src/pgrep.c:192
+#: src/pgrep.c:204
 msgid " -F, --pidfile <file>      read PIDs from file\n"
 msgstr " -F, --pidfile <文件>      从 <文件> 读取 PID\n"
 
-#: src/pgrep.c:193
+#: src/pgrep.c:205
 msgid " -L, --logpidfile          fail if PID file is not locked\n"
 msgstr " -L, --logpidfile          如果 PID 文件未锁定，则失败\n"
 
-#: src/pgrep.c:194
+#: src/pgrep.c:206
 msgid " -r, --runstates <state>   match runstates [D,S,Z,...]\n"
 msgstr " -r, --runstates <状态>    匹配运行状态 [D,S,Z,...]\n"
 
-#: src/pgrep.c:195
+#: src/pgrep.c:207
 msgid " -A, --ignore-ancestors    exclude our ancestors from results\n"
 msgstr " -A, --ignore-ancestors    从结果中去除我自己的祖先\n"
 
-#: src/pgrep.c:196
+#: src/pgrep.c:208
+msgid ""
+" -Q, --shell-quote         output the command line in shell-quoted form\n"
+msgstr " -Q, --shell-quote         以用于 shell 的加引号的格式输出命令行\n"
+
+#: src/pgrep.c:209
 msgid " --cgroup <grp,...>        match by cgroup v2 names\n"
 msgstr " --cgroup <组,...>         匹配 cgroup v2 名称\n"
 
-#: src/pgrep.c:197
+#: src/pgrep.c:210
 msgid ""
 " --ns <PID>                match the processes that belong to the same\n"
 "                           namespace as <pid>\n"
 msgstr " --ns <PID>                匹配和 <pid> 处于同一个命名空间的进程\n"
 
-#: src/pgrep.c:199
+#: src/pgrep.c:212
 msgid ""
 " --nslist <ns,...>         list which namespaces will be considered for\n"
 "                           the --ns option.\n"
@@ -435,66 +453,70 @@ msgstr ""
 " --nslist <命名空间,...>   列出 --ns 选项需要考虑哪些命名空间。\n"
 "                           可用的命名空间：ipc、mnt、net、pid、user、uts\n"
 
-#: src/pgrep.c:202
+#: src/pgrep.c:215
 msgid "  --env <name=val,...>     match on environment variable\n"
 msgstr "  --env <名称=值,...>      匹配环境变量\n"
 
-#: src/pgrep.c:225 src/pgrep.c:736 src/w.c:407
+#: src/pgrep.c:238 src/pgrep.c:871 src/w.c:424
 msgid "Unable to create pid info structure"
 msgstr "无法创建 pid info 结构"
 
-#: src/pgrep.c:364
+#: src/pgrep.c:290
+msgid "invalid empty list"
+msgstr "无效的空列表"
+
+#: src/pgrep.c:389
 msgid "Unable to open pidfile"
 msgstr "无法打开 pid 文件"
 
-#: src/pgrep.c:371
+#: src/pgrep.c:396
 msgid "Locking check for pidfile failed"
 msgstr "检查 pid 文件的锁定状态失败"
 
-#: src/pgrep.c:401
+#: src/pgrep.c:437
 #, c-format
 msgid "invalid user name: %s"
 msgstr "无效的用户名：%s"
 
-#: src/pgrep.c:418
+#: src/pgrep.c:454
 #, c-format
 msgid "invalid group name: %s"
 msgstr "无效的组名：%s"
 
-#: src/pgrep.c:429
+#: src/pgrep.c:465
 #, c-format
 msgid "invalid process group: %s"
 msgstr "无效的进程组：%s"
 
-#: src/pgrep.c:441
+#: src/pgrep.c:477
 #, c-format
 msgid "invalid session id: %s"
 msgstr "无效的会话 id：%s"
 
-#: src/pgrep.c:453
+#: src/pgrep.c:489
 #, c-format
 msgid "not a number: %s"
 msgstr "不是数字：%s"
 
-#: src/pgrep.c:503
+#: src/pgrep.c:539
 #, c-format
 msgid "not a hex string: %s"
 msgstr "不是十六进制字符串：%s"
 
-#: src/pgrep.c:538 src/skill.c:162
+#: src/pgrep.c:574 src/skill.c:162
 msgid "Unable to read process namespace information"
 msgstr "无法读取进程命名空间信息"
 
-#: src/pgrep.c:648
+#: src/pgrep.c:769
 #, c-format
 msgid "regex error: %s"
 msgstr "正则表达式错误：%s"
 
-#: src/pgrep.c:731
+#: src/pgrep.c:852
 msgid "Error reading reference namespace information\n"
 msgstr "读取参考命名空间信息时出错\n"
 
-#: src/pgrep.c:847
+#: src/pgrep.c:992
 #, c-format
 msgid ""
 "pattern that searches for process name longer than 15 characters will result "
@@ -504,12 +526,12 @@ msgstr ""
 "模式要搜索的进程名的长度超过 15 个字符，将导致找不到匹配\n"
 "尝试使用 \"%s -f\" 选项来匹配完整的命令行。"
 
-#: src/pgrep.c:966
+#: src/pgrep.c:1158
 #, c-format
 msgid "Unknown signal \"%s\"."
 msgstr "未知的信号 \"%s\"。"
 
-#: src/pgrep.c:1138
+#: src/pgrep.c:1345
 #, c-format
 msgid ""
 "-L without -F makes no sense\n"
@@ -518,7 +540,16 @@ msgstr ""
 "使用 -L 而不使用 -F 没有意义\n"
 "尝试 \"%s --help\" 以获取更多信息。"
 
-#: src/pgrep.c:1145
+#: src/pgrep.c:1352
+#, c-format
+msgid ""
+"Cannot use pidfile and pid option together\n"
+"Try `%s --help' for more information."
+msgstr ""
+"pid 文件和 pid 选项不能同时使用\n"
+"尝试 \"%s --help\" 以获取更多信息。"
+
+#: src/pgrep.c:1357
 #, c-format
 msgid ""
 "pidfile not valid\n"
@@ -527,7 +558,25 @@ msgstr ""
 "pid 文件无效\n"
 "尝试 \"%s --help\" 以获取更多信息。"
 
-#: src/pgrep.c:1154
+#: src/pgrep.c:1365
+#, c-format
+msgid ""
+"Cannot use --quiet and -a,--list-full options together\n"
+"Try `%s --help' for more information."
+msgstr ""
+"选项 --quiet 和 -a,--list-full 不能同时使用\n"
+"尝试 \"%s --help\" 以获得更多信息。"
+
+#: src/pgrep.c:1370
+#, c-format
+msgid ""
+"Cannot use --quiet and -l,--list-name options together\n"
+"Try `%s --help' for more information."
+msgstr ""
+"选项 --quiet 和 -l,--list-name 不能同时使用\n"
+"尝试 \"%s --help\" 以获得更多信息。"
+
+#: src/pgrep.c:1379
 #, c-format
 msgid ""
 "only one pattern can be provided\n"
@@ -536,7 +585,7 @@ msgstr ""
 "只能使用一个模式\n"
 "尝试 \"%s --help\" 以获取更多信息。"
 
-#: src/pgrep.c:1158
+#: src/pgrep.c:1383
 #, c-format
 msgid ""
 "no matching criteria specified\n"
@@ -545,31 +594,41 @@ msgstr ""
 "没有指定匹配标准\n"
 "尝试 \"%s --help\" 以获取更多信息。"
 
-#: src/pgrep.c:1210
+#: src/pgrep.c:1453
+#, c-format
+msgid "pidfd_open for process %ld failed"
+msgstr "对进程 %ld 调用 pidfd_open 失败"
+
+#: src/pgrep.c:1456
 #, c-format
 msgid "%s killed (pid %lu)\n"
 msgstr "%s 已被杀死 (pid %lu)\n"
 
-#: src/pgrep.c:1217
+#: src/pgrep.c:1461
+#, c-format
+msgid "pid %ld killed, but process_mrelease failed"
+msgstr "已杀死 pid %ld，但 process_mrelease 失败"
+
+#: src/pgrep.c:1471
 #, c-format
 msgid "killing pid %ld failed"
 msgstr "杀死 pid %ld 失败"
 
-#: src/pgrep.c:1229
+#: src/pgrep.c:1485
 #, c-format
 msgid "waiting for %s (pid %lu)\n"
 msgstr "正在等待 %s (pid %lu)\n"
 
-#: src/pgrep.c:1233
+#: src/pgrep.c:1489
 msgid "pidfd_open() not implemented in Linux < 5.3"
 msgstr "pidfd_open() 在 Linux < 5.3 中未实现"
 
-#: src/pgrep.c:1236
+#: src/pgrep.c:1492
 #, c-format
 msgid "opening pid %ld failed"
 msgstr "打开 pid %ld 失败"
 
-#: src/pgrep.c:1250
+#: src/pgrep.c:1506
 msgid "epoll_wait failed"
 msgstr "epoll_wait 失败"
 
@@ -713,135 +772,139 @@ msgid " -p, --show-path             show path in the mapping\n"
 msgstr " -p, --show-path             在映射中显示路径\n"
 
 #: src/pmap.c:134
+msgid " -k, --use-kernel-name       use names provided by kernel\n"
+msgstr " -k, --use-kernel-name       使用内核提供的名称\n"
+
+#: src/pmap.c:135
 msgid " -A, --range=<low>[,<high>]  limit results to the given range\n"
 msgstr " -A, --range=<低>[,<高>]     只显示给定范围的结果\n"
 
-#: src/pmap.c:219
+#: src/pmap.c:220
 msgid "shared memory detach"
 msgstr "共享内存已分离"
 
-#: src/pmap.c:224
+#: src/pmap.c:225
 msgid "shared memory remove"
 msgstr "共享内存已删除"
 
-#: src/pmap.c:249
+#: src/pmap.c:256
 msgid "  [ anon ]"
 msgstr "  [ 匿名 ]"
 
-#: src/pmap.c:252
+#: src/pmap.c:259
 msgid "  [ stack ]"
 msgstr "  [ 栈 ]"
 
-#: src/pmap.c:338 src/pmap.c:344
+#: src/pmap.c:346 src/pmap.c:352
 msgid "Unknown format in smaps file!"
 msgstr "smaps 文件中有未知格式！"
 
-#: src/pmap.c:369
+#: src/pmap.c:389
 msgid "ERROR: memory allocation failed"
 msgstr "错误：内存分配失败"
 
-#: src/pmap.c:386
+#: src/pmap.c:406
 msgid "inconsistent detail field in smaps file, line:\n"
 msgstr "smaps 文件中的详情字段不一致，行：\n"
 
-#: src/pmap.c:739
+#: src/pmap.c:765
 msgid "total kB"
 msgstr "总计 kB"
 
-#: src/pmap.c:750
+#: src/pmap.c:776
 #, c-format
 msgid "mapped: %ldK    writeable/private: %ldK    shared: %ldK\n"
 msgstr "已映射：%ldK    可写/私有：%ldK    共享：%ldK\n"
 
 #. Translation Hint: keep total string length
 #. * as 24 characters. Adjust %16 if needed
-#: src/pmap.c:759
+#: src/pmap.c:785
 #, c-format
 msgid " total %16ldK\n"
 msgstr " 总计 %17ldK\n"
 
 #. Translation Hint: keep total string length
 #. * as 16 characters. Adjust %8 if needed
-#: src/pmap.c:765
+#: src/pmap.c:791
 #, c-format
 msgid " total %8ldK\n"
 msgstr " 总计 %9ldK\n"
 
-#: src/pmap.c:840
+#: src/pmap.c:866
 #, c-format
 msgid "config line too long - line %d"
 msgstr "配置行太长 - 行 %d"
 
-#: src/pmap.c:865
+#: src/pmap.c:891
 #, c-format
 msgid "unsupported section found in the config - line %d"
 msgstr "配置中发现不支持的节 - 行 %d"
 
-#: src/pmap.c:868 src/pmap.c:879 src/pmap.c:890 src/pmap.c:913 src/pmap.c:925
+#: src/pmap.c:894 src/pmap.c:905 src/pmap.c:916 src/pmap.c:939 src/pmap.c:951
 #, c-format
 msgid "syntax error found in the config - line %d"
 msgstr "配置中发现语法错误 - 行 %d"
 
-#: src/pmap.c:895 src/pmap.c:1018
+#: src/pmap.c:921 src/pmap.c:1044
 msgid "memory allocation failed"
 msgstr "内存分配失败"
 
-#: src/pmap.c:947
+#: src/pmap.c:973
 msgid "the file already exists - delete or rename it first"
 msgstr "文件已存在 - 请先将其删除或重命名"
 
-#: src/pmap.c:1010
+#: src/pmap.c:1036
 msgid "HOME variable undefined"
 msgstr "未定义 HOME 变量"
 
-#: src/pmap.c:1069
+#: src/pmap.c:1097
 msgid "option -r is ignored as SunOS compatibility"
 msgstr "为 SunOS 兼容性忽略 -r 选项"
 
-#: src/pmap.c:1116
+#: src/pmap.c:1147
 msgid "options -c, -C, -d, -n, -N, -x, -X are mutually exclusive"
 msgstr "选项 -c、-C、-d、-n、-N、-x、-X 之间是互斥的"
 
-#: src/pmap.c:1119
+#: src/pmap.c:1150
 msgid "options -p, -q are mutually exclusive with -n, -N"
 msgstr "选项 -p、-q 和 -n、-N 互斥"
 
-#: src/pmap.c:1122 src/pmap.c:1171
+#: src/pmap.c:1153 src/pmap.c:1202
 msgid "too many arguments"
 msgstr "参数过多"
 
-#: src/pmap.c:1126
+#: src/pmap.c:1157
 msgid "rc file successfully created, feel free to edit the content"
 msgstr "已成功创建 rc 文件，请按需编辑其内容"
 
-#: src/pmap.c:1129
+#: src/pmap.c:1160
 msgid "couldn't create the rc file"
 msgstr "无法创建 rc 文件"
 
-#: src/pmap.c:1141
+#: src/pmap.c:1172
 #, c-format
 msgid "~/.%src file successfully created, feel free to edit the content"
 msgstr "已成功创建 ~/.%src 文件，请按需编辑其内容"
 
-#: src/pmap.c:1144
+#: src/pmap.c:1175
 #, c-format
 msgid "couldn't create ~/.%src"
 msgstr "无法创建 ~/.%src"
 
-#: src/pmap.c:1149
+#: src/pmap.c:1180
 msgid "argument missing"
 msgstr "缺少参数"
 
-#: src/pmap.c:1162
+#: src/pmap.c:1193
 msgid "couldn't read the rc file"
 msgstr "无法读取 rc 文件"
 
-#: src/pmap.c:1164
+#: src/pmap.c:1195
 #, c-format
 msgid "couldn't read ~/.%src"
 msgstr "无法读取 ~/.%src"
 
-#: src/pmap.c:1173 src/pmap.c:1198
+#: src/pmap.c:1204 src/pmap.c:1229
 msgid "library failed pids statistics"
 msgstr "使用库进行 pid 统计失败"
 
@@ -850,48 +913,56 @@ msgstr "使用库进行 pid 统计失败"
 msgid "Signal %d (%s) caught by %s (%s).\n"
 msgstr "信号 %d (%s) 已由 %s (%s) 捕获。\n"
 
-#: src/ps/display.c:75 src/ps/display.c:252 src/ps/display.c:408
-#: src/ps/output.c:2386 src/ps/parser.c:509 src/ps/parser.c:756
-#: src/ps/select.c:95 src/ps/sortformat.c:263 src/ps/sortformat.c:301
+#: src/ps/display.c:75 src/ps/display.c:252 src/ps/display.c:411
+#: src/ps/output.c:2391 src/ps/parser.c:522 src/ps/parser.c:769
+#: src/ps/select.c:111 src/ps/sortformat.c:263 src/ps/sortformat.c:301
 #: src/ps/sortformat.c:562
 msgid "please report this bug"
 msgstr "请报告此问题"
 
-#: src/ps/display.c:315 src/ps/display.c:485
-#, c-format
-msgid "fatal library error, reap\n"
-msgstr "致命的库错误，reap\n"
+#: src/ps/display.c:307
+msgid "Fatal library error, unable to select pids"
+msgstr "致命的库错误，无法选择 pid"
 
-#: src/ps/display.c:365
+#: src/ps/display.c:314
+msgid "Fatal library error, unable to reap pids"
+msgstr "致命的库错误，无法收割 pid"
+
+#: src/ps/display.c:363
 #, c-format
 msgid "could not find start_time\n"
 msgstr "找不到 start_time\n"
 
-#: src/ps/display.c:375
+#: src/ps/display.c:373
 #, c-format
 msgid "could not find ppid\n"
 msgstr "找不到 ppid\n"
 
-#: src/ps/global.c:293
+#: src/ps/display.c:485
+#, c-format
+msgid "fatal library error, reap\n"
+msgstr "致命的库错误，reap\n"
+
+#: src/ps/global.c:294
 #, c-format
 msgid "your %dx%d screen size is bogus. expect trouble\n"
 msgstr "您的 %dx%d 的屏幕尺寸有问题。程序运行可能不正常\n"
 
-#: src/ps/global.c:366 src/ps/global.c:378
+#: src/ps/global.c:367 src/ps/global.c:379
 msgid "environment specified an unknown personality"
 msgstr "环境提供了一个未知的特色"
 
-#: src/ps/global.c:370
+#: src/ps/global.c:371
 #, c-format
 msgid "cannot strdup() personality text\n"
 msgstr "无法对特色文本进行 strdup() 操作\n"
 
-#: src/ps/global.c:501
+#: src/ps/global.c:502
 #, c-format
 msgid "fatal library error, context\n"
 msgstr "致命的库错误，上下文\n"
 
-#: src/ps/global.c:509
+#: src/ps/global.c:510
 #, c-format
 msgid "fatal library error, lookup self\n"
 msgstr "致命的库错误，查找自己\n"
@@ -903,7 +974,7 @@ msgstr "致命的库错误，查找自己\n"
 #. .
 #. . It must be limited to 15 characters or less.
 #.
-#: src/ps/global.c:548
+#: src/ps/global.c:549
 msgid "help"
 msgstr "help"
 
@@ -1191,14 +1262,20 @@ msgid "     --context        display security context (for SELinux)\n"
 msgstr "     --context        显示安全上下文（用于 SELinux）\n"
 
 #: src/ps/help.c:154
+msgid ""
+"     --delimiter <d>  Use <d> as a column delimiter instead of variable "
+"space\n"
+msgstr "     --delimiter <d>  使用 <d> 而不是可变长度的空格作为列分隔符\n"
+
+#: src/ps/help.c:155
 msgid "     --headers        repeat header lines, one per page\n"
 msgstr "     --headers        重复打印表头行，一页一次\n"
 
-#: src/ps/help.c:155
+#: src/ps/help.c:156
 msgid "     --no-headers     do not print header at all\n"
 msgstr "     --no-headers     完全不打印表头\n"
 
-#: src/ps/help.c:156
+#: src/ps/help.c:157
 msgid ""
 "     --cols, --columns, --width <num>\n"
 "                      set screen width\n"
@@ -1206,7 +1283,7 @@ msgstr ""
 "     --cols, --columns, --width <数字>\n"
 "                      设置屏幕宽度\n"
 
-#: src/ps/help.c:158
+#: src/ps/help.c:159
 msgid ""
 "     --rows, --lines <num>\n"
 "                      set screen height\n"
@@ -1214,11 +1291,11 @@ msgstr ""
 "     --rows, --lines <数字>\n"
 "                      设置屏幕高度\n"
 
-#: src/ps/help.c:160
+#: src/ps/help.c:161
 msgid "     --signames       display signal masks using signal names\n"
 msgstr "     --signames       用信号名称显示信号掩码\n"
 
-#: src/ps/help.c:163
+#: src/ps/help.c:164
 msgid ""
 "\n"
 "Show threads:\n"
@@ -1226,23 +1303,23 @@ msgstr ""
 "\n"
 "线程的显示方式：\n"
 
-#: src/ps/help.c:164
+#: src/ps/help.c:165
 msgid "  H                   as if they were processes\n"
 msgstr "  H                   像进程一样进行显示\n"
 
-#: src/ps/help.c:165
+#: src/ps/help.c:166
 msgid " -L                   possibly with LWP and NLWP columns\n"
 msgstr " -L                   如有可能，显示 LWP 和 NLWP 列\n"
 
-#: src/ps/help.c:166
+#: src/ps/help.c:167
 msgid " -m, m                after processes\n"
 msgstr " -m, m                在进程之后显示\n"
 
-#: src/ps/help.c:167
+#: src/ps/help.c:168
 msgid " -T                   possibly with SPID column\n"
 msgstr " -T                   如有可能，显示 SPID 列\n"
 
-#: src/ps/help.c:170
+#: src/ps/help.c:171
 msgid ""
 "\n"
 "Miscellaneous options:\n"
@@ -1250,48 +1327,48 @@ msgstr ""
 "\n"
 "杂项选项：\n"
 
-#: src/ps/help.c:171
+#: src/ps/help.c:172
 msgid " -c                   show scheduling class with -l option\n"
 msgstr " -c                   使用 -l 选项时显示调度类\n"
 
-#: src/ps/help.c:172
+#: src/ps/help.c:173
 msgid "  c                   show true command name\n"
 msgstr "  c                   显示真实命令名称\n"
 
-#: src/ps/help.c:173
+#: src/ps/help.c:174
 msgid "  e                   show the environment after command\n"
 msgstr "  e                   在命令之后显示环境\n"
 
-#: src/ps/help.c:174
+#: src/ps/help.c:175
 msgid ""
 "  k,    --sort        specify sort order as: [+|-]key[,[+|-]key[,...]]\n"
 msgstr "  k,    --sort        指定排序方式，格式是：[+|-]键[,[+|-]键[,...]]\n"
 
-#: src/ps/help.c:175
+#: src/ps/help.c:176
 msgid "  L                   show format specifiers\n"
 msgstr "  L                   显示格式说明符\n"
 
-#: src/ps/help.c:176
+#: src/ps/help.c:177
 msgid "  n                   display numeric uid and wchan\n"
 msgstr "  n                   显示数值 uid 和 wchan\n"
 
-#: src/ps/help.c:177
+#: src/ps/help.c:178
 msgid "  S,    --cumulative  include some dead child process data\n"
 msgstr "  S,    --cumulative  包括一些已死亡的子进程的数据\n"
 
-#: src/ps/help.c:178
+#: src/ps/help.c:179
 msgid " -y                   do not show flags, show rss (only with -l)\n"
 msgstr " -y                   不要显示标志，显示 rss（只和 -l 同时使用）\n"
 
-#: src/ps/help.c:179
+#: src/ps/help.c:180
 msgid " -V, V, --version     display version information and exit\n"
 msgstr " -V, V, --version     显示版本信息并退出\n"
 
-#: src/ps/help.c:180
+#: src/ps/help.c:181
 msgid " -w, w                unlimited output width\n"
 msgstr " -w, w                不限制输出宽度\n"
 
-#: src/ps/help.c:181
+#: src/ps/help.c:182
 #, c-format
 msgid ""
 "\n"
@@ -1314,7 +1391,7 @@ msgstr ""
 #. .  The word for "help" will be translated elsewhere.  Thus, the only
 #. .  translations below will be: "Try", "or" and "for additional...".
 #. .
-#: src/ps/help.c:202
+#: src/ps/help.c:203
 #, c-format
 msgid ""
 "\n"
@@ -1327,7 +1404,7 @@ msgstr ""
 "     或者 \"%s --%s <%s|%s|%s|%s|%s|%s>\"\n"
 " 获得更多帮助信息。\n"
 
-#: src/ps/help.c:215
+#: src/ps/help.c:216
 #, c-format
 msgid ""
 "\n"
@@ -1344,298 +1421,307 @@ msgstr "无法获取系统启动时间"
 msgid "Unable to get total memory"
 msgstr "无法获取总内存"
 
-#: src/ps/output.c:2233
+#: src/ps/output.c:2237
 #, c-format
 msgid "fix bigness error\n"
 msgstr "修复大小错误\n"
 
-#: src/ps/output.c:2316
+#: src/ps/output.c:2320
 #, c-format
 msgid "bad alignment code\n"
 msgstr "错误的对齐代码\n"
 
-#: src/ps/parser.c:63
+#: src/ps/parser.c:65
 msgid "the option is exclusive: "
 msgstr "此选项是排他的："
 
-#: src/ps/parser.c:93
+#: src/ps/parser.c:95 src/ps/parser.c:106
 msgid "process ID list syntax error"
 msgstr "进程 ID 列表语法错误"
 
-#: src/ps/parser.c:94 src/ps/parser.c:95
+#: src/ps/parser.c:96 src/ps/parser.c:97 src/ps/parser.c:107
+#: src/ps/parser.c:108
 msgid "process ID out of range"
 msgstr "进程 ID 超出范围"
 
-#: src/ps/parser.c:108
+#: src/ps/parser.c:121
 msgid "user name does not exist"
 msgstr "用户名不存在"
 
-#: src/ps/parser.c:114
+#: src/ps/parser.c:127
 msgid "user ID out of range"
 msgstr "用户 ID 超出范围"
 
-#: src/ps/parser.c:127
+#: src/ps/parser.c:140
 msgid "group name does not exist"
 msgstr "组名不存在"
 
-#: src/ps/parser.c:133
+#: src/ps/parser.c:146
 msgid "group ID out of range"
 msgstr "组 ID 超出范围"
 
-#: src/ps/parser.c:149 src/ps/parser.c:173
+#: src/ps/parser.c:162 src/ps/parser.c:186
 msgid "TTY could not be found"
 msgstr "无法找到 TTY"
 
-#: src/ps/parser.c:175
+#: src/ps/parser.c:188
 msgid "list member was not a TTY"
 msgstr "列表成员不是 TTY"
 
-#: src/ps/parser.c:200
+#: src/ps/parser.c:213
 msgid "improper list"
 msgstr "列表有问题"
 
-#: src/ps/parser.c:249
+#: src/ps/parser.c:262
 msgid "list of command names must follow -C"
 msgstr "-C 之后必须有命令名称列表"
 
-#: src/ps/parser.c:257
+#: src/ps/parser.c:270
 msgid "date format must follow -D"
 msgstr "-D 之后必须有日期格式"
 
-#: src/ps/parser.c:270
+#: src/ps/parser.c:283
 msgid "list of real groups must follow -G"
 msgstr "-G 之后必须有真实组列表"
 
-#: src/ps/parser.c:283
+#: src/ps/parser.c:296
 msgid "list of jobs must follow -J"
 msgstr "-J 之后必须有任务列表"
 
-#: src/ps/parser.c:311
+#: src/ps/parser.c:324
 msgid "format or sort specification must follow -O"
 msgstr "-O 之后必须有格式或排序说明符"
 
-#: src/ps/parser.c:322
+#: src/ps/parser.c:335
 msgid "list of PRM groups must follow -R"
 msgstr "-R 之后必须有 PRM 组列表"
 
-#: src/ps/parser.c:341
+#: src/ps/parser.c:354
 msgid "list of real users must follow -U"
 msgstr "-G 之后必须有真实组列表"
 
-#: src/ps/parser.c:382
+#: src/ps/parser.c:395
 msgid "list of session leaders OR effective group names must follow -g"
 msgstr "-g 之后必须有会话头领或有效组名列表"
 
-#: src/ps/parser.c:393
+#: src/ps/parser.c:406
 msgid "list of session leaders OR effective group IDs was invalid"
 msgstr "会话头领或有效组 ID 列表无效"
 
-#: src/ps/parser.c:417
+#: src/ps/parser.c:430
 msgid "format specification must follow -o"
 msgstr "-o 之后必须有格式说明符"
 
-#: src/ps/parser.c:423
+#: src/ps/parser.c:436
 msgid "list of process IDs must follow -p"
 msgstr "-p 之后必须有进程 ID 列表"
 
-#: src/ps/parser.c:440
+#: src/ps/parser.c:453
 msgid "the -r option is reserved"
 msgstr "-r 选项已被保留"
 
-#: src/ps/parser.c:446
+#: src/ps/parser.c:459
 msgid "list of session IDs must follow -s"
 msgstr "-s 之后必须有会话 ID 列表"
 
-#: src/ps/parser.c:454
+#: src/ps/parser.c:467
 msgid "list of terminals (pty, tty...) must follow -t"
 msgstr "-t 之后必须有终端（pty、tty...）列表"
 
-#: src/ps/parser.c:462
+#: src/ps/parser.c:475
 msgid "list of users must follow -u"
 msgstr "-u 之后必须有用户列表"
 
-#: src/ps/parser.c:484
+#: src/ps/parser.c:497
 msgid "must set personality to get -x option"
 msgstr "必须设置特色才能使用 -x 选项"
 
-#: src/ps/parser.c:499
+#: src/ps/parser.c:512
 msgid "list of zones (contexts, labels, whatever?) must follow -z"
 msgstr "-z 之后必须有区域（上下文、标签之类的）列表"
 
-#: src/ps/parser.c:506
+#: src/ps/parser.c:519
 msgid "embedded '-' among SysV options makes no sense"
 msgstr "在 SysV 选项中间嵌入 \"-\" 没有意义"
 
-#: src/ps/parser.c:512
+#: src/ps/parser.c:525
 msgid "unsupported SysV option"
 msgstr "不支持的 SysV 选项"
 
-#: src/ps/parser.c:525
+#: src/ps/parser.c:538
 msgid "cannot happen - problem #1"
 msgstr "不应发生 - 问题 #1"
 
-#: src/ps/parser.c:529
+#: src/ps/parser.c:542
 msgid "cannot happen - problem #2"
 msgstr "不应发生 - 问题 #2"
 
-#: src/ps/parser.c:531
+#: src/ps/parser.c:544
 msgid "second chance parse failed, not BSD or SysV"
 msgstr "第二次解析同样失败，并非 BSD 或 SysV"
 
-#: src/ps/parser.c:548
+#: src/ps/parser.c:561
 msgid "option A is reserved"
 msgstr "选项 A 已被保留"
 
-#: src/ps/parser.c:553
+#: src/ps/parser.c:566
 msgid "option C is reserved"
 msgstr "选项 C 已被保留"
 
-#: src/ps/parser.c:573
+#: src/ps/parser.c:586
 msgid "format or sort specification must follow O"
 msgstr "O 之后必须有格式或排序说明符"
 
-#: src/ps/parser.c:598
+#: src/ps/parser.c:611
 msgid "list of users must follow U"
 msgstr "U 之后必须有用户列表"
 
-#: src/ps/parser.c:610
+#: src/ps/parser.c:623
 msgid "obsolete W option not supported (you have a /dev/drum?)"
 msgstr "不支持过时的 W 选项（您有 /dev/drum 吗？）"
 
-#: src/ps/parser.c:646 src/ps/parser.c:921 src/ps/parser.c:930
+#: src/ps/parser.c:659 src/ps/parser.c:941 src/ps/parser.c:950
 msgid "only one heading option may be specified"
 msgstr "只能指定一个表头选项"
 
-#: src/ps/parser.c:661
+#: src/ps/parser.c:674
 msgid "long sort specification must follow 'k'"
 msgstr "-k 之后必须有长排序说明符"
 
-#: src/ps/parser.c:689
+#: src/ps/parser.c:702
 msgid "format specification must follow o"
 msgstr "p 之后必须有格式说明符"
 
-#: src/ps/parser.c:695
+#: src/ps/parser.c:708
 msgid "list of process IDs must follow p"
 msgstr "p 之后必须有进程 ID 列表"
 
-#: src/ps/parser.c:753
+#: src/ps/parser.c:766
 msgid "embedded '-' among BSD options makes no sense"
 msgstr "在 BSD 选项中间嵌入 \"-\" 没有意义"
 
-#: src/ps/parser.c:759
+#: src/ps/parser.c:772
 msgid "unsupported option (BSD syntax)"
 msgstr "不支持的选项（BSD 语法）"
 
-#: src/ps/parser.c:847 src/ps/parser.c:859
+#: src/ps/parser.c:861 src/ps/parser.c:873
 msgid "unknown gnu long option"
 msgstr "未知的 gnu 长选项"
 
-#: src/ps/parser.c:867
+#: src/ps/parser.c:881
 msgid "list of real groups must follow --Group"
 msgstr "--Group 之后必须有真实组列表"
 
-#: src/ps/parser.c:875
+#: src/ps/parser.c:889
 msgid "list of real users must follow --User"
 msgstr "--User 之后必须有真实用户列表"
 
-#: src/ps/parser.c:894
+#: src/ps/parser.c:908
 msgid "number of columns must follow --cols, --width, or --columns"
 msgstr "--cols、--width 或 --columns 之后必须有列数"
 
-#: src/ps/parser.c:897
+#: src/ps/parser.c:911
 msgid "option --cumulative does not take an argument"
 msgstr "--cumulative 选项不接受参数"
 
-#: src/ps/parser.c:902
+#: src/ps/parser.c:916
 msgid "date format must follow --date-format"
 msgstr "--date-format 之后必须有日期格式"
 
-#: src/ps/parser.c:908
+#: src/ps/parser.c:922
+msgid "delimiter character must follow --delimiter"
+msgstr "--delimiter 之后必须有分隔符"
+
+#: src/ps/parser.c:923
+msgid "delimiter must be a single character"
+msgstr "分隔符必须是单个字符"
+
+#: src/ps/parser.c:928
 msgid "option --deselect does not take an argument"
 msgstr "--deselect 选项不接受参数"
 
-#: src/ps/parser.c:920
+#: src/ps/parser.c:940
 msgid "option --no-heading does not take an argument"
 msgstr "--no-heading 选项不接受参数"
 
-#: src/ps/parser.c:929
+#: src/ps/parser.c:949
 msgid "option --heading does not take an argument"
 msgstr "--heading 选项不接受参数"
 
-#: src/ps/parser.c:935
+#: src/ps/parser.c:955
 msgid "option --forest does not take an argument"
 msgstr "--forest 选项不接受参数"
 
-#: src/ps/parser.c:941
+#: src/ps/parser.c:961
 msgid "format specification must follow --format"
 msgstr "--format 之后必须有格式说明符"
 
-#: src/ps/parser.c:947
+#: src/ps/parser.c:967
 msgid "list of effective groups must follow --group"
 msgstr "--group 之后必须有有效组列表"
 
-#: src/ps/parser.c:965
+#: src/ps/parser.c:985
 msgid "list of process IDs must follow --pid"
 msgstr "--pid 之后必须有进程 ID 列表"
 
-#: src/ps/parser.c:981
+#: src/ps/parser.c:1001
 msgid "list of process IDs must follow --ppid"
 msgstr "--ppid 之后必须有进程 ID 列表"
 
-#: src/ps/parser.c:999
+#: src/ps/parser.c:1019
 msgid "number of rows must follow --rows or --lines"
 msgstr "--rows 或 --lines 之后必须有行数"
 
-#: src/ps/parser.c:1003
+#: src/ps/parser.c:1023
 msgid "some sid thing(s) must follow --sid"
 msgstr "--sid 之后必须有一些关于 sid 的东西"
 
-#: src/ps/parser.c:1015
+#: src/ps/parser.c:1035
 msgid "long sort specification must follow --sort"
 msgstr "--sort 之后必须有长排序说明符"
 
-#: src/ps/parser.c:1021
+#: src/ps/parser.c:1041
 msgid "list of ttys must follow --tty"
 msgstr "-tty 之后必须有 tty 列表"
 
-#: src/ps/parser.c:1029
+#: src/ps/parser.c:1049
 msgid "list of effective users must follow --user"
 msgstr "--user 之后必须有有效用户列表"
 
-#: src/ps/parser.c:1145
+#: src/ps/parser.c:1166
 msgid "way bad"
 msgstr "有些地方出错了"
 
-#: src/ps/parser.c:1159
+#: src/ps/parser.c:1180
 msgid "garbage option"
 msgstr "多余的无用选项"
 
-#: src/ps/parser.c:1163
+#: src/ps/parser.c:1184
 msgid "something broke"
 msgstr "有什么地方不太对劲"
 
-#: src/ps/parser.c:1183
+#: src/ps/parser.c:1204
 msgid "thread display conflicts with forest display"
 msgstr "按线程方式显示和按森林方式显示有冲突"
 
-#: src/ps/parser.c:1188
+#: src/ps/parser.c:1209
 msgid "thread flags conflict; can't use H with m or -m"
 msgstr "线程标志有冲突；-H 不能和 m 或 -m 同时使用"
 
-#: src/ps/parser.c:1190
+#: src/ps/parser.c:1211
 msgid "thread flags conflict; can't use both m and -m"
 msgstr "线程标志有冲突；m 和 -m 不能同时使用"
 
-#: src/ps/parser.c:1192
+#: src/ps/parser.c:1213
 msgid "thread flags conflict; can't use both -L and -T"
 msgstr "线程标志有冲突；-L 和 -T 不能同时使用"
 
-#: src/ps/parser.c:1265 src/ps/parser.c:1266
+#: src/ps/parser.c:1286 src/ps/parser.c:1287
 #, c-format
 msgid "error: %s\n"
 msgstr "错误：%s\n"
 
-#: src/ps/select.c:71
+#: src/ps/select.c:82
 msgid "process selection options conflict"
 msgstr "进程选择选项之间有冲突"
 
@@ -1729,8 +1815,8 @@ msgstr "请将您期望得到的结果告诉 <procps@freelists.org>"
 msgid ""
 "tell <procps@freelists.org> what you want (-L/-T, -m/m/H, and $PS_FORMAT)"
 msgstr ""
-"请将您期望得到的结果（-L/-T、-m/m/H 和 $PS_FORMAT）告诉 <procps@freelists."
-"org>"
+"请将您期望得到的结果（-L/-T、-m/m/H 和 $PS_FORMAT）告诉 "
+"<procps@freelists.org>"
 
 #: src/ps/sortformat.c:837
 #, c-format
@@ -1787,7 +1873,7 @@ msgstr "无效的进程 id：%s"
 msgid "Unable to create pid Pids_info structure"
 msgstr "无法创建 pid Pids_info 结构"
 
-#: src/skill.c:288 src/w.c:410
+#: src/skill.c:288 src/w.c:427
 msgid "Unable to load process information"
 msgstr "无法加载进程信息"
 
@@ -2032,9 +2118,9 @@ msgstr "最小 / 平均 / 最大对象             "
 #. Translation Hint: Please keep alignment of the
 #. * following intact.
 #: src/slabtop.c:289
-msgid "  OBJS ACTIVE  USE OBJ SIZE  SLABS OBJ/SLAB CACHE SIZE NAME"
+msgid "    OBJS   ACTIVE  USE OBJ SIZE  SLABS OBJ/SLAB CACHE SIZE NAME"
 msgstr ""
-"  对象   活动 使用 对象大小  SLABS 对象/SLAB  缓存大小 名"
+"    对象     活动 使用 对象大小  SLABS 对象/SLAB  缓存大小 名"
 "称                   "
 
 #: src/slabtop.c:326 src/vmstat.c:797
@@ -2145,7 +2231,7 @@ msgstr "  -d                   -h 的别名\n"
 msgid "\"%s\" is an unknown key"
 msgstr "\"%s\" 是未知的键"
 
-#: src/sysctl.c:362 src/sysctl.c:530 src/sysctl.c:567
+#: src/sysctl.c:362 src/sysctl.c:530 src/sysctl.c:568
 #, c-format
 msgid "cannot stat %s"
 msgstr "无法对 %s 进行 stat 操作"
@@ -2165,61 +2251,61 @@ msgstr "读取键 \"%s\""
 msgid "unable to open directory \"%s\""
 msgstr "无法打开目录 \"%s\""
 
-#: src/sysctl.c:579
+#: src/sysctl.c:580
 msgid "strdup key"
 msgstr "对键执行 strdup 操作"
 
-#: src/sysctl.c:586 src/sysctl.c:593 src/sysctl.c:626
+#: src/sysctl.c:587 src/sysctl.c:594
 #, c-format
 msgid "setting key \"%s\""
 msgstr "设置键 \"%s\""
 
-#: src/sysctl.c:603
+#: src/sysctl.c:604
 #, c-format
 msgid "\"%s\" is an unknown key%s"
 msgstr "\"%s\" 是未知的键%s"
 
-#: src/sysctl.c:604 src/sysctl.c:613 src/sysctl.c:617
+#: src/sysctl.c:605 src/sysctl.c:614 src/sysctl.c:618 src/sysctl.c:628
 msgid ", ignoring"
 msgstr "，已忽略"
 
-#: src/sysctl.c:612
+#: src/sysctl.c:613
 #, c-format
 msgid "permission denied on key \"%s\"%s"
 msgstr "对键 \"%s\" 的权限不够%s"
 
-#: src/sysctl.c:616
+#: src/sysctl.c:617 src/sysctl.c:627
 #, c-format
 msgid "setting key \"%s\"%s"
 msgstr "设置键 \"%s\"%s"
 
-#: src/sysctl.c:692
+#: src/sysctl.c:696
 #, c-format
 msgid "%s(%d): invalid syntax, continuing..."
 msgstr "%s(%d): 语法无效，正在继续..."
 
-#: src/sysctl.c:784
+#: src/sysctl.c:788
 #, c-format
 msgid ""
 "GLOB_TILDE is not supported on your platform, the tilde in \"%s\" won't be "
 "expanded."
 msgstr "您的平台不支持 GLOB_TLIDE，所以 \"%s\" 中的波浪号不会被展开。"
 
-#: src/sysctl.c:790
+#: src/sysctl.c:794
 msgid "glob failed"
 msgstr "通配符匹配失败"
 
-#: src/sysctl.c:796
+#: src/sysctl.c:800
 #, c-format
 msgid "cannot open \"%s\""
 msgstr "无法打开 \"%s\""
 
-#: src/sysctl.c:900 src/sysctl.c:907
+#: src/sysctl.c:904 src/sysctl.c:911
 #, c-format
 msgid "* Applying %s ...\n"
 msgstr "* 正在应用 %s ...\n"
 
-#: src/sysctl.c:1073
+#: src/sysctl.c:1081
 #, c-format
 msgid ""
 "no variables specified\n"
@@ -2228,7 +2314,7 @@ msgstr ""
 "没有指定变量\n"
 "尝试 \"%s --help\" 以获得更多信息。"
 
-#: src/sysctl.c:1077
+#: src/sysctl.c:1085
 #, c-format
 msgid ""
 "options -N and -q cannot coexist\n"
@@ -2334,7 +2420,7 @@ msgid "Effective User Id"
 msgstr "有效用户 ID"
 
 #. Translation Hint: maximum 'USER' = 8 +
-#: src/top/top_nls.c:143 src/w.c:829
+#: src/top/top_nls.c:143 src/w.c:1136
 msgid "USER"
 msgstr "用户"
 
@@ -3067,6 +3153,7 @@ msgid ""
 " %s [options]\n"
 "\n"
 "Options:\n"
+" -A, --apply-defaults            if present, ignore config file(s)\n"
 " -b, --batch-mode                run in non-interactive batch mode\n"
 " -c, --cmdline-toggle            reverse last remembered 'c' state\n"
 " -d, --delay =SECS [.TENTHS]     iterative delay as SECS [.TENTHS]\n"
@@ -3091,286 +3178,286 @@ msgid ""
 "For more details see top(1)."
 msgstr ""
 
-#: src/top/top_nls.c:435
+#: src/top/top_nls.c:436
 #, c-format
 msgid "bad delay interval '%s'"
 msgstr "错误的延迟间隔 \"%s\""
 
-#: src/top/top_nls.c:436
+#: src/top/top_nls.c:437
 #, c-format
 msgid "bad iterations argument '%s'"
 msgstr "错误的迭代参数 \"%s\""
 
-#: src/top/top_nls.c:437
+#: src/top/top_nls.c:438
 #, c-format
 msgid "pid limit (%d) exceeded"
 msgstr "超出 pid 限制 (%d)"
 
-#: src/top/top_nls.c:438
+#: src/top/top_nls.c:439
 #, c-format
 msgid "bad pid '%s'"
 msgstr "错误的 pid \"%s\""
 
-#: src/top/top_nls.c:439
+#: src/top/top_nls.c:440
 #, c-format
 msgid "-%c argument missing"
 msgstr "-%c 缺少参数"
 
-#: src/top/top_nls.c:440
+#: src/top/top_nls.c:441
 #, c-format
 msgid "bad width arg '%s'"
 msgstr "错误的宽度参数 \"%s\""
 
-#: src/top/top_nls.c:441
+#: src/top/top_nls.c:442
 #, c-format
 msgid "unknown option '%s'"
 msgstr "未知的选项 \"%s\""
 
-#: src/top/top_nls.c:442
+#: src/top/top_nls.c:443
 msgid "-d disallowed in \"secure\" mode"
 msgstr "不允许在 \"安全\" 模式下使用 -d"
 
-#: src/top/top_nls.c:443
+#: src/top/top_nls.c:444
 msgid "-d requires positive argument"
 msgstr "-d 需要正参数"
 
-#: src/top/top_nls.c:444
+#: src/top/top_nls.c:445
 msgid "On"
 msgstr "开启"
 
-#: src/top/top_nls.c:445
+#: src/top/top_nls.c:446
 msgid "Off"
 msgstr "关闭"
 
-#: src/top/top_nls.c:446
+#: src/top/top_nls.c:447
 #, c-format
 msgid "%s from %s"
 msgstr "%s，来自 %s"
 
-#: src/top/top_nls.c:447
+#: src/top/top_nls.c:448
 #, c-format
 msgid "Forest mode %s"
 msgstr "森林模式 %s"
 
-#: src/top/top_nls.c:448
+#: src/top/top_nls.c:449
 msgid "failed tty get"
 msgstr "tty get 失败"
 
-#: src/top/top_nls.c:449
+#: src/top/top_nls.c:450
 #, c-format
 msgid "failed tty set: %s"
 msgstr "tty set 失败：%s"
 
-#: src/top/top_nls.c:450
+#: src/top/top_nls.c:451
 msgid "Choose field group (1 - 4)"
 msgstr "选择字段组 (1 - 4)"
 
-#: src/top/top_nls.c:451
+#: src/top/top_nls.c:452
 msgid "Command disabled, 'A' mode required"
 msgstr "命令已禁用，需要 \"A\" 模式"
 
-#: src/top/top_nls.c:452
+#: src/top/top_nls.c:453
 #, c-format
 msgid "Command disabled, activate %s with '-' or '_'"
 msgstr "命令已禁用，使用 \"-\" 或 \"_\" 激活 %s"
 
-#: src/top/top_nls.c:453
+#: src/top/top_nls.c:454
 msgid "No colors to map!"
 msgstr "没有要映射的颜色！"
 
-#: src/top/top_nls.c:454
+#: src/top/top_nls.c:455
 #, c-format
 msgid "Failed '%s' open: %s"
 msgstr "打开 \"%s\" 失败：%s"
 
-#: src/top/top_nls.c:455
+#: src/top/top_nls.c:456
 #, c-format
 msgid "Wrote configuration to '%s'"
 msgstr "配置已写入 \"%s\""
 
-#: src/top/top_nls.c:456
+#: src/top/top_nls.c:457
 #, c-format
 msgid "Change delay from %.1f to"
 msgstr "将延迟从 %.1f 更改为"
 
-#: src/top/top_nls.c:457
+#: src/top/top_nls.c:458
 #, c-format
 msgid "Show threads %s"
 msgstr "显示线程 %s"
 
-#: src/top/top_nls.c:458
+#: src/top/top_nls.c:459
 #, c-format
 msgid "Irix mode %s"
 msgstr "Irix 模式 %s"
 
-#: src/top/top_nls.c:459
+#: src/top/top_nls.c:460
 #, c-format
 msgid "PID to signal/kill [default pid = %d]"
 msgstr "要发送信号或杀死的 PID [默认 pid = %d]"
 
-#: src/top/top_nls.c:460
+#: src/top/top_nls.c:461
 #, c-format
 msgid "Send pid %d signal [%d/sigterm]"
 msgstr "向 pid %d 发送信号 [%d/sigterm]"
 
-#: src/top/top_nls.c:461
+#: src/top/top_nls.c:462
 #, c-format
 msgid "Failed signal pid '%d' with '%d': %s"
 msgstr "向 pid \"%d\" 发送信号 \"%d\" 失败：%s"
 
-#: src/top/top_nls.c:462
+#: src/top/top_nls.c:463
 msgid "Invalid signal"
 msgstr "无效的信号"
 
-#: src/top/top_nls.c:463
+#: src/top/top_nls.c:464
 #, c-format
 msgid "PID to renice [default pid = %d]"
 msgstr "要设定 nice 值的 PID [默认 pid = %d]"
 
-#: src/top/top_nls.c:464
+#: src/top/top_nls.c:465
 #, c-format
 msgid "Renice PID %d to value"
 msgstr "将 PID %d 的 nice 值设为"
 
-#: src/top/top_nls.c:465
+#: src/top/top_nls.c:466
 #, c-format
 msgid "Failed renice of PID %d to %d: %s"
 msgstr "将 PID %d 的 nice 值设为 %d 失败：%s"
 
-#: src/top/top_nls.c:466
+#: src/top/top_nls.c:467
 #, c-format
 msgid "Rename window '%s' to (1-3 chars)"
 msgstr "将窗口 \"%s\" 重命名为（1-3 个字符）"
 
-#: src/top/top_nls.c:467
+#: src/top/top_nls.c:468
 #, c-format
 msgid "Cumulative time %s"
 msgstr "累积时间 %s"
 
-#: src/top/top_nls.c:468
+#: src/top/top_nls.c:469
 #, c-format
 msgid "Maximum tasks = %d, change to (0 is unlimited)"
 msgstr "最大任务数 = %d，更改为（0 为无限制）"
 
-#: src/top/top_nls.c:469
+#: src/top/top_nls.c:470
 msgid "Invalid maximum"
 msgstr "无效的最大值"
 
-#: src/top/top_nls.c:470
+#: src/top/top_nls.c:471
 msgid "Which user (blank for all)"
 msgstr "哪个用户（留空表示全部）"
 
-#: src/top/top_nls.c:471
+#: src/top/top_nls.c:472
 msgid "Unknown command - try 'h' for help"
 msgstr "未知的命令 - 尝试 \"h\" 以获取帮助"
 
-#: src/top/top_nls.c:472
+#: src/top/top_nls.c:473
 #, c-format
 msgid "scroll coordinates: y = %d/%d (tasks), x = %d/%d (fields)"
 msgstr "滚动坐标：y = %d/%d（任务），x = %d/%d（字段）"
 
-#: src/top/top_nls.c:473
+#: src/top/top_nls.c:474
 msgid "failed memory allocate"
 msgstr "内存分配失败"
 
-#: src/top/top_nls.c:474
+#: src/top/top_nls.c:475
 msgid "failed memory re-allocate"
 msgstr "内存重新分配失败"
 
-#: src/top/top_nls.c:475
+#: src/top/top_nls.c:476
 msgid "Unacceptable floating point"
 msgstr "不被接受的浮点数"
 
-#: src/top/top_nls.c:476
+#: src/top/top_nls.c:477
 msgid "Invalid user"
 msgstr "无效的用户"
 
-#: src/top/top_nls.c:477
+#: src/top/top_nls.c:478
 msgid "forest view"
 msgstr "森林视图"
 
-#: src/top/top_nls.c:478
+#: src/top/top_nls.c:479
 msgid "failed pid maximum size test"
 msgstr "测试 pid 最大大小失败"
 
-#: src/top/top_nls.c:479
+#: src/top/top_nls.c:480
 msgid "failed number of cpus test"
 msgstr "测试 cpu 数量失败"
 
-#: src/top/top_nls.c:480
+#: src/top/top_nls.c:481
 #, c-format
 msgid "incompatible rcfile, you should delete '%s'"
 msgstr "不兼容的 rc 文件，您应当删除 \"%s\""
 
-#: src/top/top_nls.c:481
+#: src/top/top_nls.c:482
 #, c-format
 msgid "window entry #%d corrupt, please delete '%s'"
 msgstr "窗口条目 #%d 有误，请删除 \"%s\""
 
-#: src/top/top_nls.c:482
+#: src/top/top_nls.c:483
 msgid "Unavailable in secure mode"
 msgstr "在安全模式下不可用"
 
-#: src/top/top_nls.c:483
+#: src/top/top_nls.c:484
 msgid "Only 1 cpu detected"
 msgstr "仅探测到 1 个 CPU"
 
-#: src/top/top_nls.c:484
+#: src/top/top_nls.c:485
 msgid "Unacceptable integer"
 msgstr "不被接受的整数"
 
-#: src/top/top_nls.c:485
+#: src/top/top_nls.c:486
 msgid "conflicting process selections (U/p/u)"
 msgstr "进程选择有冲突 (U/p/u)"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 kibibytes (1024 bytes)
-#: src/top/top_nls.c:488
+#: src/top/top_nls.c:489
 msgid "KiB"
 msgstr "KiB"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 mebibytes (1,048,576 bytes)
-#: src/top/top_nls.c:491
+#: src/top/top_nls.c:492
 msgid "MiB"
 msgstr "MiB"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 gibibytes (1,073,741,824 bytes)
-#: src/top/top_nls.c:494
+#: src/top/top_nls.c:495
 msgid "GiB"
 msgstr "GiB"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 tebibytes (1,099,511,627,776 bytes)
-#: src/top/top_nls.c:497
+#: src/top/top_nls.c:498
 msgid "TiB"
 msgstr "TiB"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 pebibytes (1,024 tebibytes)
-#: src/top/top_nls.c:500
+#: src/top/top_nls.c:501
 msgid "PiB"
 msgstr "PiB"
 
 #. Translation Hint: This is an abbreviation (limit 3 characters) for:
 #. .                 exbibytes (1,024 pebibytes)
-#: src/top/top_nls.c:503
+#: src/top/top_nls.c:504
 msgid "EiB"
 msgstr "EiB"
 
-#: src/top/top_nls.c:504
+#: src/top/top_nls.c:505
 msgid "Threads"
 msgstr "线程"
 
-#: src/top/top_nls.c:505
+#: src/top/top_nls.c:506
 msgid "Tasks"
 msgstr "任务"
 
 #. Translation Hint: The following "word" is meant to represent either a single
 #. .                 cpu or all of the processors in a multi-processor computer
 #. .                 (should be exactly 6 characters, excluding leading % & colon)
-#: src/top/top_nls.c:509
+#: src/top/top_nls.c:510
 #, c-format
 msgid "%Cpu(s):"
 msgstr "%Cpu(s):"
@@ -3378,70 +3465,70 @@ msgstr "%Cpu(s):"
 #. Translation Hint: The following "word" is meant to represent a single processor
 #. and 'the Cp' prefix will be combined with a  core id: 'p', 'e' or 'u'
 #. .                 (if 'Cp' is translated, it must be exactly 2 characters long)
-#: src/top/top_nls.c:513
+#: src/top/top_nls.c:514
 #, c-format
 msgid "%%Cp%c%-3d:"
 msgstr "%%Cp%c%-3d:"
 
 #. Translation Hint: The following word "another" must have 1 trailing space
-#: src/top/top_nls.c:515
+#: src/top/top_nls.c:516
 msgid "another "
 msgstr "另一个 "
 
-#: src/top/top_nls.c:516
+#: src/top/top_nls.c:517
 msgid "Locate next inactive, use \"L\""
 msgstr "查找下一个未被激活，请使用 \"L\""
 
-#: src/top/top_nls.c:517
+#: src/top/top_nls.c:518
 msgid "Locate string"
 msgstr "查找字符串"
 
-#: src/top/top_nls.c:518
+#: src/top/top_nls.c:519
 #, c-format
 msgid "%s\"%s\" not found"
 msgstr "%s\"%s\" 未找到"
 
-#: src/top/top_nls.c:519
+#: src/top/top_nls.c:520
 #, c-format
 msgid "width incr is %d, change to (0 default, -1 auto)"
 msgstr "宽度增加量是 %d，更改为（0 为默认，-1 为自动）"
 
-#: src/top/top_nls.c:520
+#: src/top/top_nls.c:521
 msgid "rcfile has inspect/other-filter error(s), save anyway?"
 msgstr "rc 文件含有检视/其他筛选器错误，仍然保存？"
 
-#: src/top/top_nls.c:521
+#: src/top/top_nls.c:522
 #, c-format
 msgid "unrecognized field name '%s'"
 msgstr "无法识别的字段名 \"%s\""
 
-#: src/top/top_nls.c:522
+#: src/top/top_nls.c:523
 msgid "even using field names only, window is now too small"
 msgstr "即使只使用字段名，现在的窗口也太小了"
 
-#: src/top/top_nls.c:523
+#: src/top/top_nls.c:524
 msgid "Open Files"
 msgstr "打开的文件"
 
-#: src/top/top_nls.c:524
+#: src/top/top_nls.c:525
 msgid "NUMA Info"
 msgstr "NUMA 信息"
 
-#: src/top/top_nls.c:525
+#: src/top/top_nls.c:526
 msgid "Log"
 msgstr "日志"
 
-#: src/top/top_nls.c:526
+#: src/top/top_nls.c:527
 msgid ""
 "the '=' key will eventually show the actual file read or command(s) "
 "executed ..."
 msgstr "\"=\" 键最终会显示实际读取的文件或执行的命令..."
 
-#: src/top/top_nls.c:527
+#: src/top/top_nls.c:528
 msgid "demo"
 msgstr "演示"
 
-#: src/top/top_nls.c:528
+#: src/top/top_nls.c:529
 #, c-format
 msgid ""
 "This is simulated output representing the contents of some file or the "
@@ -3468,8 +3555,8 @@ msgid ""
 "\n"
 "  /bin/echo -e \"pipe\\tOpen Files\\tlsof -P -p %d 2>&1\" >> ~/.toprc\n"
 "  /bin/echo -e \"file\\tNUMA Info\\t/proc/%d/numa_maps\" >> ~/.toprc\n"
-"  /bin/echo -e \"pipe\\tLog\\ttail -n200 /var/log/syslog | sort -Mr\" >> ~/."
-"toprc\n"
+"  /bin/echo -e \"pipe\\tLog\\ttail -n200 /var/log/syslog | sort -Mr\" >> "
+"~/.toprc\n"
 "\n"
 "If you don't know the location or name of the top rcfile, use the 'W' "
 "command\n"
@@ -3506,8 +3593,8 @@ msgstr ""
 "\n"
 "  /bin/echo -e \"pipe\\t打开的文件\\tlsof -P -p %d 2>&1\" >> ~/.toprc\n"
 "  /bin/echo -e \"file\\tNUMA 信息\\t/proc/%d/numa_maps\" >> ~/.toprc\n"
-"  /bin/echo -e \"pipe\\t日志\\ttail -n200 /var/log/syslog | sort -Mr\" >> ~/."
-"toprc\n"
+"  /bin/echo -e \"pipe\\t日志\\ttail -n200 /var/log/syslog | sort -Mr\" >> "
+"~/.toprc\n"
 "\n"
 "如果您不知道 top rc 文件的位置或名称，请使用 \"W\" 命令，然后注意其中的\n"
 "细节。备份当前 rc 文件后，尝试完全按照原样执行上述的 echo 命令，并根据\n"
@@ -3522,105 +3609,105 @@ msgstr ""
 "\n"
 "尽情享受吧！\n"
 
-#: src/top/top_nls.c:560
+#: src/top/top_nls.c:561
 msgid "to enable 'Y' press <Enter> then type 'W' and restart top"
 msgstr "要启用 \"Y\"，请按下 <Enter> 然后输入 \"W\" 并重启 top"
 
-#: src/top/top_nls.c:561
+#: src/top/top_nls.c:562
 msgid "to enable 'Y' please consult the top man page (press Enter)"
 msgstr "要启用 \"Y\"，请阅读 top 的手册页（按下 Enter）"
 
-#: src/top/top_nls.c:562
+#: src/top/top_nls.c:563
 #, c-format
 msgid "Selection failed with: %s\n"
 msgstr "选择失败，错误是：%s\n"
 
-#: src/top/top_nls.c:563
+#: src/top/top_nls.c:564
 #, c-format
 msgid "unable to inspect, pid %d not found"
 msgstr "无法检视，找不到 pid %d"
 
-#: src/top/top_nls.c:564
+#: src/top/top_nls.c:565
 #, c-format
 msgid "inspect at PID [default pid = %d]"
 msgstr "检视 PID [默认 pid = %d]"
 
-#: src/top/top_nls.c:565
+#: src/top/top_nls.c:566
 #, c-format
 msgid "%s: %*d-%-*d lines, %*d-%*d columns, %lu bytes read"
 msgstr "%s: %*d-%-*d 行，%*d-%*d 列，%lu 字节内容"
 
-#: src/top/top_nls.c:566
+#: src/top/top_nls.c:567
 msgid "patience please, working ..."
 msgstr "请耐心等待，工作中..."
 
-#: src/top/top_nls.c:567
+#: src/top/top_nls.c:568
 msgid "working, use Ctrl-C to end ..."
 msgstr "工作中，使用 Ctrl-C 结束..."
 
 #. Translation Hint: Below are 2 abbreviations which can be as long as needed:
 #. .                 FLD = FIELD, VAL = VALUE
-#: src/top/top_nls.c:570
+#: src/top/top_nls.c:571
 #, c-format
 msgid "add filter #%d (%s) as: [!]FLD?VAL"
 msgstr "添加筛选器 #%d（%s），格式为：[!]字段?值"
 
-#: src/top/top_nls.c:571
+#: src/top/top_nls.c:572
 msgid "ignoring case"
 msgstr "忽略大小写"
 
-#: src/top/top_nls.c:572
+#: src/top/top_nls.c:573
 msgid "case sensitive"
 msgstr "大小写敏感"
 
-#: src/top/top_nls.c:573
+#: src/top/top_nls.c:574
 msgid "duplicate filter was ignored"
 msgstr "重复的筛选器已被忽略"
 
-#: src/top/top_nls.c:574
+#: src/top/top_nls.c:575
 #, c-format
 msgid "'%s' filter delimiter is missing"
 msgstr "\"%s\" 筛选器缺少分隔符"
 
-#: src/top/top_nls.c:575
+#: src/top/top_nls.c:576
 #, c-format
 msgid "'%s' filter value is missing"
 msgstr "\"%s\" 筛选器缺少值"
 
-#: src/top/top_nls.c:576
+#: src/top/top_nls.c:577
 msgid "include"
 msgstr "包含"
 
-#: src/top/top_nls.c:577
+#: src/top/top_nls.c:578
 msgid "exclude"
 msgstr "排除"
 
-#: src/top/top_nls.c:578
+#: src/top/top_nls.c:579
 #, c-format
 msgid "<Enter> to resume, filters: %s"
 msgstr "按 <Enter> 继续，筛选器：%s"
 
-#: src/top/top_nls.c:579
+#: src/top/top_nls.c:580
 msgid "none"
 msgstr "无"
 
 #. Translation Hint: The following word 'Node' should be exactly
 #. 4 characters, excluding leading %%, fmt chars & colon)
-#: src/top/top_nls.c:582
+#: src/top/top_nls.c:583
 #, c-format
 msgid "%%Node%-2d:"
 msgstr "%%节点%-2d:"
 
-#: src/top/top_nls.c:583
+#: src/top/top_nls.c:584
 #, c-format
 msgid "expand which numa node (0-%d)"
 msgstr "展开哪个 numa 节点 (0-%d)"
 
-#: src/top/top_nls.c:584
+#: src/top/top_nls.c:585
 msgid "invalid numa node"
 msgstr "无效的 numa 节点"
 
-#: src/top/top_nls.c:585
+#: src/top/top_nls.c:586
 msgid "sorry, NUMA extensions unavailable"
 msgstr "抱歉，NUMA 扩展不可用"
 
@@ -3628,42 +3715,38 @@ msgstr "抱歉，NUMA 扩展不可用"
 #. .                 'Swap' represents the linux swap file --
 #. .                 please make both translations exactly 4 characters,
 #. .                 padding with extra spaces as necessary
-#: src/top/top_nls.c:590
+#: src/top/top_nls.c:591
 msgid "Mem "
 msgstr "内存"
 
-#: src/top/top_nls.c:591
+#: src/top/top_nls.c:592
 msgid "Swap"
 msgstr "交换"
 
-#: src/top/top_nls.c:592
+#: src/top/top_nls.c:593
 #, c-format
 msgid "library failed memory statistics, at %d: %s"
 msgstr "库执行内存统计失败，位于 %d: %s"
 
-#: src/top/top_nls.c:593
+#: src/top/top_nls.c:594
 #, c-format
 msgid "library failed cpu statistics, at %d: %s"
 msgstr "库执行 cpu 统计失败，位于 %d: %s"
 
-#: src/top/top_nls.c:594
+#: src/top/top_nls.c:595
 #, c-format
 msgid "library failed pids statistics, at %d: %s"
 msgstr "库执行 pid 统计失败，位于 %d: %s"
 
-#: src/top/top_nls.c:595
+#: src/top/top_nls.c:596
 #, c-format
 msgid "bad memory scaling arg '%s'"
 msgstr "错误的内存缩放参数 \"%s\""
 
-#: src/top/top_nls.c:596
+#: src/top/top_nls.c:597
 #, c-format
 msgid "PID to collapse/expand [default pid = %d]"
 msgstr "要折叠/展开的 PID [默认 pid = %d]"
-
-#: src/top/top_nls.c:597
-msgid "wrong mode, command inactive"
-msgstr "错误的模式，命令未激活"
 
 #: src/top/top_nls.c:598
 msgid "saving prevents older top from reading, save anyway?"
@@ -3740,6 +3823,24 @@ msgstr "pid %d，%s 的增补组"
 msgid "message log, last 10 messages:"
 msgstr "消息日志，最近的 10 条消息："
 
+#: src/top/top_nls.c:614
+#, c-format
+msgid "option '%s' must be used alone"
+msgstr "选项 '%s' 必须单独使用"
+
+#: src/top/top_nls.c:615
+#, c-format
+msgid "Core%-3d:"
+msgstr "核心%-3d:"
+
+#: src/top/top_nls.c:616
+msgid "sorry, distinct cpu core types do not exist"
+msgstr "抱歉，不存在不同的CPU核心类型"
+
+#: src/top/top_nls.c:617
+msgid "sorry, system cpu core data is unavailable"
+msgstr "抱歉，系统 CPU 核心数据不可用"
+
 #. Translation Notes ------------------------------------------------
 #. .  It is strongly recommend that the --no-wrap command line option
 #. .  be used with all supporting translation tools, when available.
@@ -3765,7 +3866,7 @@ msgstr "消息日志，最近的 10 条消息："
 #. .  source file.
 #. .
 #. .  Caution:
-#. .    The next three items represent pages for interacting with a user.
+#. .    The next four items represent pages for interacting with a user.
 #. .    In all cases, the last lines of text must be treated with care.
 #. .
 #. .    They must not end with a newline character so that at runtime the
@@ -3775,7 +3876,7 @@ msgstr "消息日志，最近的 10 条消息："
 #. .    last line (the one without the newline). So please avoid any line
 #. .    wraps that could place them there.
 #. .
-#: src/top/top_nls.c:658
+#: src/top/top_nls.c:662
 #, c-format
 msgid ""
 "Help for Interactive Commands~2 - %s\n"
@@ -3807,15 +3908,16 @@ msgid ""
 "other filter(s)\n"
 "  V,v,F   . Toggle: '~1V~2' forest view; '~1v~2' hide/show children; '~1F~2' "
 "keep focused\n"
-"\n"
-"%s  ^G,K,N,U  View: ctl groups ~1^G~2; cmdline ~1^K~2; environment ~1^N~2; "
-"supp groups ~1^U~2\n"
-"  Y,!,^E,P  Inspect '~1Y~2'; Combine Cpus '~1!~2'; Scale time ~1^E~2; View "
-"namespaces ~1^P~2\n"
-"  W,q       Write config file '~1W~2'; Quit '~1q~2'\n"
 "          ( commands shown with '.' require a ~1visible~2 task display "
 "~1window~2 ) \n"
-"Press '~1h~2' or '~1?~2' for help with ~1Windows~2,\n"
+"\n"
+"%s  Y,^E      Inspect a task '~1Y~2'; Scale process time '~1^E~2'\n"
+"  !,^       Progressively Combine Cpus '~1!~2'; Display Cores vs. Cpus "
+"'~1^~2' \n"
+"  W         Write config file '~1W~2'\n"
+"\n"
+"Press '~1h~2' for help with ~1Specialized~2 keys, '~1H~2' for help with "
+"~1Windows~2,\n"
 "Type 'q' or <Esc> to continue "
 msgstr ""
 "交互式命令帮助~2 - %s\n"
@@ -3846,23 +3948,78 @@ msgstr ""
 "他筛选器\n"
 "  V,v,F   . 切换：'~1V~2' 森林视图；'~1v~2' 隐藏/显示子进程；'~1F~2' 保持焦"
 "点\n"
-"\n"
-"%s  ^G,K,N,U  查看：控制组 ~1^G~2；命令行 ~1^K~2；环境变量 ~1^N~2；增补组 "
-"~1^U~2\n"
-"  Y,!,^E,P  检视 '~1Y~2'；合并 cpu '~1!~2'；时间单位 ~1^E~2；查看命名空间 "
-"~1^P~2\n"
-"  W,q       写入配置文件 '~1W~2'；退出 '~1q~2'\n"
 "          （带有 '.' 的命令需要~1可见的~2任务显示~1窗口~2）\n"
-"按 '~1h~2' 或 '~1?~2' 显示关于~1窗口~2的帮助，\n"
+"\n"
+"%s  Y,^E      检视一个任务 '~1Y~2'；缩放进程的时间单位 '~1^E~2'\n"
+"  !,^       逐步合并 CPU '~1!~2'；显示核心 vs. CPU '~1^~2' \n"
+"  W         写入配置文件 '~1W~2'\n"
+"\n"
+"按 '~1h~2' 显示关于~1特殊~2键的帮助，'~1H~2' 显示关于~1窗口~2的帮助，\n"
 "按 'q' 或 <Esc> 继续 "
 
-#: src/top/top_nls.c:684
+#: src/top/top_nls.c:689
+#, c-format
+msgid ""
+"Help for Specialized Keys - %s\n"
+"\n"
+"These keys invoke a separate window at the bottom of the screen while "
+"normal\n"
+"top monitoring continues uninterrupted. Keying the same '~1Ctrl~2' command "
+"a\n"
+"second time removes that separate window as does the '~1=~2' command.\n"
+"\n"
+"The following are applied to the 1st task displayed. The Up/Down ~1arrow "
+"keys~2\n"
+"will be important in choosing a target process as is a more stable display\n"
+"like forest view or a sort on PID or a larger delay interval.\n"
+"   ~1^A~6   Display Capabilities          (Ctrl key + 'a')\n"
+"   ~1^G~6   Display Control Groups        (Ctrl key + 'g')\n"
+"   ~1^K~6   Display Cmdline               (Ctrl key + 'k')\n"
+"   ~1^N~6   Display Environment           (Ctrl key + 'n')\n"
+"   ~1^P~6   Display Namespaces            (Ctrl key + 'p')\n"
+"   ~1^U~6   Display Supplementary Groups  (Ctrl key + 'u')\n"
+"\n"
+"The 'Ctrl+L' command is not associated with a specific task. Rather, up to\n"
+"10 of the most recent messages issued by top are recalled for review.\n"
+"   ~1^L~6  :Display Logged Messages       (Ctrl key + 'l')\n"
+"\n"
+"The Tab key (forward) or Shift+Tab combination (backward) can be used to\n"
+"highlight individual elements being displayed in the bottom window.\n"
+"\n"
+"Type 'q' or <Esc> to continue "
+msgstr ""
+"特殊键帮助 - %s\n"
+"\n"
+"这些键可在屏幕底部调出独立窗口，同时常规的 top\n"
+"监控功能不受影响。再次按下相同 '~1Ctrl~2' 命令\n"
+"或使用 '~1=~2' 命令即可关闭该独立窗口。\n"
+"\n"
+"以下操作应用于当前显示的第一个任务。上/下~1方向键~2\n"
+"可以选择目标进程。使用更稳定的显示方式也很重要，如\n"
+"森林视图、按 PID 排序或使用更长的延迟间隔。\n"
+"   ~1^A~6   显示进程能力                  (Ctrl 键 + 'a')\n"
+"   ~1^G~6   显示控制组                    (Ctrl 键 + 'g')\n"
+"   ~1^K~6   显示命令行                    (Ctrl 键 + 'k')\n"
+"   ~1^N~6   显示环境                      (Ctrl 键 + 'n')\n"
+"   ~1^P~6   显示命名空间                  (Ctrl 键 + 'p')\n"
+"   ~1^U~6   显示增补组                    (Ctrl 键 + 'u')\n"
+"\n"
+"'Ctrl+L' 命令不执行特定的任务，而是调取\n"
+"top 最近输出的最多 10 条消息供查阅。\n"
+"   ~1^L~6  :显示消息日志                  (Ctrl 键 + 'l')\n"
+"\n"
+"Tab 键（向前）或 Shift+Tab 组合键（向后）可用于\n"
+"高亮显示底部窗口中显示的各个元素。\n"
+"\n"
+"按 'q' 或 <Esc> 继续 "
+
+#: src/top/top_nls.c:716
 #, c-format
 msgid ""
 "Help for Windows / Field Groups~2 - \"Current Window\" = ~1 %s ~6\n"
 "\n"
-". Use multiple ~1windows~2, each with separate config opts (color,fields,"
-"sort,etc)\n"
+". Use multiple ~1windows~2, each with separate config opts "
+"(color,fields,sort,etc)\n"
 ". The 'current' window controls the ~1Summary Area~2 and responds to your "
 "~1Commands~2\n"
 "  . that window's ~1task display~2 can be turned ~1Off~2 & ~1On~2, growing/"
@@ -3871,8 +4028,8 @@ msgid ""
 "('i','R','n','c', etc)\n"
 "    until a ~1different window~2 has been activated, making it the 'current' "
 "window\n"
-". You ~1change~2 the 'current' window by: ~1 1~2) cycling forward/backward;"
-"~1 2~2) choosing\n"
+". You ~1change~2 the 'current' window by: ~1 1~2) cycling forward/"
+"backward;~1 2~2) choosing\n"
 "  a specific field group; or~1 3~2) exiting the color mapping or fields "
 "screens\n"
 ". Commands ~1available anytime   -------------~2\n"
@@ -3898,8 +4055,8 @@ msgid ""
 "become visible)\n"
 "\n"
 "In '~1A~2' mode, '~1*~4' keys are your ~1essential~2 commands.  Please try "
-"the '~1a~2' and '~1w~2'\n"
-"commands plus the 'g' sub-commands NOW.  Press <Enter> to make 'Current' "
+"the 'a' and 'w'\n"
+"commands or the 'g' command numbers NOW.  Press <Enter> to make 'Current' "
 msgstr ""
 "窗口 / 字段组帮助~2 - \"当前窗口\" = ~1 %s ~6\n"
 "\n"
@@ -3931,8 +4088,8 @@ msgstr ""
 "              （这也会同时强制使~1当前~2或~1所有~2窗口变为可见）\n"
 "\n"
 "在 '~1A~2' 模式下，带 '~1*~4' 的命令是您~1必备~2的命令。您可以~1现在~2就尝试 "
-"'~1a~2' 和 '~1w~2'\n"
-"命令，以及 'g' 下的子命令。按 <Enter> 将其设为 \"当前窗口\" "
+"'a' 和 'w'\n"
+"命令，以及 'g' 命令下的数字。按 <Enter> 将其设为 \"当前窗口\""
 
 #. Translation Notes ------------------------------------------------
 #. .  The following 'Help for color mapping' simulated screen should
@@ -3943,14 +4100,14 @@ msgstr ""
 #. .  If you decide to proceed with translation, please take care
 #. .  to not disturb the spaces and the tilde + number delimiters.
 #. .
-#: src/top/top_nls.c:719
+#: src/top/top_nls.c:751
 #, c-format
 msgid ""
 "Help for color mapping~2 - \"Current Window\" = ~1 %s ~6\n"
 "\n"
 "   color - 04:25:44 up 8 days, 50 min,  7 users,  load average:\n"
-"   Tasks:~3  64 ~2total,~3   2 ~3running,~3  62 ~2sleeping,~3   0 ~2stopped,"
-"~3\n"
+"   Tasks:~3  64 ~2total,~3   2 ~3running,~3  62 ~2sleeping,~3   0 "
+"~2stopped,~3\n"
 "   %%Cpu(s):~3  76.5 ~2user,~3  11.2 ~2system,~3   0.0 ~2nice,~3  12.3 "
 "~2idle~3\n"
 "   ~1 Nasty Message! ~4  -or-  ~1Input Prompt~5\n"
@@ -4005,20 +4162,20 @@ msgstr ""
 #. Translation Hint: As is true for the text above, the "keys" shown to the left and
 #. .                 also embedded in the translatable text (along with escape seqs)
 #. .                 should never themselves be translated.
-#: src/top/top_nls.c:748
+#: src/top/top_nls.c:780
 msgid ""
-"  d,k,r,^R '~1d~2' set delay; '~1k~2' kill; '~1r~2' renice; ~1Ctrl~2+'~1R~2' "
-"renice autogroup\n"
+"  d,k,r,^R  Set delay '~1d~2'; Kill '~1k~2'; Renice '~1r~2; Renice autogroup "
+"'~1Ctrl~2+'~1R~2'\n"
 msgstr ""
-"  d,k,r,^R '~1d~2' 设置延迟；'~1k~2' 杀死；'~1r~2' 设置 nice 值；"
-"~1Ctrl~2+'~1R~2' 设置自动组 nice 值\n"
+"  d,k,r,^R  设置延迟 '~1d~2'；杀死 '~1k~2'；设置 nice 值 '~1r~2；设置自动组 "
+"nice 值 '~1Ctrl~2+'~1R~2'\n"
 
 #. Translation Hint:
 #. .  This Fields Management header should be 3 lines long so as
 #. .  to allow 1 blank line before the fields & descriptions.
 #. .  If absolutely necessary, 4 lines could be used (but never more).
 #. .
-#: src/top/top_nls.c:756
+#: src/top/top_nls.c:788
 #, c-format
 msgid ""
 "Fields Management~2 for window ~1%s~6, whose current sort field is ~1%s~2\n"
@@ -4034,7 +4191,7 @@ msgstr ""
 #. Translation Hint:
 #. .  The next 5 items must each be translated as a single line.
 #. .
-#: src/top/top_nls.c:764
+#: src/top/top_nls.c:796
 #, c-format
 msgid ""
 "%s:~3 %u ~2total,~3 %u ~2running,~3 %u ~2sleep,~3 %u ~2d-sleep,~3 %u "
@@ -4046,47 +4203,47 @@ msgstr ""
 #. Translation Hint: Only the following abbreviations need be translated
 #. .                 us = user, sy = system, ni = nice, id = idle, wa = wait,
 #. .                 hi hardware interrupt, si = software interrupt
-#: src/top/top_nls.c:770
+#: src/top/top_nls.c:802
 #, c-format
 msgid ""
-"%s~3 %#5.1f ~2us,~3 %#5.1f ~2sy,~3 %#5.1f ~2ni,~3 %#5.1f ~2id,~3 %#5.1f ~2wa,"
-"~3 %#5.1f ~2hi,~3 %#5.1f ~2si~3 ~1"
+"%s~3 %#5.1f ~2us,~3 %#5.1f ~2sy,~3 %#5.1f ~2ni,~3 %#5.1f ~2id,~3 %#5.1f "
+"~2wa,~3 %#5.1f ~2hi,~3 %#5.1f ~2si~3 ~1"
 msgstr ""
-"%s~3 %#5.1f ~2用,~3 %#5.1f ~2系,~3 %#5.1f ~2ni,~3 %#5.1f ~2闲,~3 %#5.1f ~2等,"
-"~3 %#5.1f ~2硬,~3 %#5.1f ~2软~3 ~1"
+"%s~3 %#5.1f ~2用,~3 %#5.1f ~2系,~3 %#5.1f ~2ni,~3 %#5.1f ~2闲,~3 %#5.1f ~2"
+"等,~3 %#5.1f ~2硬,~3 %#5.1f ~2软~3 ~1"
 
 #. Translation Hint: Only the following abbreviations need be translated
 #. .                 us = user, sy = system, ni = nice, id = idle, wa = wait,
 #. .                 hi hardware interrupt, si = software interrupt, st = steal time
-#: src/top/top_nls.c:776
+#: src/top/top_nls.c:808
 #, c-format
 msgid ""
-"%s~3%#5.1f ~2us,~3%#5.1f ~2sy,~3%#5.1f ~2ni,~3%#5.1f ~2id,~3%#5.1f ~2wa,"
-"~3%#5.1f ~2hi,~3%#5.1f ~2si,~3%#5.1f ~2st~3 ~1"
+"%s~3%#5.1f ~2us,~3%#5.1f ~2sy,~3%#5.1f ~2ni,~3%#5.1f ~2id,~3%#5.1f "
+"~2wa,~3%#5.1f ~2hi,~3%#5.1f ~2si,~3%#5.1f ~2st~3 ~1"
 msgstr ""
-"%s~3%#5.1f ~2用,~3%#5.1f ~2系,~3%#5.1f ~2ni,~3%#5.1f ~2闲,~3%#5.1f ~2等,"
-"~3%#5.1f ~2硬,~3%#5.1f ~2软,~3%#5.1f ~2丢~3 ~1"
+"%s~3%#5.1f ~2用,~3%#5.1f ~2系,~3%#5.1f ~2ni,~3%#5.1f ~2闲,~3%#5.1f ~2"
+"等,~3%#5.1f ~2硬,~3%#5.1f ~2软,~3%#5.1f ~2丢~3 ~1"
 
 #. Translation Hint: next 2 must be treated together, with WORDS above & below aligned
-#: src/top/top_nls.c:780
-#, c-format
+#: src/top/top_nls.c:812
+#, fuzzy, c-format
 msgid ""
-"%s %s:~3 %9.9s~2total,~3 %9.9s~2free,~3 %9.9s~2used,~3 %9.9s~2buff/cache~3 "
+"%s %s:~3 %9.9s~2total,~3 %9.9s~2used,~3 %9.9s~2avail,~3 %9.9s~2buff/cache~3 "
 "~1    "
 msgstr ""
 "%s %s:~3 %9.9s~2总共,~3 %9.9s~2空闲,~3 %9.9s~2已用,~3 %9.9s~2缓冲/缓存~3 "
 "~1    "
 
-#: src/top/top_nls.c:782
-#, c-format
+#: src/top/top_nls.c:814
+#, fuzzy, c-format
 msgid ""
-"%s %s:~3 %9.9s~2total,~3 %9.9s~2free,~3 %9.9s~2used.~3 %9.9s~2avail %s~3"
+"%s %s:~3 %9.9s~2total,~3 %9.9s~2used,~3 %9.9s~2free.~3  %9.9s~2free %s~3"
 msgstr "%s %s:~3 %9.9s~2总共,~3 %9.9s~2空闲,~3 %9.9s~2已用.~3 %9.9s~2可用 %s~3"
 
 #. Translation Hint:
 #. .  The next 2 headers for 'Inspection' must each be 3 lines or less
 #. .
-#: src/top/top_nls.c:788
+#: src/top/top_nls.c:820
 #, c-format
 msgid ""
 "Inspection~2 Pause at: pid ~1%d~6, running ~1%s~6\n"
@@ -4099,7 +4256,7 @@ msgstr ""
 "~5！\n"
 "选项~2：~1%s\n"
 
-#: src/top/top_nls.c:793
+#: src/top/top_nls.c:825
 #, c-format
 msgid ""
 "Inspection~2 View at pid: ~1%s~3, running ~1%s~3.  Locating: ~1%s~6\n"
@@ -4112,11 +4269,11 @@ msgstr ""
 "~1下一个~5。\n"
 "或~2：   <Enter> ~1选择另一个~5；'q' 或 <Esc> ~1结束~5！\n"
 
-#: src/uptime.c:49 src/w.c:532
+#: src/uptime.c:49 src/w.c:545
 msgid "Cannot get container uptime"
 msgstr "无法获得容器上线时间"
 
-#: src/uptime.c:52 src/uptime.c:176 src/w.c:535
+#: src/uptime.c:52 src/uptime.c:176 src/w.c:548
 msgid "Cannot get system uptime"
 msgstr "无法获得系统上线时间"
 
@@ -4213,7 +4370,7 @@ msgstr " ------时间戳-------"
 msgid "Unable to create vmstat structure"
 msgstr "无法创建 vmstat 结构"
 
-#: src/vmstat.c:424 src/vmstat.c:896 src/vmstat.c:955
+#: src/vmstat.c:424 src/vmstat.c:896 src/vmstat.c:955 src/w.c:784
 msgid "Unable to create system stat structure"
 msgstr "无法创建 system stat 结构"
 
@@ -4225,7 +4382,7 @@ msgstr "无法获取上线时间"
 msgid "Unable to select memory information"
 msgstr "无法选择内存信息"
 
-#: src/vmstat.c:453 src/vmstat.c:502 src/vmstat.c:898
+#: src/vmstat.c:453 src/vmstat.c:502 src/vmstat.c:898 src/w.c:786
 msgid "Unable to select stat information"
 msgstr "无法选择 stat 信息"
 
@@ -4579,25 +4736,25 @@ msgstr "%13lu fork 操作\n"
 msgid "-S requires k, K, m or M (default is KiB)"
 msgstr "-S 需要 k、K、m 或者 M（默认为 KiB）"
 
-#: src/watch.c:117
+#: src/watch.c:122
 #, c-format
 msgid " %s [options] command\n"
 msgstr " %s [选项] 命令\n"
 
-#: src/watch.c:120
+#: src/watch.c:125
 msgid "  -b, --beep             beep if command has a non-zero exit\n"
 msgstr "  -b, --beep             如果命令以非零返回值退出，则发出哔声\n"
 
-#: src/watch.c:121
+#: src/watch.c:126
 msgid "  -c, --color            interpret ANSI color and style sequences\n"
 msgstr "  -c, --color            解释 ANSI 颜色和风格序列\n"
 
-#: src/watch.c:122
+#: src/watch.c:127
 msgid ""
 "  -C, --no-color         do not interpret ANSI color and style sequences\n"
 msgstr "  -C, --no-color         不要解释 ANSI 颜色和风格序列\n"
 
-#: src/watch.c:123
+#: src/watch.c:128
 msgid ""
 "  -d, --differences[=<permanent>]\n"
 "                         highlight changes between updates\n"
@@ -4605,15 +4762,19 @@ msgstr ""
 "  -d, --differences[=<永久>]\n"
 "                         高亮显示两次更新之间的变化\n"
 
-#: src/watch.c:125
+#: src/watch.c:130
 msgid "  -e, --errexit          exit if command has a non-zero exit\n"
 msgstr "  -e, --errexit          如果命令以非零返回值退出，则退出\n"
 
-#: src/watch.c:126
+#: src/watch.c:131
+msgid "  -f, --follow           Follow the output and don't clear screen\n"
+msgstr "  -f, --follow           跟随输出且不清屏\n"
+
+#: src/watch.c:132
 msgid "  -g, --chgexit          exit when output from command changes\n"
 msgstr "  -g, --chgexit          如果命令的输出有变化，则退出\n"
 
-#: src/watch.c:127
+#: src/watch.c:133
 msgid ""
 "  -q, --equexit <cycles>\n"
 "                         exit when output from command does not change\n"
@@ -4621,169 +4782,187 @@ msgstr ""
 "  -q, --equexit <周期数>\n"
 "                         如果命令的输出没有变化，则退出\n"
 
-#: src/watch.c:129
+#: src/watch.c:135
 msgid "  -n, --interval <secs>  seconds to wait between updates\n"
 msgstr "  -n, --interval <秒>    两次更新之间等待的秒数\n"
 
-#: src/watch.c:130
+#: src/watch.c:136
 msgid "  -p, --precise          -n includes command running time\n"
 msgstr "  -p, --precise          -n 包含命令的运行时间\n"
 
-#: src/watch.c:131
+#: src/watch.c:137
 msgid "  -r, --no-rerun         do not rerun program on window resize\n"
 msgstr "  -r, --no-rerun         窗口大小变化时，不要重新运行程序\n"
 
-#: src/watch.c:132
+#: src/watch.c:138
 msgid "  -s, --shotsdir         directory to store screenshots\n"
 msgstr "  -s, --shotsdir         保存屏幕截图的目录\n"
 
-#: src/watch.c:133
+#: src/watch.c:139
 msgid "  -t, --no-title         turn off header\n"
 msgstr "  -t, --no-title         关闭标题行显示\n"
 
-#: src/watch.c:134
+#: src/watch.c:140
 msgid "  -w, --no-wrap          turn off line wrapping\n"
 msgstr "  -w, --no-wrap          关闭自动换行\n"
 
-#: src/watch.c:135
+#: src/watch.c:141
 msgid "  -x, --exec             pass command to exec instead of \"sh -c\"\n"
 msgstr "  -x, --exec             将命令传给 exec 而非 \"sh -c\"\n"
 
-#: src/watch.c:138
+#: src/watch.c:144
 msgid " -v, --version  output version information and exit\n"
 msgstr " -v, --version  显示版本信息并退出\n"
 
-#: src/watch.c:539
+#: src/watch.c:588
 #, c-format
 msgid "Every %.1fs: "
 msgstr "每隔 %.1f 秒："
 
-#: src/watch.c:880
+#: src/watch.c:941
 msgid "unable to create IPC pipes"
 msgstr "无法创建 IPC 管道"
 
-#: src/watch.c:887
+#: src/watch.c:948
 msgid "unable to fork process"
 msgstr "无法 fork 进程"
 
-#: src/watch.c:933
+#: src/watch.c:994
 msgid "fdopen"
 msgstr "fdopen"
 
-#: src/watch.c:1150
+#: src/watch.c:1183
 msgid "Could not parse interval from WATCH_INTERVAL"
 msgstr "无法解析 WATCH_INTERVAL 中的间隔"
 
-#: src/watch.c:1296
+#: src/watch.c:1253
+#, c-format
+msgid "Follow -f option conflicts with change options -d,-e or -q"
+msgstr "跟随选项 -f 和变化选项 -d、-e 或 -q 冲突"
+
+#: src/watch.c:1349
 msgid "command exit with a non-zero status, press a key to exit"
 msgstr "命令以非零状态退出，按任意键退出"
 
-#: src/w.c:294 src/w.c:309
+#: src/w.c:301 src/w.c:316
 #, c-format
 msgid " %2lludays"
 msgstr " %2llu天  "
 
 #. Translation Hint: Minutes:Seconds
 #. Translation Hint: Hours:Minutes
-#: src/w.c:303 src/w.c:313
+#: src/w.c:310 src/w.c:320
 #, c-format
 msgid " %2llu:%02um"
 msgstr " %2llu:%02um"
 
 #. Translation Hint: Seconds:Centiseconds
-#: src/w.c:321
+#: src/w.c:328
 #, c-format
 msgid " %2llu.%02us"
 msgstr " %2llu.%02us"
 
-#: src/w.c:538
+#: src/w.c:551
 msgid "Cannot format uptime"
 msgstr "无法格式化上线时间"
 
-#: src/w.c:675
+#: src/w.c:744
 #, c-format
 msgid " %s [options] [user]\n"
 msgstr " %s [选项] [用户]\n"
 
-#: src/w.c:677
+#: src/w.c:746
 msgid " -c, --container     show container uptime\n"
 msgstr " -c, --container     显示容器上线时间\n"
 
-#: src/w.c:678
+#: src/w.c:747
 msgid " -h, --no-header     do not print header\n"
 msgstr " -h, --no-header     不要打印标题行\n"
 
-#: src/w.c:679
+#: src/w.c:748
 msgid " -u, --no-current    ignore current process username\n"
 msgstr " -u, --no-current    忽略当前进程的用户名\n"
 
-#: src/w.c:680
+#: src/w.c:749
 msgid " -s, --short         short format\n"
 msgstr " -s, --short         短格式\n"
 
-#: src/w.c:681
-msgid " -f, --from          show remote hostname field\n"
-msgstr " -f, --from          显示远程主机名字段\n"
+#: src/w.c:750
+msgid " -t, --terminal      show terminals\n"
+msgstr " -t, --terminal      显示终端\n"
 
-#: src/w.c:682
+#: src/w.c:752
+#, c-format
+msgid " -f, --from          toggle remote hostname field (default: %s)\n"
+msgstr " -f, --from          切换显示远程主机名字段（默认：%s）\n"
+
+#: src/w.c:754
 msgid " -o, --old-style     old style output\n"
 msgstr " -o, --old-style     旧风格输出\n"
 
-#: src/w.c:683
+#: src/w.c:755
 msgid ""
 " -i, --ip-addr       display IP address instead of hostname (if possible)\n"
 msgstr " -i, --ip-addr       显示 IP 地址而非主机名（可能的话）\n"
 
-#: src/w.c:684
+#: src/w.c:756
 msgid " -p, --pids          show the PID(s) of processes in WHAT\n"
 msgstr " -p, --pids          在 WHAT 中显示进程的 PID\n"
 
-#: src/w.c:790
+#: src/w.c:945
+msgid "Unable to sort processes by TTY"
+msgstr "无法按照 TTY 对进程进行排序"
+
+#: src/w.c:1092
 #, c-format
 msgid ""
 "User length environment PROCPS_USERLEN must be between 8 and %i, ignoring.\n"
 msgstr "用户字段长度环境变量 PROCPS_USERLEN 必须介于 8 和 %i 之间，已忽略。\n"
 
-#: src/w.c:800
+#: src/w.c:1102
 #, c-format
 msgid ""
 "from length environment PROCPS_FROMLEN must be between 8 and %d, ignoring\n"
 msgstr "来自字段长度环境变量 PROCPS_FROMLEN 必须介于 8 和 %d 之间，已忽略\n"
 
+#: src/w.c:1130
+msgid "Unable to sort processes by PID"
+msgstr "无法按照 PID 对进程进行排序"
+
 #. Translation Hint: Following five uppercase messages are
 #. * headers. Try to keep alignment intact.
-#: src/w.c:829
+#: src/w.c:1136
 #, c-format
 msgid "%-*s TTY      "
 msgstr "%-*s   TTY      "
 
-#: src/w.c:831
+#: src/w.c:1138
 msgid "FROM"
 msgstr "来自    "
 
-#: src/w.c:833
+#: src/w.c:1140
 #, c-format
 msgid " LOGIN@   IDLE   JCPU   PCPU  WHAT\n"
 msgstr " 登陆于   空闲   JCPU   PCPU  WHAT\n"
 
-#: src/w.c:835
+#: src/w.c:1142
 #, c-format
 msgid "   IDLE WHAT\n"
 msgstr "   空闲 WHAT\n"
 
-#: src/w.c:845
+#: src/w.c:1155
 msgid "error getting sessions"
 msgstr "获取会话时出错"
 
-#: src/w.c:855
+#: src/w.c:1164
 msgid "session get class failed"
 msgstr "获取会话类失败"
 
-#: src/w.c:861
+#: src/w.c:1170
 msgid "get user name failed"
 msgstr "获取用户名失败"
 
-#: local/c.h:153
+#: local/c.h:163
 msgid ""
 "\n"
 "Usage:\n"
@@ -4791,7 +4970,7 @@ msgstr ""
 "\n"
 "用法：\n"
 
-#: local/c.h:154
+#: local/c.h:164
 msgid ""
 "\n"
 "Options:\n"
@@ -4799,19 +4978,19 @@ msgstr ""
 "\n"
 "选项：\n"
 
-#: local/c.h:155
+#: local/c.h:165
 msgid "\n"
 msgstr "\n"
 
-#: local/c.h:156
+#: local/c.h:166
 msgid " -h, --help     display this help and exit\n"
 msgstr " -h, --help     显示此帮助并退出\n"
 
-#: local/c.h:157
+#: local/c.h:167
 msgid " -V, --version  output version information and exit\n"
 msgstr " -V, --version  显示版本信息并退出\n"
 
-#: local/c.h:158
+#: local/c.h:168
 #, c-format
 msgid ""
 "\n"
@@ -4820,10 +4999,13 @@ msgstr ""
 "\n"
 "欲了解更多详细信息，请参见 %s。\n"
 
-#: local/c.h:160
+#: local/c.h:170
 #, c-format
 msgid "%s from %s\n"
 msgstr "%s，来自 %s\n"
+
+#~ msgid "wrong mode, command inactive"
+#~ msgstr "错误的模式，命令未激活"
 
 #~ msgid "r"
 #~ msgstr "运"

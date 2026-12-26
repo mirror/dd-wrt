@@ -1,7 +1,7 @@
 /*
  * pids.c - process related definitions for libproc2
  *
- * Copyright © 2015-2024 Jim Warner <james.warner@comcast.net>
+ * Copyright © 2015-2026 Jim Warner <james.warner@comcast.net>
  * Copyright © 2015-2024 Craig Small <csmall@dropbear.xyz>
  *
  * This library is free software; you can redistribute it and/or
@@ -18,8 +18,6 @@
  * License along with this library; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
  */
-
-//efine _GNU_SOURCE             // for qsort_r
 
 #include <ctype.h>
 #include <errno.h>
@@ -38,15 +36,18 @@
 #include "devname.h"
 #include "numa.h"
 #include "readproc.h"
+#include "sort.h"
 #include "wchan.h"
 
 #include "procps-private.h"
 #include "pids.h"
 
+#ifndef CLOCK_BOOTTIME
+#define CLOCK_BOOTTIME CLOCK_MONOTONIC
+#endif
 
 //#define UNREF_RPTHASH                // report hash details at uref() time
 
-#define FILL_ID_MAX  255               // upper limit with select of pid/uid
 #define STACKS_INIT  1024              // amount of initial stack allocation
 #define STACKS_GROW  128               // amount reap stack allocations grow
 #define NEWOLD_INIT  1024              // amount for initial hist allocation
@@ -87,7 +88,7 @@ struct pids_info {
     int history_yes;                   // need historical data
     struct history_info *hist;         // pointer to historical support data
     proc_t*(*read_something)(PROCTAB*, proc_t*); // readproc/readeither via which
-    unsigned pgs2k_shift;              // to convert some proc vaules
+    unsigned pgs2k_shift;              // to convert some proc values
     unsigned oldflags;                 // the old library PROC_FILL flagss
     PROCTAB *fetch_PT;                 // oldlib interface for 'select' & 'reap'
     unsigned long hertz;               // for the 'TIME' & 'UTILIZATION' calculations
@@ -100,15 +101,18 @@ struct pids_info {
     proc_t fetch_proc;                 // the proc_t used by pids_stacks_fetch
     SET_t *func_array;                 // extracted Item_table 'setsfunc' pointers
     int containers_yes;                // need to call pids_containers_check
+    unsigned *select_ids;              // copy of user 'these' (pids/uids)
 };
 
 
 // ___ Free Storage Support |||||||||||||||||||||||||||||||||||||||||||||||||||
 
+extern char *str_none;
+
 #define freNAME(t) free_pids_ ## t
 
 static void freNAME(str) (struct pids_result *R) {
-    if (R->result.str) free(R->result.str);
+    if (R->result.str && R->result.str != str_none) free(R->result.str);
 }
 
 static void freNAME(strv) (struct pids_result *R) {
@@ -116,7 +120,7 @@ static void freNAME(strv) (struct pids_result *R) {
 }
 
 
-// ___ Special Suppott Funtion(s) |||||||||||||||||||||||||||||||||||||||||||||
+// ___ Special Suppott Function(s) ||||||||||||||||||||||||||||||||||||||||||||
 
 static const char *pids_sched_to_classstr (
 //  struct pids_info *,
@@ -906,8 +910,8 @@ static void pids_containers_check (void) {
     if (!sav_secs)
        sav_secs = cur_secs;
     else if (oneDAY <= (cur_secs - sav_secs)) {
-        lxc_containers(NULL, NULL);
-        docker_containers(NULL, NULL);
+        lxc_containers(NULL);
+        docker_containers(NULL);
         sav_secs = cur_secs;
     }
     return;
@@ -1030,16 +1034,7 @@ static inline int pids_items_check_failed (
 {
     int i;
 
-    /* if an enum is passed instead of an address of one or more enums, ol' gcc
-     * will silently convert it to an address (possibly NULL).  only clang will
-     * offer any sort of warning like the following:
-     *
-     * warning: incompatible integer to pointer conversion passing 'int' to parameter of type 'enum pids_item *'
-     * if (procps_pids_new(&info, PIDS_noop, 3) < 0)
-     *                            ^~~~~~~~~~~~~~~~
-     */
-    if (numitems < 1
-    || (void *)items < (void *)0x8000)      // twice as big as our largest enum
+    if (numitems < 1 || items == NULL)
         return 1;
 
     for (i = 0; i < numitems; i++) {
@@ -1067,10 +1062,12 @@ static inline void pids_libflags_set (
         info->oldflags |= Item_table[e].oldflags;
         info->history_yes |= Item_table[e].needhist;
     }
-    if (info->oldflags & f_either) {
-        if (!(info->oldflags & (f_stat | f_status)))
-            info->oldflags |= f_stat;
-    }
+//  note: the read of f_stat has been made unconditional in readproc.c
+//        so this logic is no longer useful ...
+//  if (info->oldflags & f_either) {
+//      if (!(info->oldflags & (f_stat | f_status)))
+//          info->oldflags |= f_stat;
+//  }
     info->containers_yes = info->oldflags & (f_lxc | z_docker);
     return;
 } // end: pids_libflags_set
@@ -1449,6 +1446,9 @@ PROCPS_EXPORT int procps_pids_unref (
         if ((*info)->func_array)
             free((*info)->func_array);
 
+        if ((*info)->select_ids)
+            free((*info)->select_ids);
+
         numa_uninit();
 
         free(*info);
@@ -1470,11 +1470,12 @@ PROCPS_EXPORT struct pids_stack *fatal_proc_unmounted (
 
     /* this is very likely the *only* newlib function where the
        context (pids_info) of NULL will ever be permitted */
-    if (!look_up_our_self()
-    || (!return_self))
+
+    // we won't return from next guy if /proc wasn't mounted ...
+    tid = look_up_our_self();
+    if (!return_self)
         return NULL;
 
-    tid = getpid();
     if (!(fetched = procps_pids_select(info, &tid, 1, PIDS_SELECT_PID)))
         return NULL;
     return fetched->stacks[0];
@@ -1639,14 +1640,13 @@ PROCPS_EXPORT struct pids_fetch *procps_pids_select (
         int numthese,
         enum pids_select_type which)
 {
-    unsigned ids[FILL_ID_MAX + 1];
     struct timespec ts;
     int rc;
 
     errno = EINVAL;
     if (info == NULL || these == NULL)
         return NULL;
-    if (numthese < 1 || numthese > FILL_ID_MAX)
+    if (numthese < 1)
         return NULL;
     if ((which != PIDS_SELECT_PID && which != PIDS_SELECT_UID)
     && ((which != PIDS_SELECT_PID_THREADS && which != PIDS_SELECT_UID_THREADS)))
@@ -1660,11 +1660,13 @@ PROCPS_EXPORT struct pids_fetch *procps_pids_select (
     if (info->containers_yes)
         pids_containers_check();
 
-    // this zero delimiter is really only needed with PIDS_SELECT_PID
-    memcpy(ids, these, sizeof(unsigned) * numthese);
-    ids[numthese] = 0;
+    // the zero delimiter is really only needed with PIDS_SELECT_PID
+    if (!(info->select_ids = realloc(info->select_ids, sizeof(unsigned) * (numthese + 1))))
+        return NULL;
+    memcpy(info->select_ids, these, sizeof(unsigned) * numthese);
+    info->select_ids[numthese] = 0;
 
-    if (!pids_oldproc_open(&info->fetch_PT, (info->oldflags | which), ids, numthese))
+    if (!pids_oldproc_open(&info->fetch_PT, (info->oldflags | which), info->select_ids, numthese))
         return NULL;
     info->read_something = (which & PIDS_FETCH_THREADS_TOO) ? readeither : readproc;
 
@@ -1729,7 +1731,8 @@ PROCPS_EXPORT struct pids_stack **procps_pids_sort (
     parms.offset = offset;
     parms.order = order;
 
-    qsort_r(stacks, numstacked, sizeof(void *), (QSR_t)Item_table[p->item].sortfunc, &parms);
+    if (!mergesort_r(stacks, numstacked, (QSR_t)Item_table[p->item].sortfunc, &parms))
+        return NULL;
     return stacks;
 } // end: procps_pids_sort
 

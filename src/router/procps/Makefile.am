@@ -65,10 +65,10 @@ endif
 lib_LTLIBRARIES = \
 	library/libproc2.la
 
-dist_man_MANS = \
+# pkill.1 is a `so` stub; omit it from CHECKABLEMANS.
+CHECKABLEMANS = \
 	man/free.1 \
 	man/pgrep.1 \
-	man/pkill.1 \
 	man/pmap.1 \
 	man/uptime.1 \
 	man/vmstat.8 \
@@ -76,7 +76,25 @@ dist_man_MANS = \
 	man/procps_pids.3 \
 	man/procps_misc.3
 
+dist_man_MANS = \
+	man/free.1 \
+	man/pgrep.1 \
+	man/pmap.1 \
+	man/uptime.1 \
+	man/vmstat.8 \
+	man/procps.3 \
+	man/procps_pids.3 \
+	man/procps_misc.3 \
+	man/pkill.1
+
 if !CYGWIN
+CHECKABLEMANS += \
+	man/pwdx.1 \
+	man/tload.1 \
+	man/sysctl.8 \
+	man/sysctl.conf.5 \
+	man/ps.1
+
 dist_man_MANS += \
 	man/pwdx.1 \
 	man/tload.1 \
@@ -85,6 +103,7 @@ dist_man_MANS += \
 	man/ps.1
 
 if BUILD_PIDWAIT
+# pidwait.1 is a `so` stub; omit it from CHECKABLEMANS.
 dist_man_MANS += man/pidwait.1
 endif
 endif
@@ -96,6 +115,7 @@ EXTRA_DIST = \
 	local/git-version-gen \
 	doc/CodingStyle.md \
 	doc/TODO \
+	po/update-potfiles \
 	src/ps/HACKING \
 	src/ps/regression \
 	$(DIST_MAN_POTS)
@@ -117,6 +137,7 @@ bin_PROGRAMS += src/pidof
 else
 usrbin_exec_PROGRAMS += src/pidof
 endif
+CHECKABLEMANS += man/pidof.1
 dist_man_MANS += man/pidof.1
 src_pidof_SOURCES = src/pidof.c local/fileutils.c
 else
@@ -130,6 +151,7 @@ usrbin_exec_PROGRAMS += src/kill
 else
 bin_PROGRAMS += src/kill
 endif
+CHECKABLEMANS += man/kill.1
 dist_man_MANS += man/kill.1
 src_kill_SOURCES = src/kill.c local/strutils.c local/fileutils.c local/signals.c
 src_kill_LDADD = $(LTLIBINTL)
@@ -144,6 +166,7 @@ else
 bin_PROGRAMS += src/w
 endif
 
+CHECKABLEMANS += man/w.1
 dist_man_MANS += man/w.1
 src_w_SOURCES = src/w.c local/fileutils.c
 src_w_LDADD = $(LDADD)
@@ -168,13 +191,21 @@ usrbin_exec_PROGRAMS += \
 	src/top/top
 endif
 
+CHECKABLEMANS += \
+	man/watch.1 \
+	man/top.1
+
 dist_man_MANS += \
 	man/watch.1 \
 	man/top.1
+
 if !CYGWIN
 bin_PROGRAMS += \
 	src/slabtop \
 	src/hugetop
+CHECKABLEMANS += \
+	man/slabtop.1 \
+	man/hugetop.1
 dist_man_MANS += \
 	man/slabtop.1 \
 	man/hugetop.1
@@ -201,7 +232,7 @@ src_top_top_SOURCES += local/strverscmp.c
 endif
 
 src_top_top_CFLAGS = @NCURSES_CFLAGS@
-src_top_top_LDADD = $(LDADD) @NCURSES_LIBS@ $(DL_LIB)
+src_top_top_LDADD = $(LDADD) @NCURSES_LIBS@ $(DL_LIB) $(PTHREAD_LIB)
 endif
 
 if BUILD_SKILL
@@ -216,6 +247,8 @@ usrbin_exec_PROGRAMS += \
 endif
 src_skill_SOURCES = src/skill.c local/strutils.c local/fileutils.c local/signals.c
 src_snice_SOURCES = src/skill.c local/strutils.c local/fileutils.c local/signals.c
+CHECKABLEMANS += \
+	man/skill.1
 dist_man_MANS += \
 	man/skill.1 \
 	man/snice.1
@@ -248,7 +281,7 @@ src_vmstat_SOURCES = src/vmstat.c local/strutils.c local/fileutils.c
 
 # See http://www.gnu.org/software/libtool/manual/html_node/Updating-version-info.html
 LIBproc2_CURRENT=1
-LIBproc2_REVISION=0
+LIBproc2_REVISION=3
 LIBproc2_AGE=0
 
 library_libproc2_la_LIBADD = $(LIB_KPARTS)
@@ -288,18 +321,20 @@ library_libproc2_la_SOURCES = \
 	library/include/pwcache.h \
 	library/readproc.c \
 	library/include/readproc.h \
+	library/signames.c \
 	library/slabinfo.c \
 	library/include/slabinfo.h \
-	library/signames.c \
+	library/sort.c \
+	library/include/sort.h \
 	library/stat.c \
 	library/include/stat.h \
 	library/sysinfo.c \
+	library/uptime.c \
 	library/version.c \
 	library/vmstat.c \
 	library/include/vmstat.h \
 	library/wchan.c \
 	library/include/wchan.h \
-	library/uptime.c \
 	library/include/xtra-procps-debug.h
 
 library_libproc2_la_includedir = $(includedir)/libproc2/
@@ -418,6 +453,11 @@ TESTS = \
 
 # Automake should do this, but it doesn't
 check: $(check_PROGRAMS) $(PROGRAMS)
+
+# `CHECKSTYLE` can be cranked up to 3 if top(1) and hugetop(1) stop
+# using blank lines and lines with leading spaces for formatting.
+check-man:
+	groff -t -z -ww -rCHECKSTYLE=2 -man $(CHECKABLEMANS)
 
 $(top_srcdir)/.version:
 	touch $(top_srcdir)/.version

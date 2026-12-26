@@ -1,6 +1,6 @@
 /* top.c - Source file:         show Linux processes */
 /*
- * Copyright © 2002-2024 Jim Warner <james.warner@comcast.net
+ * Copyright © 2002-2026 Jim Warner <james.warner@comcast.net
  *
  * This file may be used subject to the terms and conditions of the
  * GNU Library General Public License Version 2, or any later version
@@ -58,6 +58,10 @@
 
 #include "top.h"
 #include "top_nls.h"
+
+#ifndef CLOCK_BOOTTIME
+#define CLOCK_BOOTTIME CLOCK_MONOTONIC
+#endif
 
 /*######  Miscellaneous global stuff  ####################################*/
 
@@ -180,7 +184,7 @@ static int   Cap_can_goto = 0;
            The Stdout_buf is transparent to our code and regardless of whose
            buffer is used, stdout is flushed at frame end or if interactive. */
 static char  *Pseudo_screen;
-static int    Pseudo_row = PROC_XTRA;
+static int    Pseudo_row;
 static size_t Pseudo_size;
 #ifndef OFF_STDIOLBF
         // less than stdout's normal buffer but with luck mostly '\n' anyway
@@ -224,7 +228,7 @@ static int Numa_node_tot;
 static int Numa_node_sel = -1;
 
         /* Support for Graphing of the View_STATES ('t') and View_MEMORY ('m')
-           commands -- which are now both 4-way toggles */
+           commands -- which are now both multi-way toggles */
 #define GRAPH_length_max  100  // the actual bars or blocks
 #define GRAPH_length_min   10  // the actual bars or blocks
 #define GRAPH_prefix_std   25  // '.......: 100.0/100.0 100['
@@ -283,6 +287,7 @@ static struct pids_fetch *Pids_reap;        // for reap or select
 static struct stat_info *Stat_ctx;
 static struct stat_reaped *Stat_reap;
 static enum stat_item Stat_items[] = {
+   STAT_TIC_ID_CORE,
    STAT_TIC_ID,             STAT_TIC_NUMA_NODE,
    STAT_TIC_DELTA_USER,     STAT_TIC_DELTA_SYSTEM,
    STAT_TIC_DELTA_NICE,     STAT_TIC_DELTA_IDLE,
@@ -295,6 +300,7 @@ static enum stat_item Stat_items[] = {
    STAT_TIC_SUM_DELTA_TOTAL, STAT_TIC_TYPE_CORE };
 #endif
 enum Rel_statitems {
+   stat_COR_ID,
    stat_ID, stat_NU,
    stat_US, stat_SY,
    stat_NI, stat_IL,
@@ -451,13 +457,9 @@ static void bye_bye (const char *str) __attribute__((__noreturn__));
 static void bye_bye (const char *str) {
    sigset_t ss;
 
-// POSIX.1 async-signal-safe: sigfillset, sigprocmask, pthread_sigmask
+// POSIX.1 async-signal-safe: sigfillset, pthread_sigmask
    sigfillset(&ss);
-#if defined THREADED_CPU || defined THREADED_MEM || defined THREADED_TSK
    pthread_sigmask(SIG_BLOCK, &ss, NULL);
-#else
-   sigprocmask(SIG_BLOCK, &ss, NULL);
-#endif
    at_eoj();                 // restore tty in preparation for exit
 #ifdef ATEOJ_RPTSTD
 {
@@ -468,7 +470,7 @@ static void bye_bye (const char *str) {
       "\n\t   Hertz = %u (%u bytes, %u-bit time)"
       "\n\t   Stat_reap->cpus->total = %d, Stat_reap->numa->total = %d"
       "\n\t   Pids_itms_tot = %d, sizeof(struct pids_result) = %d, pids stack size = %d"
-      "\n\t   SCREENMAX = %d, ROWMINSIZ = %d, ROWMAXSIZ = %d"
+      "\n\t   SCREENMAX = %d, COLHDRSIZ = %d, ROWMINSIZ = %d, ROWMAXSIZ = %d"
       "\n\t   PACKAGE = '%s', LOCALEDIR = '%s'"
       "\n\tTerminal: %s"
       "\n\t   device = %s, ncurses = v%s"
@@ -497,7 +499,7 @@ static void bye_bye (const char *str) {
       , (unsigned)Hertz, (unsigned)sizeof(Hertz), (unsigned)sizeof(Hertz) * 8
       , Stat_reap->cpus->total, Stat_reap->numa->total
       , Pids_itms_tot, (int)sizeof(struct pids_result), (int)(sizeof(struct pids_result) * Pids_itms_tot)
-      , (int)SCREENMAX, (int)ROWMINSIZ, (int)ROWMAXSIZ
+      , (int)SCREENMAX, (int)COLHDRSIZ, (int)ROWMINSIZ, (int)ROWMAXSIZ
       , PACKAGE, LOCALEDIR
 #ifdef PRETENDNOCAP
       , "dumb"
@@ -563,12 +565,6 @@ static void bye_bye (const char *str) {
       fputs(str, stderr);
       exit(EXIT_FAILURE);
    }
-   /* this could happen when called from several places |
-      including that sig_endpgm().  thus we must use an |
-      async-signal-safe write function just in case ... |
-      (thanks: Shaohua Zhan shaohua.zhan@windriver.com) | */
-   if (Batch)
-      write(fileno(stdout), "\n", sizeof("\n") - 1);
 
    exit(EXIT_SUCCESS);
 } // end: bye_bye
@@ -595,24 +591,16 @@ static void sig_abexit (int sig) __attribute__((__noreturn__));
 static void sig_abexit (int sig) {
    sigset_t ss;
 
-// POSIX.1 async-signal-safe: sigfillset, signal, sigemptyset, sigaddset, sigprocmask, pthread_sigmask, raise
+// POSIX.1 async-signal-safe: sigfillset, signal, sigemptyset, sigaddset, pthread_sigmask, raise
    sigfillset(&ss);
-#if defined THREADED_CPU || defined THREADED_MEM || defined THREADED_TSK
    pthread_sigmask(SIG_BLOCK, &ss, NULL);
-#else
-   sigprocmask(SIG_BLOCK, &ss, NULL);
-#endif
    at_eoj();                 // restore tty in preparation for exit
    fprintf(stderr, N_fmt(EXIT_signals_fmt)
       , sig, signal_number_to_name(sig), Myname);
    signal(sig, SIG_DFL);     // allow core dumps, if applicable
    sigemptyset(&ss);
    sigaddset(&ss, sig);
-#if defined THREADED_CPU || defined THREADED_MEM || defined THREADED_TSK
    pthread_sigmask(SIG_UNBLOCK, &ss, NULL);
-#else
-   sigprocmask(SIG_UNBLOCK, &ss, NULL);
-#endif
    raise(sig);               // ( plus set proper return code )
    _exit(EXIT_FAILURE);      // if default sig action is ignore
 } // end: sig_abexit
@@ -635,27 +623,32 @@ static void sig_endpgm (int dont_care_sig) {
          *    SIGTSTP, SIGTTIN and SIGTTOU */
 static void sig_paused (int dont_care_sig) {
 // POSIX.1 async-signal-safe: tcsetattr, tcdrain, raise
-   if (-1 == tcsetattr(STDIN_FILENO, TCSAFLUSH, &Tty_original))
-      error_exit(fmtmk(N_fmt(FAIL_tty_set_fmt), strerror(errno)));
-   if (keypad_local) putp(keypad_local);
-   putp(tg2(0, Screen_rows));
-   putp(Cap_curs_norm);
+   if (!Batch) {
+      if (-1 == tcsetattr(STDIN_FILENO, TCSAFLUSH, &Tty_original))
+         error_exit(fmtmk(N_fmt(FAIL_tty_set_fmt), strerror(errno)));
+      if (keypad_local) putp(keypad_local);
+      putp(tg2(0, Screen_rows));
+      putp(Cap_curs_norm);
 #ifndef RMAN_IGNORED
-   putp(Cap_smam);
+      putp(Cap_smam);
 #endif
-   // tcdrain(STDOUT_FILENO) was not reliable prior to ncurses-5.9.20121017,
-   // so we'll risk POSIX's wrath with good ol' fflush, lest 'Stopped' gets
-   // co-mingled with our most recent output...
-   fflush(stdout);
+      // tcdrain(STDOUT_FILENO) was not reliable prior to ncurses-5.9.20121017,
+      // so we'll risk POSIX's wrath with good ol' fflush, lest 'Stopped' gets
+      // co-mingled with our most recent output...
+      fflush(stdout);
+   }
    raise(SIGSTOP);
+
    // later, after SIGCONT...
-   if (-1 == tcsetattr(STDIN_FILENO, TCSAFLUSH, &Tty_raw))
-      error_exit(fmtmk(N_fmt(FAIL_tty_set_fmt), strerror(errno)));
+   if (!Batch) {
+      if (-1 == tcsetattr(STDIN_FILENO, TCSAFLUSH, &Tty_raw))
+         error_exit(fmtmk(N_fmt(FAIL_tty_set_fmt), strerror(errno)));
 #ifndef RMAN_IGNORED
-   putp(Cap_rmam);
+      putp(Cap_rmam);
 #endif
-   if (keypad_xmit) putp(keypad_xmit);
-   putp(Cursor_state);
+      if (keypad_xmit) putp(keypad_xmit);
+      putp(Cursor_state);
+   }
    Frames_signal = BREAK_sig;
    (void)dont_care_sig;
 } // end: sig_paused
@@ -1025,7 +1018,8 @@ static void show_special (int interact, const char *glob) {
      ( this function is called only with a glob under top's )
      ( control and never containing any 'raw/binary' chars! ) */
    char tmp[LRGBUFSIZ], lin[LRGBUFSIZ], row[ROWMINSIZ];
-   char *rp, *lin_end, *sub_beg, *sub_end;
+   char *rp, *sub_beg, *sub_end;
+   const char *lin_end;
    int room;
 
    // handle multiple lines passed in a bunch
@@ -1646,7 +1640,7 @@ static inline const char *make_chr (const char ch, int width, int justr) {
 
         /*
          * Make and then justify an integer NOT subject to scaling,
-         * and include a visual clue should tuncation be necessary. */
+         * and include a visual clue should truncation be necessary. */
 static inline const char *make_num (long num, int width, int justr, int col, int noz) {
    static char buf[SMLBUFSIZ];
 
@@ -1668,7 +1662,7 @@ end_justifies:
 
         /*
          * Make and then justify a character string,
-         * and include a visual clue should tuncation be necessary. */
+         * and include a visual clue should truncation be necessary. */
 static inline const char *make_str (const char *str, int width, int justr, int col) {
    static char buf[SCREENMAX];
 
@@ -1685,7 +1679,7 @@ static inline const char *make_str (const char *str, int width, int justr, int c
 
         /*
          * Make and then justify a potentially multi-byte character string,
-         * and include a visual clue should tuncation be necessary. */
+         * and include a visual clue should truncation be necessary. */
 static inline const char *make_str_utf8 (const char *str, int width, int justr, int col) {
    static char buf[SCREENMAX];
    int delta = utf8_delta(str);
@@ -1875,17 +1869,20 @@ static const char *scale_tics (TIC_t tics, int width, int justr, int target) {
             if (width >= snprintf(buf, sizeof(buf), "%lu:%02lu.%02lu", mins, secs % 60, cent))
                goto end_justifies;
          }
-      case TICS_AS_MINS:                        // fall through
+      // fall through
+      case TICS_AS_MINS:
          if (mins < mmLIMIT + 1) {
             if (width >= snprintf(buf, sizeof(buf), "%lu:%02lu", mins, secs % 60))
                goto end_justifies;
          }
-      case TICS_AS_HOUR:                        // fall through
+      // fall through
+      case TICS_AS_HOUR:
          if (hour < hhLIMIT + 1) {
             if (width >= snprintf(buf, sizeof(buf), "%lu,%02lu", hour, mins % 60))
                goto end_justifies;
          }
-      case TICS_AS_DAY1:                        // fall through
+      // fall through
+      case TICS_AS_DAY1:
          if (days < ddLIMIT + 1) {
             if (width >= snprintf(buf, sizeof(buf), DD "+" HH, days, hour % 24))
                goto end_justifies;
@@ -1893,21 +1890,24 @@ static const char *scale_tics (TIC_t tics, int width, int justr, int target) {
             if (width >= snprintf(buf, sizeof(buf), DD "+%lu", days, hour % 24))
                goto end_justifies;
 #endif
-      case TICS_AS_DAY2:                        // fall through
+      case TICS_AS_DAY2:
             if (width >= snprintf(buf, sizeof(buf), DD, days))
                goto end_justifies;
          }
-      case TICS_AS_WEEK:                        // fall through
+      // fall through
+      case TICS_AS_WEEK:
          if (width >= snprintf(buf, sizeof(buf), WW "+" DD, week, days % 7))
             goto end_justifies;
 #ifdef SCALE_POSTFX
          if (width >= snprintf(buf, sizeof(buf), WW "+%lu", week, days % 7))
             goto end_justifies;
 #endif
-      case TICS_AS_LAST:                        // fall through
+      // fall through
+      case TICS_AS_LAST:
          if (width >= snprintf(buf, sizeof(buf), WW, week))
             goto end_justifies;
-      default:                                  // fall through
+      // fall through
+      default:
          break;
    }
  #undef mmLIMIT
@@ -2745,13 +2745,14 @@ static void zap_fieldstab (void) {
         /*
          * This guy's responsible for interfacing with the library <stat> API
          * and reaping all cpu or numa node tics.
-         * ( his task is now embarassingly small under the new api ) */
+         * ( his task is now embarrassingly small under the new api ) */
 static void *cpus_refresh (void *unused) {
    enum stat_reap_type which;
 
    do {
 #ifdef THREADED_CPU
-      sem_wait(&Semaphore_cpus_beg);
+      while (sem_wait(&Semaphore_cpus_beg) == -1 && errno == EINTR)
+         ;
 #endif
       which = STAT_REAP_CPUS_ONLY;
       if (CHKw(Curwin, View_CPUNOD))
@@ -2792,25 +2793,15 @@ static void *cpus_refresh (void *unused) {
 
 
         /*
-         * This serves as our interface to the memory portion of libprocps.
-         * The sampling frequency is reduced in order to minimize overhead. */
+         * This serves as our interface to the memory portion of libproc. */
 static void *memory_refresh (void *unused) {
-   static time_t sav_secs;
-   time_t cur_secs;
-
    do {
 #ifdef THREADED_MEM
-      sem_wait(&Semaphore_memory_beg);
+      while (sem_wait(&Semaphore_memory_beg) == -1 && errno == EINTR)
+         ;
 #endif
-      if (Frames_signal)
-         sav_secs = 0;
-      cur_secs = time(NULL);
-
-      if (3 <= cur_secs - sav_secs) {
-         if (!(Mem_stack = procps_meminfo_select(Mem_ctx, Mem_items, MAXTBL(Mem_items))))
-            error_exit(fmtmk(N_fmt(LIB_errormem_fmt), __LINE__, strerror(errno)));
-         sav_secs = cur_secs;
-      }
+      if (!(Mem_stack = procps_meminfo_select(Mem_ctx, Mem_items, MAXTBL(Mem_items))))
+         error_exit(fmtmk(N_fmt(LIB_errormem_fmt), __LINE__, strerror(errno)));
 #ifdef THREADED_MEM
       sem_post(&Semaphore_memory_end);
    } while (1);
@@ -2824,7 +2815,7 @@ static void *memory_refresh (void *unused) {
 
         /*
          * This guy's responsible for interfacing with the library <pids> API
-         * then refreshing the WIN_t ptr arrays, growing them as appropirate. */
+         * then refreshing the WIN_t ptr arrays, growing them as appropriate. */
 static void *tasks_refresh (void *unused) {
  #define nALIGN(n,m) (((n + m - 1) / m) * m)     // unconditionally align
  #define nALGN2(n,m) ((n + m - 1) & ~(m - 1))    // with power of 2 align
@@ -2838,7 +2829,8 @@ static void *tasks_refresh (void *unused) {
 
    do {
 #ifdef THREADED_TSK
-      sem_wait(&Semaphore_tasks_beg);
+      while (sem_wait(&Semaphore_tasks_beg) == -1 && errno == EINTR)
+         ;
 #endif
       if (0 != clock_gettime(CLOCK_BOOTTIME, &ts))
          Frame_etscale = 0;
@@ -2883,6 +2875,21 @@ static void *tasks_refresh (void *unused) {
  #undef nALGN2
  #undef n_reap
 } // end: tasks_refresh
+
+
+        /*
+         * This guy is available to effectively force a task priming read then
+         * wait LIB_USLEEP to avoid delta value distortions in the next frame. */
+static void usleep_refresh (void) {
+#ifdef THREADED_TSK
+   sem_post(&Semaphore_tasks_beg);
+   while (sem_wait(&Semaphore_tasks_end) == -1 && errno == EINTR)
+      ;
+#else
+   tasks_refresh(NULL);
+#endif
+   usleep(LIB_USLEEP);
+} // end: usleep_refresh
 
 /*######  Inspect Other Output  ##########################################*/
 
@@ -3696,8 +3703,8 @@ static void before (char *me) {
       behavior but we can't exploit that since we don't follow a normal
       ld route to symbol resolution (we use that dlopen() guy instead)! */
    Stderr_save = dup(fileno(stderr));
-   if (-1 < Stderr_save && freopen("/dev/null", "w", stderr))
-      ;                           // avoid -Wunused-result
+   if (-1 < Stderr_save)
+      freopen("/dev/null", "w", stderr);
 #endif
 
    // establish some cpu particulars
@@ -3737,13 +3744,12 @@ static void before (char *me) {
       error_exit(fmtmk(N_fmt(LIB_errorpid_fmt), __LINE__, strerror(-rc)));
 
 #if defined THREADED_CPU || defined THREADED_MEM || defined THREADED_TSK
-{  struct sigaction sa;
+   struct sigaction sa;
    Thread_id_main = pthread_self();
    /* in case any of our threads have been enabled, they'll inherit this mask
       with everything blocked. therefore, signals go to the main thread (us). */
    sigfillset(&sa.sa_mask);
    pthread_sigmask(SIG_BLOCK, &sa.sa_mask, NULL);
-}
 #endif
 
 #ifdef THREADED_CPU
@@ -3770,13 +3776,16 @@ static void before (char *me) {
       error_exit(fmtmk(N_fmt(X_THREADINGS_fmt), __LINE__, strerror(errno)));
    pthread_setname_np(Thread_id_tasks, "update tasks");
 #endif
+
+#if defined THREADED_CPU || defined THREADED_MEM || defined THREADED_TSK
+   // now that threads were created, re-enable signals for our main thread
+   pthread_sigmask(SIG_UNBLOCK, &sa.sa_mask, NULL);
+#endif
+
    // lastly, establish support for graphing cpus & memory
    Graph_cpus = alloc_c(sizeof(struct graph_parms));
    Graph_mems = alloc_c(sizeof(struct graph_parms));
  #undef doALL
-
-   // don't distort startup cpu(s) display ...
-   usleep(LIB_USLEEP);
 } // end: before
 
 
@@ -4008,15 +4017,33 @@ end_oops:
         /*
          * A configs_file *Helper* function responsible for reading
          * and validating a single window's portion of the rcfile */
-static int config_wins (FILE *fp, char *buf, int wix) {
+static int config_wins (FILE *fp, int wix) {
+#ifdef WINS_RCF_TBL
+ // the following sizeof includes the '\0', but we'll pretend it's the '='
+ #define mkITEM(x) MKSTR(x) "=", sizeof(MKSTR(x)), offsetof(RCW_t, x)
+   static struct {
+      const char *str;
+      unsigned len;
+      unsigned ofs;
+   } itemtab[] = {
+      { mkITEM(winflags) },     { mkITEM(sortindx) },    { mkITEM(maxtasks) },
+      { mkITEM(graph_cpus) },   { mkITEM(graph_mems) },  { mkITEM(double_up) },
+      { mkITEM(combine_cpus) }, { mkITEM(summclr) },     { mkITEM(msgsclr) },
+      { mkITEM(headclr) },      { mkITEM(taskclr) },     { mkITEM(task_xy) },
+      { mkITEM(core_types) },   { mkITEM(cores_vs_cpus), { mkITEM(swap_off) }
+   };
+   char buf2[MEDBUFSIZ], *p;
+#endif
    static const char *def_flds[] = { DEF_FORMER, JOB_FORMER, MEM_FORMER, USR_FORMER };
-   WIN_t *w =  &Winstk[wix];
+   char buf[MEDBUFSIZ];
+   WIN_t *w;
    int x;
 
+   w =  &Winstk[wix];
    if (1 != fscanf(fp, "%3s\tfieldscur=", w->rc.winname))
       return 0;
    if (Rc.id < RCF_XFORMED_ID) {
-      fscanf(fp, "%100s\n", buf );               // buf size = LRGBUFSIZ (512)
+      fscanf(fp, "%100s\n", buf );               // buffer is actually 256 big
       if (strlen(buf) >= sizeof(CVT_FORMER))     // but if we exceed max of 86
          return 0;                               // that rc file was corrupted
    } else {
@@ -4025,12 +4052,44 @@ static int config_wins (FILE *fp, char *buf, int wix) {
             break;
    }
 
-   // be tolerant of missing release 3.3.10 graph modes additions
-   if (3 > fscanf(fp, "\twinflags=%d, sortindx=%d, maxtasks=%d, graph_cpus=%d, graph_mems=%d"
-                      ", double_up=%d, combine_cpus=%d, core_types=%d\n"
-      , &w->rc.winflags, &w->rc.sortindx, &w->rc.maxtasks, &w->rc.graph_cpus, &w->rc.graph_mems
-      , &w->rc.double_up, &w->rc.combine_cpus, &w->rc.core_types))
-         return 0;
+#ifdef WINS_RCF_TBL
+   /* with 'core_types' having moved to the 2nd line of a window's variables
+      portion of the rcfile (along with 'cores_vs_cpus'), we must treat both
+      of those lines as a single glob so as to honor the older config files.
+      thus, the variables order on these two lines now is of no consequence! */
+   fgets(buf2, sizeof(buf2), fp);
+   x = strlen(buf2);
+   fgets(buf2 + x, sizeof(buf2) - x, fp);
+   for (x = 0; x < MAXTBL(itemtab); x++) {
+      if ((p = strstr(buf2, itemtab[x].str)))
+         if (1 != sscanf(p + itemtab[x].len, "%d", (int *)((void *)&w->rc + itemtab[x].ofs)))
+            return 0;
+   }
+#else
+   // be tolerant of missing release 3.3.10 graph modes additions (and relocations)
+   if (Rc.id < 'n') {
+      if (3 > fscanf(fp, "\twinflags=%d, sortindx=%d, maxtasks=%d, graph_cpus=%d, graph_mems=%d"
+                         ", double_up=%d, combine_cpus=%d, core_types=%d, cores_vs_cpus=%d\n"
+         , &w->rc.winflags, &w->rc.sortindx, &w->rc.maxtasks, &w->rc.graph_cpus, &w->rc.graph_mems
+         , &w->rc.double_up, &w->rc.combine_cpus, &w->rc.core_types, &w->rc.cores_vs_cpus))
+            return 0;
+      if (4 > fscanf(fp, "\tsummclr=%d, msgsclr=%d, headclr=%d, taskclr=%d, task_xy=%d\n"
+         , &w->rc.summclr, &w->rc.msgsclr, &w->rc.headclr, &w->rc.taskclr, &w->rc.task_xy))
+            return 0;
+   } else {
+      if (7 > fscanf(fp, "\twinflags=%d, sortindx=%d, maxtasks=%d, graph_cpus=%d, graph_mems=%d"
+                         ", double_up=%d, combine_cpus=%d\n"
+         , &w->rc.winflags, &w->rc.sortindx, &w->rc.maxtasks, &w->rc.graph_cpus, &w->rc.graph_mems
+         , &w->rc.double_up, &w->rc.combine_cpus))
+            return 0;
+      if (7 > fscanf(fp, "\tsummclr=%d, msgsclr=%d, headclr=%d, taskclr=%d, task_xy=%d"
+                         ", core_types=%d, cores_vs_cpus=%d, swap_off=%d\n"
+         , &w->rc.summclr, &w->rc.msgsclr, &w->rc.headclr, &w->rc.taskclr, &w->rc.task_xy
+         , &w->rc.core_types, &w->rc.cores_vs_cpus, &w->rc.swap_off))
+            return 0;
+   }
+#endif
+
    if (w->rc.sortindx < 0 || w->rc.sortindx >= EU_MAXPFLGS)
       return 0;
    if (w->rc.maxtasks < 0)
@@ -4046,11 +4105,11 @@ static int config_wins (FILE *fp, char *buf, int wix) {
       return 0;
    if (w->rc.core_types < 0 || w->rc.core_types > E_CORES_ONLY)
       return 0;
+   if (w->rc.cores_vs_cpus < 0 || w->rc.cores_vs_cpus > 1)
+      return 0;
+   if (w->rc.swap_off < 0 || w->rc.swap_off > 2)
+      return 0;
 
-   // 4 colors through release 4.0.4, 5 colors after ...
-   if (4 > fscanf(fp, "\tsummclr=%d, msgsclr=%d, headclr=%d, taskclr=%d, task_xy=%d\n"
-      , &w->rc.summclr, &w->rc.msgsclr, &w->rc.headclr, &w->rc.taskclr, &w->rc.task_xy))
-         return 0;
    // would prefer to use 'max_colors', but it isn't available yet...
    if (w->rc.summclr < -1 || w->rc.summclr > 255) return 0;
    if (w->rc.msgsclr < -1 || w->rc.msgsclr > 255) return 0;
@@ -4059,35 +4118,46 @@ static int config_wins (FILE *fp, char *buf, int wix) {
    if (w->rc.task_xy < -1 || w->rc.task_xy > 255) return 0;
 
    switch (Rc.id) {
-      case 'a':                          // 3.2.8 (former procps)
+      case 'a':                          // this is release 3.2.8 (procps)
       // fall through
-      case 'f':                          // 3.3.0 thru 3.3.3 (ng)
+      case 'f':                          // releases 3.3.0 thru 3.3.3 (procps-ng)
          SETw(w, Show_JRNUMS);
       // fall through
-      case 'g':                          // from 3.3.4 thru 3.3.8
+      case 'g':                          // releases 3.3.4 thru 3.3.8
          if (Rc.id > 'a') scat(buf, RCF_PLUS_H);
       // fall through
       case 'h':                          // this is release 3.3.9
-         w->rc.graph_cpus = w->rc.graph_mems = 0;
+         /* the following simple assignmentas have been commented out
+            since that 'Rc' RCF_t has already done that, effectively.
+            ( they will now just document when they were introduced ) */
+//       w->rc.graph_cpus = w->rc.graph_mems = 0;
          // these next 2 are really global, but best documented here
-         Rc.summ_mscale = Rc.task_mscale = SK_Kb;
+//       Rc.summ_mscale = SK_Gb;
+//       Rc.task_mscale = SK_Mb;
       // fall through
       case 'i':                          // from 3.3.10 thru 3.3.16
          if (Rc.id > 'a') scat(buf, RCF_PLUS_J);
-         w->rc.double_up = w->rc.combine_cpus = 0;
+//       w->rc.double_up = w->rc.combine_cpus = 0;
       // fall through
       case 'j':                          // this is release 3.3.17
          if (cfg_xform(w, buf, def_flds[wix]))
             return 0;
-         Rc.tics_scaled = 0;
+//       Rc.tics_scaled = 0;                added in 4.0.0
+//       w->rc.core_types = 0;              added in 4.0.1
       // fall through
       case 'k':                          // releases 4.0.1 thru 4.0.4
       // fall through                       ( transitioned to integer )
       case 'l':                          // no release, development only
-         w->rc.task_xy = w->rc.taskclr;
+//       w->rc.task_xy = w->rc.taskclr;     added in 4.0.5
       // fall through
-      case 'm':                          // current RCF_VERSION_ID
-      // fall through                       ( added rc.task_xy )
+      case 'm':                          // this is release 4.0.5
+//       w->rc.cores_vs_cpus = 0;           added in 4.0.6
+      // fall through
+      case 'n':                          // this is release 4.0.7
+//       w->rc.swap_off = 0;                added in 4.0.8
+      // fall through
+      case 'o':                          // current RCF_VERSION_ID
+      // fall through
       default:
          if (mlen(w->rc.fieldscur) < EU_MAXPFLGS)
             return 0;
@@ -4104,6 +4174,9 @@ static int config_wins (FILE *fp, char *buf, int wix) {
          return 0;
    }
    return 1;
+#ifdef WINS_RCF_TBL
+ #undef mkITEM
+#endif
 } // end: config_wins
 
 
@@ -4140,7 +4213,7 @@ static const char *configs_file (FILE *fp, const char *name, float *delay) {
    *delay = (float)tmp_whole + (float)tmp_fract / 1000;
 
    for (i = 0 ; i < GROUPSMAX; i++)
-      if (!config_wins(fp, fbuf, i))
+      if (!config_wins(fp, i))
          return fmtmk(N_fmt(RC_bad_entry_fmt), i+1, name);
 
    // any new addition(s) last, for older rcfiles compatibility...
@@ -4340,10 +4413,12 @@ static void parse_args (int argc, char **argv) {
 #endif
       switch (ch) {
          case '1':   // ensure behavior identical to run-time toggle
-            if (CHKw(Curwin, View_CPUNOD)) OFFw(Curwin, View_CPUSUM);
-            else TOGw(Curwin, View_CPUSUM);
-            OFFw(Curwin, View_CPUNOD);
             SETw(Curwin, View_STATES);
+            OFFw(Curwin, View_CPUNOD);
+            TOGw(Curwin, View_CPUSUM);
+            Curwin->rc.core_types = 0;
+            Curwin->rc.combine_cpus = 0;
+            Curwin->rc.cores_vs_cpus = 0;
             break;
          case 'A':
             if (argc > 2)
@@ -4415,6 +4490,7 @@ static void parse_args (int argc, char **argv) {
                if (Monpidsidx >= MONPIDMAX)
                   error_exit(fmtmk(N_fmt(LIMIT_exceed_fmt), MONPIDMAX));
                if (1 != sscanf(cp, "%d", &pid)
+               || pid < 0
                || strpbrk(cp, "+-."))
                   error_exit(fmtmk(N_fmt(BAD_mon_pids_fmt), cp));
                if (!pid) pid = getpid();
@@ -4511,6 +4587,12 @@ static void signals_set (void) {
       }
       sigaction(i, &sa, NULL);
    }
+#ifndef SIGNALS_LESS
+   /* block sigwinch if that ioa function's pselect sigmask unblocks it
+      ( eliminates a wait for the next refresh when resizing terminal ) */
+   sigaddset(&sa.sa_mask, SIGWINCH);
+   pthread_sigmask(SIG_BLOCK, &sa.sa_mask, NULL);
+#endif
 } // end: signals_set
 
 
@@ -4576,8 +4658,8 @@ static void win_names (WIN_t *q, const char *name) {
    /* note: sprintf/snprintf results are "undefined" when src==dst,
             according to C99 & POSIX.1-2001 (thanks adc) */
    if (q->rc.winname != name)
-      snprintf(q->rc.winname, sizeof(q->rc.winname), "%s", name);
-   snprintf(q->grpname, sizeof(q->grpname), "%d:%s", q->winnum, name);
+      snprintf(q->rc.winname, sizeof(q->rc.winname), "%.3s", name);
+   snprintf(q->grpname, sizeof(q->grpname), "%d:%.3s", q->winnum, name);
 } // end: win_names
 
 
@@ -4596,6 +4678,8 @@ static void win_reset (WIN_t *q) {
          q->findstr[0] = '\0';
          q->rc.combine_cpus = 0;
          q->rc.core_types = 0;
+         q->rc.cores_vs_cpus = 0;
+         q->rc.swap_off = 0;
 
          // these next guys are global, not really windows based
          Monpidsidx = 0;
@@ -5215,7 +5299,8 @@ static int bot_focus_strv (const char *hdr, const char **strv) {
  #define maxRSVD ( Screen_rows - 1 )
    static int nsav;
    char tmp[SCREENMAX], *p;
-   int i, n, x;
+   size_t n;
+   int i, x;
 
    if (hdr) {
       // we're a little careless with overhead here (it's a one time cost)
@@ -5227,7 +5312,7 @@ static int bot_focus_strv (const char *hdr, const char **strv) {
          strcpy(Bot_buf, N_txt(X_BOT_nodata_txt));
       for (nsav= 0, p = Bot_buf, x = 0; strv[nsav] != NULL; nsav++) {
          p += strlen(strv[nsav]) + 1;
-         if ((p - Bot_buf) >= sizeof(Bot_buf))
+         if ((size_t)(p - Bot_buf) >= sizeof(Bot_buf))
             break;
          x += utf8_delta(strv[nsav]);
       }
@@ -5398,7 +5483,7 @@ static void bot_item_toggle (int what, const char *head, char sep) {
          * If q->findstr is found in the designated buffer, he returns the
          * offset from the start of the buffer, otherwise he returns -1. */
 static inline int find_ofs (const WIN_t *q, const char *buf) {
-   char *fnd;
+   const char *fnd;
 
    if (q->findstr[0] && (fnd = STRSTR(buf, q->findstr)))
       return (int)(fnd - buf);
@@ -5450,7 +5535,7 @@ static void help_view (void) {
    char key = 1;
 
    putp((Cursor_state = Cap_curs_huge));
-signify_that:
+signify_main:
    putp(Cap_clr_scr);
    adj_geometry();
 
@@ -5464,17 +5549,29 @@ signify_that:
    putp(Cap_clr_eos);
    fflush(stdout);
 
-   if (Frames_signal) goto signify_that;
+   if (Frames_signal) goto signify_main;
    key = iokey(IOKEY_ONCE);
-   if (key < 1) goto signify_that;
+   if (key < 1) goto signify_main;
 
    switch (key) {
-      // these keys serve the primary help screen
       case kbd_ESC: case 'q':
          break;
-      case '?': case 'h': case 'H':
+      case '?': case 'h':
          do {
 signify_this:
+            putp(Cap_clr_scr);
+            adj_geometry();
+            show_special(1, fmtmk(N_unq(SPECIAL_help_fmt)
+               , PACKAGE_STRING));
+            putp(Cap_clr_eos);
+            fflush(stdout);
+            if (Frames_signal || (key = iokey(IOKEY_ONCE)) < 1)
+               goto signify_this;
+         } while (key != kbd_ESC && key != 'q');
+         break;
+      case 'H':
+         do {
+signify_that:
             putp(Cap_clr_scr);
             adj_geometry();
             show_special(1, fmtmk(N_unq(WINDOWS_help_fmt)
@@ -5484,13 +5581,12 @@ signify_this:
             putp(Cap_clr_eos);
             fflush(stdout);
             if (Frames_signal || (key = iokey(IOKEY_ONCE)) < 1)
-               goto signify_this;
+               goto signify_that;
             else w = win_select(key);
-         // these keys serve the secondary help screen
          } while (key != kbd_ENTER && key != kbd_ESC && key != 'q');
          break;
       default:
-         goto signify_that;
+         goto signify_main;
    }
    // signal that we just corrupted entire screen
    Frames_signal = BREAK_screen;
@@ -5581,13 +5677,15 @@ static void write_rcfile (void) {
       }
       fprintf(fp, "\n");
       fprintf(fp, "\twinflags=%d, sortindx=%d, maxtasks=%d, graph_cpus=%d, graph_mems=%d"
-                  ", double_up=%d, combine_cpus=%d, core_types=%d\n"
+                  ", double_up=%d, combine_cpus=%d\n"
          , Winstk[i].rc.winflags, Winstk[i].rc.sortindx, Winstk[i].rc.maxtasks
          , Winstk[i].rc.graph_cpus, Winstk[i].rc.graph_mems, Winstk[i].rc.double_up
-         , Winstk[i].rc.combine_cpus, Winstk[i].rc.core_types);
-      fprintf(fp, "\tsummclr=%d, msgsclr=%d, headclr=%d, taskclr=%d, task_xy=%d\n"
+         , Winstk[i].rc.combine_cpus);
+      fprintf(fp, "\tsummclr=%d, msgsclr=%d, headclr=%d, taskclr=%d, task_xy=%d"
+                  ", core_types=%d, cores_vs_cpus=%d, swap_off=%d\n"
          , Winstk[i].rc.summclr, Winstk[i].rc.msgsclr
-         , Winstk[i].rc.headclr, Winstk[i].rc.taskclr, Winstk[i].rc.task_xy);
+         , Winstk[i].rc.headclr, Winstk[i].rc.taskclr, Winstk[i].rc.task_xy
+         , Winstk[i].rc.core_types, Winstk[i].rc.cores_vs_cpus, Winstk[i].rc.swap_off);
    }
 
    // any new addition(s) last, for older rcfiles compatibility...
@@ -5719,8 +5817,8 @@ static void keys_global (int ch) {
                , Thread_mode ? N_txt(ON_word_only_txt) : N_txt(OFF_one_word_txt)));
          for (i = 0 ; i < GROUPSMAX; i++)
             Winstk[i].begtask = Winstk[i].focus_pid = 0;
-         // force an extra procs refresh to avoid %cpu distortions...
-         Pseudo_row = PROC_XTRA;
+         // do an extra procs refresh to avoid %cpu distortions...
+         usleep_refresh();
          // signal that we just corrupted entire screen
          Frames_signal = BREAK_screen;
          break;
@@ -5843,6 +5941,7 @@ static void keys_global (int ch) {
 
 static void keys_summary (int ch) {
    WIN_t *w = Curwin;             // avoid gcc bloat with a local copy
+   int i;
 
    if (Restrict_some && ch != 'C') {
       show_msg(N_txt(X_RESTRICTED_txt));
@@ -5850,33 +5949,54 @@ static void keys_summary (int ch) {
    }
    switch (ch) {
       case '!':
-         if (CHKw(w, View_CPUSUM) || CHKw(w, View_CPUNOD))
-            show_msg(N_txt(XTRA_modebad_txt));
-         else {
-            if (!w->rc.combine_cpus) w->rc.combine_cpus = 2;
-            else w->rc.combine_cpus *= 2;
-            if (w->rc.combine_cpus >= Cpu_cnt) w->rc.combine_cpus = 0;
-            w->rc.core_types = 0;
+         SETw(w, View_STATES);
+         OFFw(w, View_CPUSUM | View_CPUNOD);
+         if (!w->rc.combine_cpus) w->rc.combine_cpus = 2;
+         else w->rc.combine_cpus *= 2;
+         if (w->rc.combine_cpus >= Cpu_cnt) w->rc.combine_cpus = 0;
+         w->rc.core_types = 0;
+         w->rc.cores_vs_cpus = 0;
+         break;
+      case '^':
+#ifndef PRETEND48CPU
+         for (i = 0; i < Cpu_cnt; i++) {
+            // careful, -1 is from the library and -2 is used by sum_versus() ...
+            if (Stat_reap->cpus->stacks[i]->head[stat_COR_ID].result.s_int == -1) {
+               show_msg(N_txt(CORE_unavail_txt));
+               return;
+            }
          }
+         SETw(w, View_STATES);
+         OFFw(w, View_CPUSUM | View_CPUNOD);
+         w->rc.combine_cpus = 0;
+         w->rc.core_types = 0;
+         if (!w->rc.cores_vs_cpus) w->rc.cores_vs_cpus = 1;
+         else w->rc.cores_vs_cpus = 0;
+#else
+         show_msg(N_txt(CORE_unavail_txt));
+#endif
          break;
       case '1':
-         if (CHKw(w, View_CPUNOD)) OFFw(w, View_CPUSUM);
-         else TOGw(w, View_CPUSUM);
-         OFFw(w, View_CPUNOD);
          SETw(w, View_STATES);
-         w->rc.double_up = 0;
+         OFFw(w, View_CPUNOD);
+         TOGw(w, View_CPUSUM);
+         if (CHKw(w, View_CPUSUM)) w->rc.double_up = 0;
          w->rc.core_types = 0;
+         w->rc.combine_cpus = 0;
+         w->rc.cores_vs_cpus = 0;
          break;
       case '2':
          if (!Numa_node_tot)
             show_msg(N_txt(NUMA_nodenot_txt));
          else {
+            SETw(w, View_STATES);
             if (Numa_node_sel < 0) TOGw(w, View_CPUNOD);
             if (!CHKw(w, View_CPUNOD)) SETw(w, View_CPUSUM);
-            SETw(w, View_STATES);
             Numa_node_sel = -1;
             w->rc.double_up = 0;
             w->rc.core_types = 0;
+            w->rc.combine_cpus = 0;
+            w->rc.cores_vs_cpus = 0;
          }
          break;
       case '3':
@@ -5886,11 +6006,13 @@ static void keys_summary (int ch) {
             int num = get_int(fmtmk(N_fmt(NUMA_nodeget_fmt), Numa_node_tot -1));
             if (num > GET_NUM_NOT) {
                if (num >= 0 && num < Numa_node_tot) {
-                  Numa_node_sel = num;
-                  SETw(w, View_CPUNOD | View_STATES);
+                  SETw(w, View_STATES | View_CPUNOD);
                   OFFw(w, View_CPUSUM);
+                  Numa_node_sel = num;
                   w->rc.double_up = 0;
                   w->rc.core_types = 0;
+                  w->rc.combine_cpus = 0;
+                  w->rc.cores_vs_cpus = 0;
                } else
                   show_msg(N_txt(NUMA_nodebad_txt));
             }
@@ -5908,20 +6030,21 @@ static void keys_summary (int ch) {
          break;
 #ifndef CORE_TYPE_NO
       case '5':
-         if (!CHKw(w, View_STATES)
-         || ((CHKw(w, View_CPUSUM | View_CPUNOD))
-         || ((w->rc.combine_cpus))))
-            show_msg(N_txt(XTRA_modebad_txt));
-         else {
-            int scanned;
-            for (scanned = 0; scanned < Cpu_cnt; scanned++)
-               if (CPU_VAL(stat_COR_TYP, scanned) == E_CORE)
-                  break;
-            if (scanned < Cpu_cnt) {
-               w->rc.core_types += 1;
-               if (w->rc.core_types > E_CORES_ONLY)
-                  w->rc.core_types = 0;
-           } else w->rc.core_types = 0;
+         for (i = 0; i < Cpu_cnt; i++) {
+            if (CPU_VAL(stat_COR_TYP, i) == E_CORE)
+               break;
+         }
+         if (i < Cpu_cnt) {
+            SETw(w, View_STATES);
+            OFFw(w, View_CPUSUM | View_CPUNOD);
+            w->rc.combine_cpus = 0;
+            w->rc.core_types += 1;
+            if (w->rc.core_types > E_CORES_ONLY)
+               w->rc.core_types = 0;
+            w->rc.cores_vs_cpus = 0;
+         } else {
+             w->rc.core_types = 0;
+             show_msg(N_txt(CORE_type_no_txt));
          }
          break;
 #endif
@@ -5936,7 +6059,12 @@ static void keys_summary (int ch) {
             SETw(w, View_MEMORY);
          else if (++w->rc.graph_mems > 2) {
             w->rc.graph_mems = 0;
-            OFFw(w, View_MEMORY);
+            if (++w->rc.swap_off > 1)
+               OFFw(w, View_MEMORY);
+            else
+               w->rc.graph_mems = 2;
+            if (w->rc.swap_off > 2)
+               w->rc.swap_off = 0;
          }
          break;
       case 't':
@@ -6512,6 +6640,57 @@ static int sum_unify (struct stat_stack *this, int nobuf) {
    return 0;
  #undef rSv
 } // end: sum_unify
+
+
+        /*
+         * Cpu *Helper* function that will consolidate threads as a cpu core |
+         * in our effort to reduce the total number of processors displayed. | */
+static int sum_versus (void) {
+ // a stat_COR_ID of -1 is from the library so we'll use -2 to denote 'ignore'
+ #define gotTHIS -2
+  // a tailored 'results stack value' extractor macro that allows assignment
+ #define rXv(E,T,X)  Stat_reap->cpus->stacks[X]->head[E].result.T
+   static struct stat_result stack[MAXTBL(Stat_items)];
+   static struct stat_stack core = { &stack[0] };
+   int a_core, found, i, j, n;
+   char pfx[16];
+
+   n = found = 0;
+   for (i = 0; i < Cpu_cnt; i++) {
+      if (rXv(stat_COR_ID, s_int, i) == gotTHIS)
+         continue;
+      a_core = rXv(stat_COR_ID, s_int, i);
+      memset(&stack, 0, sizeof(stack));
+      for (j = i; j < Cpu_cnt; j++) {
+         if (a_core == rXv(stat_COR_ID, s_int, j)) {
+            stack[stat_US].result.sl_int += rXv(stat_US, sl_int, j);
+            stack[stat_SY].result.sl_int += rXv(stat_SY, sl_int, j);
+            stack[stat_NI].result.sl_int += rXv(stat_NI, sl_int, j);
+            stack[stat_IL].result.sl_int += rXv(stat_IL, sl_int, j);
+            stack[stat_IO].result.sl_int += rXv(stat_IO, sl_int, j);
+            stack[stat_IR].result.sl_int += rXv(stat_IR, sl_int, j);
+            stack[stat_SI].result.sl_int += rXv(stat_SI, sl_int, j);
+            stack[stat_ST].result.sl_int += rXv(stat_ST, sl_int, j);
+            stack[stat_SUM_USR].result.sl_int += rXv(stat_SUM_USR, sl_int, j);
+            stack[stat_SUM_SYS].result.sl_int += rXv(stat_SUM_SYS, sl_int, j);
+            stack[stat_SUM_TOT].result.sl_int += rXv(stat_SUM_TOT, sl_int, j);
+
+            rXv(stat_COR_ID, s_int, j) = gotTHIS;
+            found = 1;
+         }
+      }
+      if (found) {
+         snprintf(pfx, sizeof(pfx), N_fmt(WORD_core_vs_fmt), a_core);
+         n += sum_tics(&core, pfx, (i+1 >= Cpu_cnt));
+         if (Msg_row + n + 1 >= SCREEN_ROWS - 1)
+            break;
+         found = 0;
+      }
+   }
+   return n;
+ #undef rXv
+ #undef gotTHIS
+} // end: sum_versus
 
 /*######  Secondary summary display support (summary_show helpers)  ######*/
 
@@ -6592,6 +6771,8 @@ numa_oops:
             Msg_row += sum_unify(Stat_reap->cpus->stacks[i], (i+1 >= Cpu_cnt));
             if (noMAS) break;
          }
+      } else if (Curwin->rc.cores_vs_cpus) {
+         Msg_row += sum_versus();
       } else {
          for (i = 0; i < Cpu_cnt; i++) {
 #ifndef CORE_TYPE_NO
@@ -6634,10 +6815,11 @@ static void do_memory (void) {
  #define mkM(x) (float) x / scT(div)
  #define prT(b,z) { if (9 < snprintf(b, 10, scT(fmts), z)) b[8] = '+'; }
 #ifdef TOG4_MEM_1UP
- #define mem2UP 1
+ #define mem1UP 1
 #else
- #define mem2UP 0
+ #define mem1UP 0
 #endif
+ #define swpOFF  (Curwin->rc.swap_off > 0)
    static struct {
       float div;
       const char *fmts;
@@ -6702,48 +6884,52 @@ static void do_memory (void) {
             , scT(label), N_txt(WORD_abv_mem_txt), rx->pcnt_tot, bfT(0), rx->graph);
       }
 #endif
-      Msg_row += sum_see(row, mem2UP);
+      Msg_row += sum_see(row, mem1UP | swpOFF);
 
-      Graph_mems->total = MEM_VAL(swp_TOT);
-      Graph_mems->part1 = 0;
-      Graph_mems->part2 = MEM_VAL(swp_USE);
-      rx = sum_rx(Graph_mems);
+      if (Curwin->rc.swap_off == 0) {
+         Graph_mems->total = MEM_VAL(swp_TOT);
+         Graph_mems->part1 = 0;
+         Graph_mems->part2 = MEM_VAL(swp_USE);
+         rx = sum_rx(Graph_mems);
 #ifdef TOG4_MEM_1UP
-      prT(bfT(1), mkM(MEM_VAL(swp_TOT)));
-      snprintf(row, sizeof(row), "%s %s:~3%#5.1f~2/%-9.9s~3%s"
-         , scT(label), N_txt(WORD_abv_swp_txt), rx->pcnt_two, bfT(1), rx->graph);
-#else
-      if (Curwin->rc.double_up > 1)
-         snprintf(row, sizeof(row), "%s %s~3%3.0f%s"
-            , scT(label), N_txt(WORD_abv_swp_txt), rx->pcnt_two, rx->graph);
-      else {
          prT(bfT(1), mkM(MEM_VAL(swp_TOT)));
          snprintf(row, sizeof(row), "%s %s:~3%#5.1f~2/%-9.9s~3%s"
             , scT(label), N_txt(WORD_abv_swp_txt), rx->pcnt_two, bfT(1), rx->graph);
-      }
+#else
+         if (Curwin->rc.double_up > 1)
+            snprintf(row, sizeof(row), "%s %s~3%3.0f%s"
+               , scT(label), N_txt(WORD_abv_swp_txt), rx->pcnt_two, rx->graph);
+         else {
+            prT(bfT(1), mkM(MEM_VAL(swp_TOT)));
+            snprintf(row, sizeof(row), "%s %s:~3%#5.1f~2/%-9.9s~3%s"
+               , scT(label), N_txt(WORD_abv_swp_txt), rx->pcnt_two, bfT(1), rx->graph);
+         }
 #endif
-      Msg_row += sum_see(row, 1);
+         Msg_row += sum_see(row, 1);
+      }
 
    } else {
-      prT(bfT(0), mkM(MEM_VAL(mem_TOT))); prT(bfT(1), mkM(MEM_VAL(mem_FRE)));
-      prT(bfT(2), mkM(MEM_VAL(mem_USE))); prT(bfT(3), mkM(my_qued));
-      prT(bfT(4), mkM(MEM_VAL(swp_TOT))); prT(bfT(5), mkM(MEM_VAL(swp_FRE)));
-      prT(bfT(6), mkM(MEM_VAL(swp_USE))); prT(bfT(7), mkM(MEM_VAL(mem_AVL)));
-
+      prT(bfT(0), mkM(MEM_VAL(mem_TOT))); prT(bfT(1), mkM(MEM_VAL(mem_USE)));
+      prT(bfT(2), mkM(MEM_VAL(mem_AVL))); prT(bfT(3), mkM(my_qued));
       snprintf(row, sizeof(row), N_unq(MEMORY_line1_fmt)
          , scT(label), N_txt(WORD_abv_mem_txt), bfT(0), bfT(1), bfT(2), bfT(3));
-      Msg_row += sum_see(row, mem2UP);
+      Msg_row += sum_see(row, mem1UP | swpOFF);
 
-      snprintf(row, sizeof(row), N_unq(MEMORY_line2_fmt)
-         , scT(label), N_txt(WORD_abv_swp_txt), bfT(4), bfT(5), bfT(6), bfT(7)
-         , N_txt(WORD_abv_mem_txt));
-      Msg_row += sum_see(row, 1);
+      if (Curwin->rc.swap_off == 0) {
+         prT(bfT(4), mkM(MEM_VAL(swp_TOT))); prT(bfT(5), mkM(MEM_VAL(swp_USE)));
+         prT(bfT(6), mkM(MEM_VAL(swp_FRE))); prT(bfT(7), mkM(MEM_VAL(mem_FRE)));
+         snprintf(row, sizeof(row), N_unq(MEMORY_line2_fmt)
+            , scT(label), N_txt(WORD_abv_swp_txt), bfT(4), bfT(5), bfT(6), bfT(7)
+            , N_txt(WORD_abv_mem_txt));
+         Msg_row += sum_see(row, 1);
+      }
    }
  #undef bfT
  #undef scT
  #undef mkM
  #undef prT
- #undef mem2UP
+ #undef mem1UP
+ #undef swpOFF
 } // end: do_memory
 
 /*######  Main Screen routines  ##########################################*/
@@ -6764,9 +6950,9 @@ static void do_key (int ch) {
          , kbd_CtrlE, kbd_CtrlR, kbd_ENTER, kbd_SPACE, '\0' } },
       { keys_summary,
  #ifdef CORE_TYPE_NO
-         { '!', '1', '2', '3', '4', 'C', 'l', 'm', 't', '\0' } },
+         { '!', '^', '1', '2', '3', '4', 'C', 'l', 'm', 't', '\0' } },
  #else
-         { '!', '1', '2', '3', '4', '5', 'C', 'l', 'm', 't', '\0' } },
+         { '!', '^', '1', '2', '3', '4', '5', 'C', 'l', 'm', 't', '\0' } },
  #endif
       { keys_task,
          { '#', '<', '>', 'b', 'c', 'F', 'i', 'J', 'j', 'n', 'O', 'o'
@@ -6847,7 +7033,8 @@ static void summary_show (void) {
 
    if (Restrict_some) {
 #ifdef THREADED_TSK
-      sem_wait(&Semaphore_tasks_end);
+      while (sem_wait(&Semaphore_tasks_end) == -1 && errno == EINTR)
+         ;
 #endif
       // Display Task States only
       if (isROOM(View_STATES, 1)) {
@@ -6873,10 +7060,12 @@ static void summary_show (void) {
    } // end: View_LOADAV
 
 #ifdef THREADED_CPU
-      sem_wait(&Semaphore_cpus_end);
+      while (sem_wait(&Semaphore_cpus_end) == -1 && errno == EINTR)
+         ;
 #endif
 #ifdef THREADED_TSK
-      sem_wait(&Semaphore_tasks_end);
+      while (sem_wait(&Semaphore_tasks_end) == -1 && errno == EINTR)
+         ;
 #endif
    // Display Task and Cpu(s) States
    if (isROOM(View_STATES, 2)) {
@@ -6892,7 +7081,8 @@ static void summary_show (void) {
    }
 
 #ifdef THREADED_MEM
-   sem_wait(&Semaphore_memory_end);
+   while (sem_wait(&Semaphore_memory_end) == -1 && errno == EINTR)
+      ;
 #endif
    // Display Memory and Swap stats
    if (isROOM(View_MEMORY, 2)) {
@@ -7388,18 +7578,7 @@ static void frame_make (void) {
 #endif
    }
 
-   // whoa either first time or thread/task mode change, (re)prime the pump...
-   if (Pseudo_row == PROC_XTRA) {
-      usleep(LIB_USLEEP);
-#ifdef THREADED_TSK
-      sem_wait(&Semaphore_tasks_end);
-      sem_post(&Semaphore_tasks_beg);
-#else
-      tasks_refresh(NULL);
-#endif
-      putp(Cap_clr_scr);
-   } else
-      putp(Batch ? "\n\n" : Cap_home);
+   if (!Batch) putp(Cap_home);
 
    Tree_idx = Pseudo_row = Msg_row = scrlins = 0;
    summary_show();
@@ -7423,18 +7602,21 @@ static void frame_make (void) {
       }
    }
 
-   /* clear to end-of-screen - critical if last window is 'idleps off'
-      (main loop must iterate such that we're always called before sleep) */
-   if (!Batch && scrlins < Max_lines) {
-      if (!BOT_PRESENT)
-         putp(Cap_nl_clreos);
-      else {
-         for (i = scrlins + Msg_row + 1; i < SCREEN_ROWS; i++) {
-            putp(tg2(0, i));
-            putp(Cap_clr_eol);
+   if (Batch) putp("\n\n");
+   else {
+      /* clear to end-of-screen - critical if last window is 'idleps off'
+         (main loop must iterate such that we're always called before sleep) */
+      if (scrlins < Max_lines) {
+         if (!BOT_PRESENT)
+            putp(Cap_nl_clreos);
+         else {
+            for (i = scrlins + Msg_row + 1; i < SCREEN_ROWS; i++) {
+               putp(tg2(0, i));
+               putp(Cap_clr_eol);
+            }
          }
+         PSU_CLREOS(Pseudo_row);
       }
-      PSU_CLREOS(Pseudo_row);
    }
 
    if (CHKw(w, View_SCROLL) && VIZISw(Curwin)) show_scroll();
@@ -7459,6 +7641,7 @@ int main (int argc, char *argv[]) {
    whack_terminal();                    //                 > more stuff. <
    wins_stage_2();                      //                 as bottom slice
                                         //                 +-------------+
+   usleep_refresh();
 
    for (;;) {
       struct timespec ts;

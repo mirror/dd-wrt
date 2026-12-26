@@ -303,17 +303,15 @@ static void simple_spew(void){
       pidlist[i] = selection_list->u[selection_list->n-i-1].pid;
     which = (thread_flags & (TF_loose_tasks|TF_show_task))
       ? PIDS_SELECT_PID_THREADS : PIDS_SELECT_PID;
-    pidread = procps_pids_select(Pids_info, pidlist, selection_list->n, which);
+    if ((pidread = procps_pids_select(Pids_info, pidlist, selection_list->n, which)) == NULL)
+        err(EXIT_FAILURE, _("Fatal library error, unable to select pids"));
     free(pidlist);
   } else {
     enum pids_fetch_type which;
     which = (thread_flags & (TF_loose_tasks|TF_show_task))
       ? PIDS_FETCH_THREADS_TOO : PIDS_FETCH_TASKS_ONLY;
-    pidread = procps_pids_reap(Pids_info, which);
-  }
-  if (!pidread) {
-    fprintf(stderr, _("fatal library error, reap\n"));
-    exit(EXIT_FAILURE);
+    if ((pidread = procps_pids_reap(Pids_info, which)) == NULL)
+        err(EXIT_FAILURE, _("Fatal library error, unable to reap pids"));
   }
 
   switch(thread_flags & (TF_show_proc|TF_loose_tasks|TF_show_task)){
@@ -497,8 +495,11 @@ static void fancy_spew(void){
   if (n) {
     if(forest_type) prep_forest_sort();
     while(sort_list) {
+      sort_node *prev;
       procps_pids_sort(Pids_info, processes, n, sort_list->sr, sort_list->reverse);
+      prev = sort_list;
       sort_list = sort_list->next;
+      free(prev);
     }
     if(forest_type) show_forest(n);
     else show_proc_array(n);
@@ -639,6 +640,9 @@ static void finalize_stacks (void)
     s_node = s_node->next;
   }
 
+  // might be needed in 'pr_cmd_or_cmdline' (output.c) ...
+  if (bsd_e_option) chkREL(ENVIRON);
+
   procps_pids_reset(Pids_info, Pids_items, Pids_index);
 }
 
@@ -677,6 +681,7 @@ int main(int argc, char *argv[]){
     case SIGSTOP:  /* can not catch */
     case SIGWINCH: /* don't care if window size changes */
     case SIGURG:   /* Urgent condition on socket (4.2BSD) */
+    case SIGCHLD:  /* child process status changes aren't harmful */
       ;
     }
   } while (0);

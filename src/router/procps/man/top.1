@@ -1,7 +1,7 @@
 .ig
 . manual page for NEW and IMPROVED linux top
 .
-. Copyright (c) 2002-2025 Jim Warner <james.warner@comcast.net
+. Copyright (c) 2002-2026 Jim Warner <james.warner@comcast.net
 .
 . This file may be copied under the terms of the GNU Public License.
 ..
@@ -36,7 +36,8 @@
 .ds NT \fBNote\fR:
 .ds PU CPU
 .ds Pu cpu
-.ds SA summary area
+.ds SA Summary Area
+.ds Sa summary area
 .ds TA task area
 .ds TD task display
 .ds TT \fBprocesses\fR or \fBthreads\fR
@@ -45,7 +46,7 @@
 \#                           - the max screen width limit
 .ds WX 512
 \#                           - the header width w/ all fields
-.ds WF approximately 250
+.ds WF approximately 580
 \#                           - pid monitoring limit
 \#                      Xref's that depend on/mention other stuff --------
 .ds Xa see
@@ -59,7 +60,7 @@ memory statistics and data for other users requires root privileges
 .
 .\" Document /////////////////////////////////////////////////////////////
 .\" ----------------------------------------------------------------------
-.TH TOP 1 2025-01-01 procps-ng
+.TH TOP 1 2026-09-01 procps-ng
 .\" ----------------------------------------------------------------------
 .nh
 
@@ -151,10 +152,10 @@ Alternatively, you could simply use the traditional interrupt key (^C)
 when you're done.
 
 When started for the first time, you'll be presented with these traditional
-elements on the main \*(We screen: 1) Summary Area; 2) Fields/Columns Header;
+elements on the main \*(We screen: 1) \*(SA; 2) Fields/Columns Header;
 3) Task Area.
 Each of these will be explored in the sections that follow.
-There is also an Input/Message line between the Summary Area and Columns
+There is also an Input/Message line between the \*(SA and Columns
 Header which needs no further explanation.
 
 The main \*(We screen is \fIgenerally\fR quite adaptive to changes in
@@ -183,11 +184,10 @@ Insert this command after \*(We has been suspended but before resuming it.
        reset    restore your \fBterminal settings\fR
 .fi
 
-\*(NT the width of \*(We's display will be limited to \*(WX positions.
-Displaying all fields requires \*(WF characters.
-Remaining screen width is usually allocated to any variable width columns
-currently visible.
-The variable width columns, such as COMMAND, are noted in topic
+\*(NT the width of \*(We's output will be limited to \*(WX positions.
+While not possible, displaying all fields would require \*(WF characters.
+Any remaining output width is allocated to visible variable width fields.
+Those variable width columns, such as COMMAND, are noted in topic
 3a. DESCRIPTIONS of Fields.
 Actual output width may also be influenced by the \-w switch, which is
 discussed in topic 1. COMMAND\-LINE Options.
@@ -336,7 +336,7 @@ For additional information on Secure mode \*(Xt 6d. SYSTEM Restrictions File.
 
 .TP 3
 \-\fBE\fR, \fB\-\-scale-summary-mem\fR = \fIk\fR | \fIm\fR | \fIg\fR | \fIt\fR | \fIp\fR | \fIe\fR
-Instructs \*(We to force \*(SA memory to be scaled as:
+Instructs \*(We to force \*(Sa memory to be scaled as:
 .nf
    k \- kibibytes
    m \- mebibytes
@@ -487,7 +487,7 @@ terminal at which \*(We was invoked whether or not in Batch mode.
 
 .TP 3
 \-\fB1\fR, \fB\-\-single-cpu-toggle\fR
-Starts \*(We with the last remembered Cpu States portion of the \*(SA reversed.
+Starts \*(We with the last remembered Cpu States portion of the \*(Sa reversed.
 Either all \*(Pu information will be displayed in a single line or
 each \*(Pu will be displayed separately, depending on the state of the NUMA Node
 \*(CT (\[oq]2\[cq]).
@@ -584,20 +584,20 @@ parenthesis.
 Line 1 reflects \*(MP, classified as:
 .nf
     total          ( MemTotal )
-    free           ( MemFree )
     used           ( MemTotal - MemAvailable )
+    avail          ( MemAvailable \\
     buff/cache     ( Buffers + Cached + SReclaimable )
 .fi
 
 Line 2 reflects mostly \*(MV, classified as:
 .nf
     total          ( SwapTotal )
-    free           ( SwapFree )
     used           ( SwapTotal - SwapFree )
-    avail          ( MemAvailable, which is \*(MP )
+    free           ( SwapFree )
+    free           ( MemFree, which is \*(MP )
 .fi
 
-The \fBavail\fR number on line 2 is an estimation of \*(MP available for
+The \fBavail\fR number on line 1 is an estimation of \*(MP available for
 starting new applications, without swapping.
 Unlike the \fBfree\fR field, it attempts to account for readily reclaimable
 page cache and memory slabs.
@@ -621,7 +621,7 @@ The \[oq]Mem\[cq] graph itself is divided between the non-cached portion
 of \fBused\fR and any remaining memory not otherwise accounted for by
 \fBavail\fR.
 \*(XT 4b. SUMMARY AREA Commands and the \[oq]m\[cq] command for
-additional information on that special 4-way toggle.
+additional information on that special 5-way toggle.
 
 This table may help in interpreting the scaled values displayed:
 .nf
@@ -894,7 +894,7 @@ processor (\[oq]P\[cq]).
 When -1 is displayed it means that NUMA information is not available.
 
 \*(XC \[oq]2\[cq] and \[oq]3\[cq] \*(CIs for additional NUMA provisions
-affecting the \*(SA.
+affecting the \*(Sa.
 
 .TP 4
 \fBOOMa \*(Em Out of Memory Adjustment Factor \fR
@@ -1000,9 +1000,9 @@ modified, act as a dedicated \*(MS and thus will never impact SWAP.
 
 .TP 4
 \fBRSS \*(Em Resident Memory, smaps (KiB) \fR
-Another, more precise view of process non-swapped \*(MP.
+Another view of process non-swapped \*(MP.
 It is obtained from the \[oq]smaps_rollup\[cq] file and is
-generally slightly larger than that shown for \[oq]RES\[cq].
+identical to the RES field value.
 
 \*(ZX.
 
@@ -1361,7 +1361,7 @@ depending on the context in which they are issued.
         A, B, d, E, e, g, H, h, I, k, q, r, s, W, X, Y, Z,
         ^E, ^R
   4b.\fI Summary-Area-Commands \fR
-        C, l, t, m, 1, 2, 3, 4, 5, !
+        C, l, t, m, 1, 2, 3, 4, 5, !, ^
   4c.\fI Task-Area-Commands \fR
         Appearance:  b, J, j, x, y, z
         Content:     c, F, f, O, o, S, U, u, V, v
@@ -1407,8 +1407,13 @@ There are two help levels available.
 The first will provide a reminder of all the basic \*(CIs.
 If \*(We is\fI secured\fR, that screen will be abbreviated.
 
-Typing \[oq]h\[cq] or \[oq]?\[cq] on that help screen will take you to
+Typing \[oq]h\[cq] or \[oq]?\[cq] on the primary help screen will take you to
+help for specialize keys.
+\*(XT 4d. BOTTOM WINDOW Commands for additional information.
+
+Typing \[oq]H\[cq] on the primary help screen will take you to
 help for those \*(CIs applicable to \*(AM.
+\*(XT 5. ALTERNATE-DISPLAY Provisions for additional information.
 
 .TP 7
 \ \ \ \fB=\fR\ \ :\fIExit-Display-Limits \fR
@@ -1438,7 +1443,7 @@ insight into \*(CWs and \*(FGs.
 .TP 7
 \ \ \ \fBB\fR\ \ :\fIBold-Disable/Enable\fR toggle \fR
 This command will influence use of the bold terminfo capability and
-alters\fB both\fR the \*(SA and \*(TA for the \*(CW.
+alters\fB both\fR the \*(Sa and \*(TA for the \*(CW.
 While it is intended primarily for use with dumb terminals, it can be
 applied anytime.
 
@@ -1464,8 +1469,8 @@ If at any time you wish to know the current delay time, simply ask for
 help and view the system summary on the second line.
 
 .TP 7
-\ \ \ \fBE\fR\ \ :\fIEnforce-Summary-Memory-Scale\fR in Summary Area
-With this command you can cycle through the available \*(SA memory scaling
+\ \ \ \fBE\fR\ \ :\fIEnforce-Summary-Memory-Scale\fR in \*(SA
+With this command you can cycle through the available \*(Sa memory scaling
 which ranges from KiB (kibibytes or 1,024 bytes) through EiB (exbibytes or
 1,152,921,504,606,846,976 bytes).
 
@@ -1665,7 +1670,7 @@ nor will they be shown on the level-1 help screen.
 .\" ......................................................................
 .SS 4b. SUMMARY AREA Commands
 .\" ----------------------------------------------------------------------
-The \*(SA \*(CIs are\fB always available\fR in both \*(FM and \*(AM.
+The \*(Sa \*(CIs are\fB always available\fR in both \*(FM and \*(AM.
 They affect the beginning lines of your display and will determine the
 position of messages and prompts.
 
@@ -1686,12 +1691,12 @@ when operating in \*(FM or the \*(CW name when operating in \*(AM.
 
 .TP 7
 \ \ \ \fBt\fR\ \ :\fITask/Cpu-States\fR toggle \fR
-This command affects from 2 to many \*(SA lines,
+This command affects from 2 to many \*(Sa lines,
 depending on the state of the \[oq]1\[cq],
 \[oq]2\[cq] or \[oq]3\[cq] \*(CTs and whether or not \*(We is running
 under true SMP.
 
-This portion of the \*(SA is also influenced by the \[oq]H\[cq] \*(CI
+This portion of the \*(Sa is also influenced by the \[oq]H\[cq] \*(CI
 toggle, as reflected in the total label which shows either Tasks or
 Threads.
 
@@ -1710,16 +1715,20 @@ more meaningful when individual CPUs or NUMA nodes are also displayed.
 
 .TP 7
 \ \ \ \fBm\fR\ \ :\fIMemory/Swap-Usage\fR toggle \fR
-This command affects the two \*(SA lines dealing with physical
+This command affects the two \*(Sa lines dealing with physical
 and virtual memory.
 
-This command serves as a 4-way toggle, cycling through these modes:
+This command serves as a 5-way toggle, cycling through these states:
 .nf
     1. detailed percentages by memory type
     2. abbreviated % used/total available + bar graph
     3. abbreviated % used/total available + block graph
-    4. turn off memory display
+    4. turn off the \(oqSwap\(cq line, leaving physical \(oqMem\(cq only
+    5. turn off the memory display entirely
 .fi
+
+\*(NT state #4 above will persist through a second iteration so that
+the single remaining \(oqMem\(cq line can reflect states #1-3.
 
 .TP 7
 \ \ \ \fB1\fR\ \ :\fISingle/Separate-Cpu-States\fR toggle \fR
@@ -1728,7 +1737,7 @@ shown.
 Although this toggle exists primarily to serve massively-parallel SMP
 machines, it is not restricted to solely SMP environments.
 
-When you see \[oq]%Cpu(s):\[cq] in the \*(SA,
+When you see \[oq]%Cpu(s):\[cq] in the \*(Sa,
 the \[oq]1\[cq] toggle is \*O and all \*(Pu information is gathered in a
 single line.
 Otherwise, each \*(Pu is displayed separately as:
@@ -1767,13 +1776,8 @@ way to 8, simply use the \[oq]1\[cq] \*(CT.
 
 .TP 7
 \ \ \ \fB5\fR\ \ :\fIDisplay-P-Cores-and-E-Cores\fR toggle \fR
-This \*(CT is only active when the \[oq]t\[cq] toggle is \*O and the
-\[oq]1\[cq],
-\[oq]2\[cq],
-\[oq]3\[cq] and \[oq]!\[cq] toggles are \*F,
-thus showing individual \*(PU results.
-It assumes a platform has multiple cores of two distinct types,
-either multi-threaded (P-Core) or single-threaded (E-Core).
+This \*(CT is only active when a platform has multiple cores of two
+distinct types, multi-threaded (P-Core) and single-threaded (E-Core).
 
 While normally each \*(Pu is displayed as
 \[oq]%Cpu0, %Cpu1, .\|.\|.\[cq],
@@ -1787,9 +1791,6 @@ The 2nd time, only P-Cores (%Cp\fBP\fR) will be shown.
 The 3rd time, only E-Cores (%Cp\fBE\fR) are displayed.
 When this \*(CT is struck for the 4th time, the \*(PU display
 returns to the normal \[oq]%Cpu\[cq] convention.
-
-If separate\fI performance\fR and\fI efficient\fR categories are
-not present, this \*(CT will have no effect.
 
 .TP 7
 \ \ \ \fB!\fR\ \ :\fICombine-Cpus-Mode\fR toggle \fR
@@ -1809,13 +1810,23 @@ Then the third \[oq]!\[cq] press,
 combining eight \*(Pus, shows as \[oq]0-7, 8-15, .\|.\|.\[cq],
 etc.
 
-Such progression continues until individual \*(Pus are again displayed
-and impacts both the \[oq]1\[cq] and \[oq]4\[cq] toggles
-(one or multiple columns).
+Such progression continues until individual \*(Pus are again displayed.
 Use the \[oq]=\[cq] command to exit \fBCombine Cpus\fR mode.
 
+.TP 7
+\ \ \ \fB^\fR\ \ :\fIShow-Cores-vs-Cpus\fR toggle \fR
+Modern platforms typically implement a form of Simultaneous Multithreading
+(SMT) that allows multiple threads to be executed simultaneously on a
+single physical core.
+Two threads per core is the most common.
+However, some enterprise and specialized architectures support higher
+thread counts.
+
+This \*(CT is used to display the utilization of physical \*(Pu cores
+rather than individually reported \*(Pus or threads.
+
 .PP
-\*(NT If the entire \*(SA has been toggled \*F for any window, you would
+\*(NT If the entire \*(Sa has been toggled \*F for any window, you would
 be left with just the\fB message line\fR.
 In that way, you will have maximized available task rows but (temporarily)
 sacrificed the program name in \*(FM or the \*(CW name when in \*(AM.
@@ -1856,7 +1867,7 @@ global \[oq]B\[cq] (bold enable) toggle.
 \ \ \ \fBb\fR\ \ :\fIBold/Reverse\fR toggle \fR
 This command will impact how the \[oq]x\[cq] and \[oq]y\[cq] toggles are
 displayed.
-It may also impact the \*(SA when a bar graph has been selected for
+It may also impact the \*(Sa when a bar graph has been selected for
 \*(Pu states or memory usage via the \[oq]t\[cq] or \[oq]m\[cq] toggles.
 
 .TP 7
@@ -1882,7 +1893,7 @@ The only costs will be a few additional tty escape sequences.
 \ \ \ \fBz\fR\ \ :\fIColor/Monochrome\fR toggle \fR
 Switches the \*(CW between your last used color scheme and the older form
 of black-on-white or white-on-black.
-This command will alter\fB both\fR the \*(SA and \*(TA but does not affect
+This command will alter\fB both\fR the \*(Sa and \*(TA but does not affect
 the state of the \[oq]x\[cq],
 \[oq]y\[cq] or \[oq]b\[cq] toggles.
 
@@ -2075,28 +2086,28 @@ normal \*(We monitoring continues uninterrupted.
 Keying the\fI same\fR \[oq]Ctrl\[cq] command a second time removes that
 separate window as does the \[oq]=\[cq] command.
 
-.P
-\ \ \ \fB^A\fR\ \ :\fIDisplay-Capabilities \fR         (Ctrl key + \[oq]a\[cq])
-.br
-\ \ \ \fB^G\fR\ \ :\fIDisplay-Control-Groups \fR       (Ctrl key + \[oq]g\[cq])
-.br
-\ \ \ \fB^K\fR\ \ :\fIDisplay-Cmdline \fR              (Ctrl key + \[oq]k\[cq])
-.br
-\ \ \ \fB^L\fR\ \ :\fIDisplay-Logged-Messages \fR      (Ctrl key + \[oq]l\[cq])
-.br
-\ \ \ \fB^N\fR\ \ :\fIDisplay-Environment \fR          (Ctrl key + \[oq]n\[cq])
-.br
-\ \ \ \fB^P\fR\ \ :\fIDisplay-Namesspaces \fR          (Ctrl key + \[oq]p\[cq])
-.br
-\ \ \ \fB^U\fR\ \ :\fIDisplay-Supplementary-Groups \fR (Ctrl key + \[oq]u\[cq])
-.br
+The following are applied to the 1st task displayed. The Up/Down arrow keys
+will be important in choosing a target process as is a more stable display
+like forest view or a sort on PID or a larger delay interval.
 
-Except for the Ctrl+L command, all the above keys are applied to the first
-process displayed and will show that task's full (potentially wrapped) information.
-Thus, the Up/Down \*(KAs or their aliases will be important.
+.nf
+   \fB^A\fR\ \ :\fIDisplay-Capabilities \fR         (Ctrl key + \[oq]a\[cq])
+   \fB^G\fR\ \ :\fIDisplay-Control-Groups \fR       (Ctrl key + \[oq]g\[cq])
+   \fB^K\fR\ \ :\fIDisplay-Cmdline \fR              (Ctrl key + \[oq]k\[cq])
+   \fB^N\fR\ \ :\fIDisplay-Environment \fR          (Ctrl key + \[oq]n\[cq])
+   \fB^P\fR\ \ :\fIDisplay-Namespaces \fR           (Ctrl key + \[oq]p\[cq])
+   \fB^U\fR\ \ :\fIDisplay-Supplementary-Groups \fR (Ctrl key + \[oq]u\[cq])
+.fi
 
-The \fBTab\fR key or \fBShift+Tab\fR combination can be used to highlight individual
-elements being displayed in the bottom window.
+This command is not associated with a specific task.
+Rather, up to 10 of the most recent messages issued by \*(We are recalled for review.
+
+.nf
+   \fB^L\fR\ \ :\fIDisplay-Logged-Messages \fR      (Ctrl key + \[oq]l\[cq])
+.fi
+
+The \fBTab\fR key (forward) or \fBShift+Tab\fR combination (backward) can be used to
+highlight individual elements being displayed in the bottom window.
 
 Notable among these provisions is the Ctrl+N (environment) command.
 Its output can be extensive and not easily read when line wrapped.
@@ -2109,11 +2120,6 @@ in the rcfile like the following.
 
 \*(XC \[oq]Y\[cq] \*(CI under 4a. GLOBAL Commands and topic
 6b. ADDING INSPECT Entries for additional information.
-
-Unlike the other commands, \fBCtrl+L\fR (logged messages) is not associated
-with a specific task.
-Rather, up to 10 of the most recent messages issued by \*(We are
-recalled for review.
 
 .\" ......................................................................
 .SS 4e. COLOR Mapping
@@ -2160,25 +2166,25 @@ made current as you return to the \*(We display.
 In \*(FM there is a single window represented by the entire screen.
 That single window can still be changed to display 1 of 4 different\fB field
 groups\fR (\*(Xc \[oq]g\[cq] \*(CI, repeated below).
-Each of the 4 \*(FGs has a unique separately configurable\fB \*(SA \fR
+Each of the 4 \*(FGs has a unique separately configurable\fB \*(Sa \fR
 and its own configurable\fB \*(TA\fR.
 
 In \*(AM, those 4 underlying \*(FGs can now be made visible
 simultaneously, or can be turned \*F individually at your command.
 
-The \*(SA will always exist, even if it's only the message line.
-At any given time only\fI one\fR \*(SA can be displayed.
+The \*(Sa will always exist, even if it's only the message line.
+At any given time only\fI one\fR \*(Sa can be displayed.
 However, depending on your commands, there could be from\fI zero \fR
 to\fI four\fR separate \*(TDs currently showing on the screen.
 
 .TP 3
 .B Current Window\fR:
-The \*(CW is the window associated with the \*(SA and the window to which
+The \*(CW is the window associated with the \*(Sa and the window to which
 task related commands are always directed.
 Since in \*(AM you can toggle the \*(TD \*F, some commands might be
 restricted for the \*(CW.
 
-A further complication arises when you have toggled the first \*(SA
+A further complication arises when you have toggled the first \*(Sa
 line \*F.
 With the loss of the window name (the \[oq]l\[cq] toggled line),
 you'll not easily know what window is the \*(CW.
@@ -2197,7 +2203,7 @@ yielding zero or more tasks.
 The \[oq]_\[cq] key does the same for all \*(TDs.
 In other words, it switches between the currently visible \*(TD(s) and any
 \*(TD(s) you had toggled \*F.
-If all 4 \*(TDs are currently visible, this \*(CI will leave the \*(SA
+If all 4 \*(TDs are currently visible, this \*(CI will leave the \*(Sa
 as the only display element.
 
 .TP 7
@@ -2810,7 +2816,7 @@ The value set for the following is unimportant, just its presence.
 
 .IP LIBPROC_HIDE_KERNEL
 This will prevent display of any kernel threads and exclude such processes
-from the \*(SA Tasks/Threads counts.
+from the \*(Sa Tasks/Threads counts.
 
 .\" ----------------------------------------------------------------------
 .SH 8. STUPID TRICKS Sampler

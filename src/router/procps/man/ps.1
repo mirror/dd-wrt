@@ -703,7 +703,7 @@ For example:
 .B ps jax \-\-sort=\:uid,\:\-ppid,\:+pid
 .TP
 .B \-\-signames
-Show signal masks using abbreviated signal names and expands the collumn.
+Show signal masks using abbreviated signal names and expands the column.
 If the column width cannot show all signals,
 the column will end with a plus "\fI+\fR".
 Columns with only a hyphen have no signals.
@@ -836,7 +836,15 @@ W	paging (not valid since Linux 2.6)
 X	dead (should never be seen)
 Z	T{
 defunct (\[lq]zombie\[rq]) process,
-terminated but not reaped by its parent
+terminated but not reaped by its parent.
+Also shown for a still\-running multi\-threaded process
+whose main thread has exited:
+such a process cannot be reaped until all of its threads
+have exited, and can be recognized by the
+.B l
+flag and an
+.B nlwp
+value greater than 1
 T}
 .TE
 .RE
@@ -880,8 +888,10 @@ output into the
 .BR sort (1)
 command if you want to sort the cooked values.
 .TS
-l l lw(3i).
-\fBKEY	LONG	DESCRIPTION\fR
+Lb Lb Lb
+L  L  Lx.
+Key	Long	Description
+_
 c	cmd	simple name of executable
 C	pcpu	cpu utilization
 f	flags	flags as in long format F field
@@ -921,8 +931,10 @@ The
 .B NORMAL
 codes are described in the next section.
 .TS
-l l l.
-\fBCODE	NORMAL	HEADER\fR
+Lb Lb Lb
+L  L  L .
+Code	Normal	Header
+_
 %C	pcpu	%CPU
 %G	group	GROUP
 %P	ppid	PPID
@@ -993,7 +1005,7 @@ T}
 args	COMMAND	T{
 A command with all its arguments as a string.
 Modifications to the arguments may be shown.
-The output in this column may contain spaces.
+The column contents may include spaces.
 A process marked \[lq]<defunct>\[rq] is partly dead,
 waiting to be fully destroyed by its parent.
 Sometimes the process arguments will be unavailable;
@@ -1183,6 +1195,20 @@ T}
 cp	CP	T{
 per\-mill (tenths of a percent) CPU usage.  (see
 .BR %cpu ).
+T}
+
+cpu	CPU	T{
+See
+.BR psr .
+(alias
+.BR cpuid ", " lastcpu ", " psr ).
+T}
+
+cpuid	CPUID	T{
+See
+.BR psr .
+(alias
+.BR cpu ", " lastcpu ", " psr ).
 T}
 
 cputime	TIME	T{
@@ -1386,6 +1412,13 @@ the
 ("MAC") found on high\-security systems.
 T}
 
+lastcpu	C	T{
+See
+.BR psr .
+(alias
+.BR cpu ", " cpuid ", " psr ).
+T}
+
 lstart	STARTED	T{
 time the command started.
 This will be in the form "DDD mmm HH:MM:SS YYY"
@@ -1489,13 +1522,13 @@ if systemd support has been included.
 T}
 
 pcap	PCAP	T{
-Permitted Capabilites of the process, displayed as a hexadecimal bitmask.
+Permitted Capabilities of the process, displayed as a hexadecimal bitmask.
 See
 .IR capabilities (7).
 T}
 
 pcaps	PCAPS	T{
-Permitted Capabilites of the process, displayed as a string of capability
+Permitted Capabilities of the process, displayed as a string of capability
 names.  See
 .IR capabilities (7).
 T}
@@ -1592,6 +1625,8 @@ T}
 
 psr	PSR	T{
 processor that process last executed on.
+(alias
+.BR cpu ", " cpuid ", " lastcpu ).
 T}
 
 pss	PSS	T{
@@ -2064,7 +2099,7 @@ which could be set to Linux for normal systems.  Without that setting,
 follows the useless and bad parts of the Unix98 standard.
 .SH "PERSONALITY"
 .TS
-l	l.
+L	Lx.
 390	like the OS/390 OpenEdition \fBps\fR
 aix	like AIX \fBps\fR
 bsd	like FreeBSD \fBps\fR (totally non\-standard)
@@ -2083,7 +2118,9 @@ s390	like OS/390 Open Edition \fBps\fR
 sco	like SCO \fBps\fR
 sgi	like Irix \fBps\fR
 solaris2	like Solaris 2+ (SunOS 5) \fBps\fR
-sunos4	like SunOS 4 (Solaris 1) \fBps\fR (totally non\-standard)
+sunos4	T{
+like SunOS 4 (Solaris 1) \fBps\fR (totally non\-standard)
+T}
 svr4	standard
 sysv	standard
 tru64	like Tru64 (was Digital Unix, was OSF/1) \fBps\fR

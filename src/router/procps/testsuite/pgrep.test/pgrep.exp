@@ -119,6 +119,10 @@ set test "pgrep with not matching uid"
 spawn $pgrep -U $not_uid $testproc_comm
 expect_blank $test
 
+set test "pgrep with empty uid list"
+spawn $pgrep -U ,
+expect_pass "$test" "pgrep: invalid empty list"
+expect_spawn_retval "$test" 2
 set test "pgrep matches on substring"
 spawn $pgrep $testproc_trim
 expect_pass "$test" "^$testproc1_pid\\s+$testproc2_pid\\s*$"
@@ -135,8 +139,35 @@ set test "pgrep with long non-matching pattern gives warning"
 spawn $pgrep gnome-session-bi
 expect_pass "$test" "pattern that searches for process name longer than 15 characters will result in zero matches"
 
+set test "pgrep quiet matching shows no output"
+spawn $pgrep --quiet $testproc_comm
+expect_blank "$test"
+expect_spawn_retval "$test" 0
+
+set test "pgrep quiet not matching shows no output too"
+spawn $pgrep --quiet XXXXXXX$testproc_comm
+expect_blank "$test"
+expect_spawn_retval "$test" 1
 # Cleanup
 kill_testproc
+
+set env_testproc_comm "pgrepenvreg"
+set env_exact_name "PGREP_ENV_MATCH"
+set env_prefix_name "${env_exact_name}_SUFFIX"
+set testproc_realpath "${topdir}/src/tests/test_process"
+set env_testproc1_pid [exec env -i ${env_exact_name}=one $testproc_realpath -c $env_testproc_comm &]
+set env_testproc2_pid [exec env -i ${env_prefix_name}=one $testproc_realpath -c $env_testproc_comm &]
+
+set test "pgrep --env name matches exact variable name only"
+spawn $pgrep --env $env_exact_name $env_testproc_comm
+expect_pass "$test" "^$env_testproc1_pid\\s*$"
+
+set test "pgrep --env name=value matches exact pair"
+spawn $pgrep --env ${env_exact_name}=one $env_testproc_comm
+expect_pass "$test" "^$env_testproc1_pid\\s*$"
+
+kill_process $env_testproc1_pid
+kill_process $env_testproc2_pid
 
 make_testproc "foo bar"
 
@@ -167,3 +198,76 @@ expect_pass "$test" "''"
 
 file delete $pidfile
 kill_testproc
+
+make_testproc
+
+set pidfile [exec mktemp]
+set fh [open $pidfile w]
+puts $fh $testproc1_pid
+puts $fh $testproc2_pid
+close $fh
+
+set test "pgrep for pidfile with multiple pids"
+spawn $pgrep -F $pidfile
+expect_pass "$test" "^$testproc1_pid\\s+$testproc2_pid\\s*$"
+
+file delete $pidfile
+kill_testproc
+
+set pidfile [exec mktemp]
+
+set test "pgrep for empty pidfile"
+spawn $pgrep -F $pidfile
+expect_pass "$test" "pidfile not valid"
+
+file delete $pidfile
+
+make_testproc
+
+set pidfile [exec mktemp]
+set fh [open $pidfile w]
+puts $fh "\n$testproc1_pid"
+close $fh
+
+set test "pgrep for pidfile starting with an empty line"
+spawn $pgrep -F $pidfile
+expect_pass "$test" "pidfile not valid"
+
+file delete $pidfile
+kill_testproc
+
+make_testproc
+
+set pidfile [exec mktemp]
+set fh [open $pidfile w]
+puts $fh "$testproc1_pid\nabc"
+close $fh
+
+set test "pgrep for pidfile with non-numeric pid"
+spawn $pgrep -F $pidfile
+expect_pass "$test" "pidfile not valid"
+
+file delete $pidfile
+kill_testproc
+
+make_testproc
+
+set pidfile [exec mktemp]
+set fh [open $pidfile w]
+puts $fh "$testproc1_pid\n"
+close $fh
+
+set test "pgrep for pidfile with trailing empty line"
+spawn $pgrep -F $pidfile
+expect_pass "$test" "^$testproc1_pid\\s*$"
+
+file delete $pidfile
+kill_testproc
+
+set pidfile [exec mktemp]
+
+set test "pgrep for an empty pidfile"
+spawn $pgrep -F $pidfile
+expect_pass "$test" "pidfile not valid"
+
+file delete $pidfile
