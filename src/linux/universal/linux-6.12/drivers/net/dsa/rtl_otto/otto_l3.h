@@ -8,6 +8,7 @@
 #define _OTTO_L3_H
 
 #include <linux/bitmap.h>
+#include <linux/hashtable.h>
 #include <net/inet_dscp.h>
 
 #include "otto_dsa.h"
@@ -105,6 +106,7 @@ struct otto_l3_route {
 	struct list_head srcs;		/* source-specific routes a trap row stands for */
 	bool srcs_incomplete;		/* a source could not be tracked */
 	struct list_head list;		/* all routes, for every lookup */
+	struct hlist_node gw_node;	/* in gw_routes */
 	u32 tb_id;			/* routing table the route came from */
 	int switch_mac_id;		/* Switch MAC entry it routes with, RTL839x */
 	u64 switch_mac;			/* MAC of its device, which that entry holds */
@@ -240,6 +242,7 @@ struct otto_l3_ctrl {
 	u64 gate_tag_ports;	/* ports it traps the other tagged frames of */
 	u64 gate_any_ports;	/* ports it traps the other frames of */
 	struct list_head routes_list;
+	DECLARE_HASHTABLE(gw_routes, 8);	/* routes by type, gateway and its device */
 	struct list_head rmac_devs;	/* devices router MACs follow */
 	DECLARE_BITMAP(route_use_bm, MAX_ROUTES);
 	DECLARE_BITMAP(host_route_use_bm, MAX_HOST_ROUTES);

@@ -90,6 +90,7 @@
 #include <linux/if_vlan.h>
 #include <linux/inet.h>
 #include <linux/inetdevice.h>
+#include <linux/jhash.h>
 #include <linux/net.h>
 #include <linux/notifier.h>
 #include <linux/of.h>
@@ -166,6 +167,7 @@ static bool otto_l3_fasttrack(struct otto_dsa_priv *priv)
 struct otto_l3_net_event_work {
 	struct work_struct work;
 	struct otto_l3_ctrl *ctrl;
+	struct neighbour *n;	/* held until the work has run */
 	u64 mac;
 	struct in6_addr gw_addr;
 	int ifindex;
@@ -2896,10 +2898,34 @@ static void otto_l3_guard_work_do(struct work_struct *work)
 	rtnl_unlock();
 }
 
+static u32 otto_l3_gw_hash(u8 type, int ifindex, const struct in6_addr *gw)
+{
+	return jhash_3words(ipv6_addr_hash(gw), ifindex, type, 0);
+}
+
+/* Have the updates of its gateway find @r, whose type, gateway and device are known by now */
+static void otto_l3_route_hash_gw(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r)
+{
+	hash_del(&r->gw_node);
+	hash_add(ctrl->gw_routes, &r->gw_node,
+		 otto_l3_gw_hash(r->attr.type, r->gw_ifindex, &r->gw_ip));
+}
+
+/* An IPv4 gateway written v4-mapped is a valid IPv6 one, so the address alone
+ * does not say whose route this is.
+ */
+static bool otto_l3_route_is_via(const struct otto_l3_route *r, u8 type, int ifindex,
+				 const struct in6_addr *gw)
+{
+	return r->attr.type == type && r->gw_ifindex == ifindex &&
+	       ipv6_addr_equal(&r->gw_ip, gw);
+}
+
 /* Updates an L3 next hop entry in the ROUTING table */
 static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifindex,
 				  const struct in6_addr *gw, u64 mac, bool valid)
 {
+	u32 hash = otto_l3_gw_hash(type, ifindex, gw);
 	struct otto_l3_route *r;
 	bool known = false;
 
@@ -2911,17 +2937,11 @@ static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifinde
 	if (type == ROUTE_TYPE_IP4UC ? !gw->s6_addr32[3] : ipv6_addr_any(gw))
 		return -ENOENT;
 
-	list_for_each_entry(r, &ctrl->routes_list, list) {
-		if (!ipv6_addr_equal(&r->gw_ip, gw))
+	hash_for_each_possible(ctrl->gw_routes, r, gw_node, hash) {
+		if (!otto_l3_route_is_via(r, type, ifindex, gw))
 			continue;
 
 		known = true;
-
-		/* An IPv4 gateway written v4-mapped is a valid IPv6 one, so
-		 * the address alone does not say whose route this is.
-		 */
-		if (r->attr.type != type || r->gw_ifindex != ifindex)
-			continue;
 
 		if (valid && r->hw_forward && r->nh.mac == mac &&
 		    otto_fdb_nexthop_current(ctrl->priv, &r->nh))
@@ -2936,10 +2956,7 @@ static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifinde
 	if (!known)
 		return -ENOENT;
 
-	/* An address of one family can be written as an address of the other,
-	 * so a neighbour of the wrong family reaches this far without having
-	 * placed anything, and has nothing to report.
-	 */
+	/* Only an IPv6 route has a FIB entry to report on from here */
 	if (type != ROUTE_TYPE_IP6UC)
 		return 0;
 
@@ -2948,8 +2965,8 @@ static int otto_l3_nexthop_update(struct otto_l3_ctrl *ctrl, u8 type, int ifinde
 	 * rtnl. The FIB notifier is registered on init_net, which is where
 	 * every route here comes from.
 	 */
-	list_for_each_entry(r, &ctrl->routes_list, list) {
-		if (r->gw_ifindex == ifindex && ipv6_addr_equal(&r->gw_ip, gw))
+	hash_for_each_possible(ctrl->gw_routes, r, gw_node, hash) {
+		if (otto_l3_route_is_via(r, type, ifindex, gw))
 			otto_l3_fib6_flags_report(ctrl, r);
 	}
 
@@ -3489,9 +3506,10 @@ static int otto_l3_port_gw_resolve(struct otto_l3_ctrl *ctrl, struct otto_l3_rou
 		otto_l3_fib6_flags_report(ctrl, r);
 	} else {
 		dev_dbg(ctrl->dev, "need to wait\n");
-		neigh_event_send(n, NULL);
 	}
 
+	/* Also a resolved one: if it is stale already, this has it probed */
+	neigh_event_send(n, NULL);
 	neigh_release(n);
 
 	return err;
@@ -3933,74 +3951,6 @@ static int otto_l3_switchdev_blocking_notifier(struct notifier_block *nb, unsign
 	return NOTIFY_DONE;
 }
 
-static int otto_l3_netdev_notifier(struct notifier_block *nb, unsigned long event, void *ptr)
-{
-	struct otto_l3_ctrl *ctrl = container_of(nb, struct otto_l3_ctrl, nd_nb);
-	struct net_device *dev = netdev_notifier_info_to_dev(ptr);
-
-	if (!net_eq(dev_net(dev), &init_net))
-		return NOTIFY_DONE;
-
-	/* Which devices count for the forwarding sysctls depends on bridge and
-	 * LAG membership, which changes without a netconf message. The worker
-	 * looks once the change is complete and the port flags are final.
-	 * IPv4 settings written through RTNETLINK (IFLA_INET_CONF) send no
-	 * netconf message either, only NETDEV_CHANGE, and only while the device
-	 * is up: NETDEV_UP covers what changed while it was down. A device, or
-	 * its in_device or inet6_dev, coming or going is reported through
-	 * netconf as well; those events are only a safety net.
-	 */
-	switch (event) {
-	case NETDEV_CHANGEUPPER:
-	case NETDEV_CHANGE:
-	case NETDEV_UP:
-	case NETDEV_REGISTER:
-	case NETDEV_UNREGISTER:
-	case NETDEV_CHANGEMTU:
-		queue_work(ctrl->priv->wq, &ctrl->fwd_work);
-		break;
-	}
-
-	/* The rest only for the chips that use it */
-	if (!ctrl->cfg->set_router_mac && !ctrl->cfg->smac_per_route)
-		return NOTIFY_DONE;
-
-	/* A VLAN upper or a bridge coming up or going down, or a port joining
-	 * a LAG, changes what the tag gate lets through
-	 */
-	if (event == NETDEV_CHANGEUPPER ||
-	    ((is_vlan_dev(dev) || netif_is_bridge_master(dev)) &&
-	     (event == NETDEV_UP || event == NETDEV_DOWN)))
-		otto_l3_isolation_changed(ctrl->priv);
-
-	/* RTL83xx keep no router MAC table: the routes hold their switch MACs */
-	if (!ctrl->cfg->set_router_mac) {
-		if (event == NETDEV_CHANGEADDR)
-			otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
-		return NOTIFY_DONE;
-	}
-
-	switch (event) {
-	case NETDEV_CHANGEUPPER:
-		/* A port joins or leaves its master. One joining a bridge stops
-		 * counting before the bridge, which may take its MAC, sends its
-		 * NETDEV_CHANGEADDR: free nothing here.
-		 */
-		otto_l3_router_mac_sync(ctrl, false);
-		break;
-	case NETDEV_CHANGEADDR:
-		otto_l3_router_mac_sync(ctrl, true);
-		otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
-		break;
-	case NETDEV_REGISTER:	/* it may come with the MAC of an entry */
-	case NETDEV_UNREGISTER:
-		otto_l3_router_mac_sync(ctrl, true);
-		break;
-	}
-
-	return NOTIFY_DONE;
-}
-
 static void otto_l3_fib6_put(struct otto_l3_route *r)
 {
 	if (!IS_REACHABLE(CONFIG_IPV6) || !r->f6i)
@@ -4034,6 +3984,7 @@ static void otto_l3_route_free(struct otto_l3_ctrl *ctrl, struct otto_l3_route *
 		fib_info_put(r->fi);
 	}
 
+	hash_del(&r->gw_node);
 	list_del(&r->list);
 	kfree(r);
 }
@@ -4441,6 +4392,7 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 	route->nh.rvid = vlan;
 	route->gw_ifindex = ndev->ifindex;
 	route->gw_port = otto_l3_port_dev_find(ndev, ctrl);
+	otto_l3_route_hash_gw(ctrl, route);
 
 	if (ctrl->cfg->smac_per_route) {
 		route->switch_mac = ether_addr_to_u64(ndev->dev_addr);
@@ -4496,8 +4448,10 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 	 * A failed placement or write must not let an ARP notification
 	 * turn this route into a forwarding entry.
 	 */
-	if (!nh->fib_nh_gw4 && route->row >= FIRST_PREFIX_ROW && !route->row_reserved)
+	if (!nh->fib_nh_gw4 && route->row >= FIRST_PREFIX_ROW && !route->row_reserved) {
 		route->gw_ip.s6_addr32[3] = otto_l3_fib_v4_nexthop(ctrl, info, nh);
+		otto_l3_route_hash_gw(ctrl, route);
+	}
 
 	if (route->gw_ip.s6_addr32[3])
 		otto_l3_port_gw_resolve(ctrl, route, ndev, &arp_tbl, &route->gw_ip);
@@ -5043,6 +4997,7 @@ static int otto_l3_fib_add_v6(struct otto_l3_ctrl *ctrl, struct fib6_entry_notif
 	route->nh.rvid = vlan;
 	route->gw_ifindex = ndev->ifindex;
 	route->gw_port = otto_l3_port_dev_find(ndev, ctrl);
+	otto_l3_route_hash_gw(ctrl, route);
 
 	if (ctrl->cfg->smac_per_route) {
 		route->switch_mac = ether_addr_to_u64(ndev->dev_addr);
@@ -5233,15 +5188,44 @@ static bool otto_l3_rule_default(struct fib_rules_ops *ops, struct fib_rule *rul
 	return def && !otto_l3_rule_dscp(ops, rule);
 }
 
+/* A device the switch may route packets from, as the kernel sees them come
+ * in: a switch port, or a device on top of one, whose packets no bridge or
+ * LAG takes over. Called with rtnl held.
+ */
+static bool otto_l3_fwd_ingress(struct otto_l3_ctrl *ctrl, struct net_device *dev)
+{
+	if (netif_is_bridge_port(dev) || netif_is_lag_port(dev))
+		return false;
+
+	return otto_dsa_port_from_netdev(dev, ctrl->priv) >= 0 ||
+	       otto_l3_port_dev_lower_find(dev, ctrl) >= 0;
+}
+
+/* Whether the switch may route packets that come in through a VRF, which the
+ * kernel looks up in the table of the VRF. Called with rtnl held.
+ */
+static bool otto_l3_vrf_ingress(struct otto_l3_ctrl *ctrl)
+{
+	struct net_device *dev;
+
+	for_each_netdev(&init_net, dev)
+		if (netif_is_l3_slave(dev) && otto_l3_fwd_ingress(ctrl, dev))
+			return true;
+
+	return false;
+}
+
 /* The switch looks a destination up in one table, so it forwards the way the
  * kernel does only while the kernel's lookup for a forwarded packet is the
  * local table, then main. A rule ahead of main may send the packet elsewhere,
  * and so does a main rule that is missing or takes only some packets. A rule
  * after main only sees what main has no route for, and no row forwards that
  * either. A rule that only matches what the switch sends itself never sees a
- * forwarded packet.
+ * forwarded packet. The l3mdev rule, which the kernel adds with the first VRF
+ * and leaves behind, only matches packets of a VRF, so of the forwarded ones
+ * those that come in through one.
  */
-static bool otto_l3_rules_allow(int family)
+static bool otto_l3_rules_allow(int family, bool vrf_ingress)
 {
 	struct fib_rules_ops *ops = NULL;
 	struct fib_rule *rule;
@@ -5279,6 +5263,9 @@ static bool otto_l3_rules_allow(int family)
 		}
 
 		if (rule->iifindex == LOOPBACK_IFINDEX && !(rule->flags & FIB_RULE_INVERT))
+			continue;
+
+		if (rule->l3mdev && !(rule->flags & FIB_RULE_INVERT) && !vrf_ingress)
 			continue;
 
 		return false;
@@ -5362,17 +5349,106 @@ static void otto_l3_fwd_apply(struct otto_l3_ctrl *ctrl, int family)
 	}
 }
 
-static void otto_l3_rules_check(struct otto_l3_ctrl *ctrl, int family)
+static void otto_l3_rules_check(struct otto_l3_ctrl *ctrl, int family, bool vrf_ingress)
 {
 	bool *rules_off = family == AF_INET6 ? &ctrl->v6_rules_off : &ctrl->v4_rules_off;
 
-	if (otto_l3_rules_allow(family) != *rules_off)
+	if (otto_l3_rules_allow(family, vrf_ingress) != *rules_off)
 		return;
 
 	*rules_off = !*rules_off;
 	dev_dbg(ctrl->dev, "%s policy rules %s routing offload\n",
 		family == AF_INET6 ? "IPv6" : "IPv4", *rules_off ? "block" : "allow");
 	otto_l3_fwd_apply(ctrl, family);
+}
+
+/* The kernel looks up what comes in through a device in the table of its VRF
+ * as soon as the device is linked to it. It is marked before that, so stop the
+ * offload then. To start it again can wait for fwd_work. Called with rtnl held.
+ */
+static void otto_l3_vrf_check(struct otto_l3_ctrl *ctrl)
+{
+	if (!otto_l3_vrf_ingress(ctrl))
+		return;
+
+	mutex_lock(&ctrl->resource_lock);
+	otto_l3_rules_check(ctrl, AF_INET, true);
+	if (IS_REACHABLE(CONFIG_IPV6))
+		otto_l3_rules_check(ctrl, AF_INET6, true);
+	mutex_unlock(&ctrl->resource_lock);
+}
+
+static int otto_l3_netdev_notifier(struct notifier_block *nb, unsigned long event, void *ptr)
+{
+	struct otto_l3_ctrl *ctrl = container_of(nb, struct otto_l3_ctrl, nd_nb);
+	struct net_device *dev = netdev_notifier_info_to_dev(ptr);
+
+	if (!net_eq(dev_net(dev), &init_net))
+		return NOTIFY_DONE;
+
+	/* Which devices count for the forwarding sysctls and the l3mdev rule
+	 * depends on bridge, LAG and VRF membership, which changes without a
+	 * netconf message. A device that joins a VRF stops the offload right
+	 * here. For the rest the worker looks once the change is complete and
+	 * the port flags are final.
+	 * IPv4 settings written through RTNETLINK (IFLA_INET_CONF) send no
+	 * netconf message either, only NETDEV_CHANGE, and only while the device
+	 * is up: NETDEV_UP covers what changed while it was down. A device, or
+	 * its in_device or inet6_dev, coming or going is reported through
+	 * netconf as well; those events are only a safety net.
+	 */
+	switch (event) {
+	case NETDEV_PRECHANGEUPPER:	/* the change may still fail */
+	case NETDEV_CHANGEUPPER:
+		otto_l3_vrf_check(ctrl);
+		fallthrough;
+	case NETDEV_CHANGE:
+	case NETDEV_UP:
+	case NETDEV_REGISTER:
+	case NETDEV_UNREGISTER:
+	case NETDEV_CHANGEMTU:
+		queue_work(ctrl->priv->wq, &ctrl->fwd_work);
+		break;
+	}
+
+	/* The rest only for the chips that use it */
+	if (!ctrl->cfg->set_router_mac && !ctrl->cfg->smac_per_route)
+		return NOTIFY_DONE;
+
+	/* A VLAN upper or a bridge coming up or going down, or a port joining
+	 * a LAG, changes what the tag gate lets through
+	 */
+	if (event == NETDEV_CHANGEUPPER ||
+	    ((is_vlan_dev(dev) || netif_is_bridge_master(dev)) &&
+	     (event == NETDEV_UP || event == NETDEV_DOWN)))
+		otto_l3_isolation_changed(ctrl->priv);
+
+	/* RTL83xx keep no router MAC table: the routes hold their switch MACs */
+	if (!ctrl->cfg->set_router_mac) {
+		if (event == NETDEV_CHANGEADDR)
+			otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
+		return NOTIFY_DONE;
+	}
+
+	switch (event) {
+	case NETDEV_CHANGEUPPER:
+		/* A port joins or leaves its master. One joining a bridge stops
+		 * counting before the bridge, which may take its MAC, sends its
+		 * NETDEV_CHANGEADDR: free nothing here.
+		 */
+		otto_l3_router_mac_sync(ctrl, false);
+		break;
+	case NETDEV_CHANGEADDR:
+		otto_l3_router_mac_sync(ctrl, true);
+		otto_l3_egress_sync_request(ctrl, netdev_notifier_info_to_dev(ptr));
+		break;
+	case NETDEV_REGISTER:	/* it may come with the MAC of an entry */
+	case NETDEV_UNREGISTER:
+		otto_l3_router_mac_sync(ctrl, true);
+		break;
+	}
+
+	return NOTIFY_DONE;
 }
 
 /* Runs after the FIB notifier's replay on the ordered workqueue, so the
@@ -5388,19 +5464,6 @@ static void otto_l3_fwd_report_work_do(struct work_struct *work)
 		otto_l3_fwd_report(ctrl, AF_INET6);
 	ctrl->fwd_reported = true;
 	mutex_unlock(&ctrl->resource_lock);
-}
-
-/* A device the switch may route packets from, as the kernel sees them come
- * in: a switch port, or a device on top of one, whose packets no bridge or
- * LAG takes over. Called with rtnl held.
- */
-static bool otto_l3_fwd_ingress(struct otto_l3_ctrl *ctrl, struct net_device *dev)
-{
-	if (netif_is_bridge_port(dev) || netif_is_lag_port(dev))
-		return false;
-
-	return otto_dsa_port_from_netdev(dev, ctrl->priv) >= 0 ||
-	       otto_l3_port_dev_lower_find(dev, ctrl) >= 0;
 }
 
 static void otto_l3_sysctl_set(struct otto_l3_ctrl *ctrl, int family, struct net_device *dev,
@@ -5484,6 +5547,7 @@ static void otto_l3_fwd_work_do(struct work_struct *work)
 	struct kvec vec;
 	struct msghdr msg;
 	char buf[NLMSG_HDRLEN];
+	bool vrf_ingress;
 	int err, i;
 
 	/* Only that something changed matters, not what. Empty the queue before
@@ -5506,6 +5570,11 @@ static void otto_l3_fwd_work_do(struct work_struct *work)
 	rtnl_lock();
 	mutex_lock(&ctrl->resource_lock);
 	otto_l3_sysctl_check(ctrl);
+	/* A device may have left a VRF */
+	vrf_ingress = otto_l3_vrf_ingress(ctrl);
+	otto_l3_rules_check(ctrl, AF_INET, vrf_ingress);
+	if (IS_REACHABLE(CONFIG_IPV6))
+		otto_l3_rules_check(ctrl, AF_INET6, vrf_ingress);
 	mutex_unlock(&ctrl->resource_lock);
 	rtnl_unlock();
 }
@@ -5696,7 +5765,8 @@ static void otto_l3_fib_event_work_do(struct work_struct *work)
 	case FIB_EVENT_RULE_ADD:
 	case FIB_EVENT_RULE_DEL:
 		rule = fib_work->fr_info.rule;
-		otto_l3_rules_check(ctrl, fib_work->fr_info.info.family);
+		otto_l3_rules_check(ctrl, fib_work->fr_info.info.family,
+				    otto_l3_vrf_ingress(ctrl));
 		fib_rule_put(rule);
 		break;
 	}
@@ -5859,12 +5929,26 @@ static void otto_l3_net_event_work_do(struct work_struct *work)
 {
 	struct otto_l3_net_event_work *net_work =
 		container_of(work, struct otto_l3_net_event_work, work);
+	int err;
 
 	mutex_lock(&net_work->ctrl->resource_lock);
-	otto_l3_nexthop_update(net_work->ctrl, net_work->type, net_work->ifindex,
-			       &net_work->gw_addr, net_work->mac, net_work->valid);
+	err = otto_l3_nexthop_update(net_work->ctrl, net_work->type, net_work->ifindex,
+				     &net_work->gw_addr, net_work->mac, net_work->valid);
 	mutex_unlock(&net_work->ctrl->resource_lock);
 
+	/* The CPU sees none of the frames the switch routes, so the kernel
+	 * takes the gateway of a route for an idle neighbour, stops probing
+	 * it once it is stale, and its L2 entry ages out. Report it as used,
+	 * whether there is traffic or not: a stale neighbour is then probed.
+	 * One that does not answer is left alone, and its routes trap. With
+	 * NTF_EXT_VALIDATED it does not fail but becomes stale again, and is
+	 * probed for as long as it has a route, as it would be with traffic
+	 * through the CPU.
+	 */
+	if (!err && net_work->valid)
+		neigh_event_send(net_work->n, NULL);
+
+	neigh_release(net_work->n);
 	kfree(net_work);
 }
 
@@ -5917,6 +6001,7 @@ static int otto_l3_netevent_notifier(struct notifier_block *this, unsigned long 
 
 		INIT_WORK(&net_work->work, otto_l3_net_event_work_do);
 		net_work->ctrl = ctrl;
+		net_work->n = neigh_clone(n);
 
 		/* A neighbour taken out of the table is marked dead, and keeps a
 		 * NUD_VALID state if it had one
@@ -7022,6 +7107,7 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 	}
 
 	INIT_LIST_HEAD(&ctrl->routes_list);
+	hash_init(ctrl->gw_routes);
 	INIT_LIST_HEAD(&ctrl->rmac_devs);
 
 	/* Before the notifiers, so no destination is dropped in the window
