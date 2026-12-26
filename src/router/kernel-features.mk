@@ -284,6 +284,7 @@ define kernelfeatures
 		sed -i 's/CONFIG_CC_OPTIMIZE_FOR_SIZE=y/\# CONFIG_CC_OPTIMIZE_FOR_SIZE is not set/g' $(LINUXDIR)/.config; \
 		sed -i 's/CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y/\# CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3 is not set/g' $(LINUXDIR)/.config; \
 		sed -i 's/\# CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE is not set/\CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y/g' $(LINUXDIR)/.config; \
+		sed -i 's/CONFIG_KALLSYMS=y/\# CONFIG_KALLSYMS is not set/g' $(LINUXDIR)/.config; \
 	fi
 	if [ "$(CONFIG_OPTIMIZE_INLINING)" = "y" ]; then \
 		sed -i 's/\# CONFIG_OPTIMIZE_INLINING is not set/\CONFIG_OPTIMIZE_INLINING=y/g' $(LINUXDIR)/.config; \
@@ -904,6 +905,7 @@ define kernelfeatures
 		echo "# CONFIG_NFS_V3_ACL is not set" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFS_V4=y" >> $(LINUXDIR)/.config; \
 		echo "# CONFIG_NFS_SWAP is not set" >> $(LINUXDIR)/.config; \
+		echo "# CONFIG_NFS_LOCALIO is not set" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFS_V4_1=y" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFS_V4_2=y" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_NFS_V4_2_READ_PLUS=y" >> $(LINUXDIR)/.config; \
