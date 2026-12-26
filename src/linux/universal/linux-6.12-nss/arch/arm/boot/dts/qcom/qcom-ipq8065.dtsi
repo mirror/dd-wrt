@@ -98,13 +98,13 @@
 };
 
  &nss0 {
-	qcom,low-frequency = <800000000>;
-	qcom,mid-frequency = <800000000>;
+	qcom,low-frequency = <110000000>;
+	qcom,mid-frequency = <600000000>;
 	qcom,max-frequency = <800000000>;
  };
 
  &nss1 {
-	qcom,low-frequency = <800000000>;
-	qcom,mid-frequency = <800000000>;
+	qcom,low-frequency = <110000000>;
+	qcom,mid-frequency = <600000000>;
 	qcom,max-frequency = <800000000>;
  };
