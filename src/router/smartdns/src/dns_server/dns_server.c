@@ -62,18 +62,26 @@
 #include "smartdns/util.h"
 
 #include <errno.h>
+#include <net/if.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
 
 static int is_server_init;
+/* A stop during the start must outlast dns_server_init, which resets the server state. */
+static int server_stop_requested;
 struct dns_server server;
 
 static void _dns_server_wakeup_thread(void)
 {
 	uint64_t u = 1;
 	int unused __attribute__((unused));
+
+	if (server.event_fd <= 0) {
+		/* stopped before the wakeup event exists */
+		return;
+	}
 	unused = write(server.event_fd, &u, sizeof(u));
 }
 
@@ -205,6 +213,7 @@ static int dns_server_resolve_callback(const char *domain, dns_result_type rtype
 		}
 
 		ret = _dns_server_process_answer(request, domain, packet, result_flag, &need_passthrouh);
+		_dns_server_process_ip_rule_cname(request);
 		if (ret == 0 && need_passthrouh == 1 && atomic_read(&request->notified) == 0) {
 			/* not supported record, passthrouth */
 			request->passthrough = 1;
@@ -217,7 +226,7 @@ static int dns_server_resolve_callback(const char *domain, dns_result_type rtype
 		tlog(TLOG_ERROR, "request failed, %s", domain);
 		return -1;
 	} else {
-		_dns_server_process_ip_rule_cname(request);
+		_dns_server_ip_rule_cname_query_end(request);
 		_dns_server_query_end(request);
 	}
 
@@ -627,6 +636,51 @@ static int _dns_server_process(struct dns_server_conn_head *conn, struct epoll_e
 	return ret;
 }
 
+/* A listener bound to an interface that does not exist, or has no such address yet, waits for it. */
+static int _dns_server_bind_is_waiting(const struct dns_bind_ip *bind_ip, int error_number)
+{
+	return strchr(bind_ip->ip, '@') != NULL && (error_number == ENODEV || error_number == EADDRNOTAVAIL);
+}
+
+static struct dns_server_conn_head *_dns_server_find_listener(const struct dns_bind_ip *bind_ip)
+{
+	struct dns_server_conn_head *listener = NULL;
+	struct dns_server_conn_head *conn = NULL;
+
+	pthread_mutex_lock(&server.conn_list_lock);
+	list_for_each_entry(conn, &server.conn_list, list)
+	{
+		int is_listener = conn->type == DNS_CONN_TYPE_UDP_SERVER || conn->type == DNS_CONN_TYPE_TCP_SERVER ||
+						  conn->type == DNS_CONN_TYPE_TLS_SERVER || conn->type == DNS_CONN_TYPE_HTTPS_SERVER ||
+						  conn->type == DNS_CONN_TYPE_HTTP_SERVER;
+		if (is_listener && conn->ipset_nftset_rule == &bind_ip->nftset_ipset_rule) {
+			listener = conn;
+			break;
+		}
+	}
+	pthread_mutex_unlock(&server.conn_list_lock);
+
+	return listener;
+}
+
+static int _dns_server_open_listener(struct dns_bind_ip *bind_ip)
+{
+	switch (bind_ip->type) {
+	case DNS_BIND_TYPE_UDP:
+		return _dns_server_socket_udp(bind_ip);
+	case DNS_BIND_TYPE_TCP:
+		return _dns_server_socket_tcp(bind_ip);
+	case DNS_BIND_TYPE_HTTPS:
+		return _dns_server_socket_tls(bind_ip, DNS_CONN_TYPE_HTTPS_SERVER);
+	case DNS_BIND_TYPE_TLS:
+		return _dns_server_socket_tls(bind_ip, DNS_CONN_TYPE_TLS_SERVER);
+	case DNS_BIND_TYPE_HTTP:
+		return _dns_server_socket_http(bind_ip);
+	default:
+		return 0;
+	}
+}
+
 static int _dns_server_socket(void)
 {
 	int i = 0;
@@ -635,43 +689,54 @@ static int _dns_server_socket(void)
 		struct dns_bind_ip *bind_ip = &dns_conf.bind_ip[i];
 		tlog(TLOG_INFO, "bind ip %s, type %d", bind_ip->ip, bind_ip->type);
 
-		switch (bind_ip->type) {
-		case DNS_BIND_TYPE_UDP:
-			if (_dns_server_socket_udp(bind_ip) != 0) {
-				goto errout;
-			}
-			break;
-		case DNS_BIND_TYPE_TCP:
-			if (_dns_server_socket_tcp(bind_ip) != 0) {
-				goto errout;
-			}
-			break;
-#ifdef HAVE_OPENSSL
-		case DNS_BIND_TYPE_HTTPS:
-			if (_dns_server_socket_tls(bind_ip, DNS_CONN_TYPE_HTTPS_SERVER) != 0) {
-				goto errout;
-			}
-			break;
-		case DNS_BIND_TYPE_TLS:
-			if (_dns_server_socket_tls(bind_ip, DNS_CONN_TYPE_TLS_SERVER) != 0) {
-				goto errout;
-			}
-			break;
-#endif
-		case DNS_BIND_TYPE_HTTP:
-			if (_dns_server_socket_http(bind_ip) != 0) {
-				goto errout;
-			}
-			break;
-		default:
-			break;
+		if (_dns_server_open_listener(bind_ip) == 0) {
+			continue;
 		}
+
+		if (!_dns_server_bind_is_waiting(bind_ip, errno)) {
+			return -1;
+		}
+		tlog(TLOG_WARN, "bind %s waits for the interface", bind_ip->ip);
 	}
 
 	return 0;
-errout:
+}
 
-	return -1;
+/* Open the listeners whose interface is there now, and open those again whose interface was replaced. */
+static void _dns_server_follow_interfaces(void)
+{
+	int i = 0;
+
+	for (i = 0; i < dns_conf.bind_ip_num; i++) {
+		struct dns_bind_ip *bind_ip = &dns_conf.bind_ip[i];
+		const char *ifname = strchr(bind_ip->ip, '@');
+		if (ifname == NULL) {
+			continue;
+		}
+
+		struct dns_server_conn_head *conn = _dns_server_find_listener(bind_ip);
+		unsigned int ifindex = if_nametoindex(ifname + 1);
+		if (conn != NULL && conn->ifindex == ifindex) {
+			continue;
+		}
+
+		/* The socket keeps the index of the device that is gone. */
+		if (conn != NULL) {
+			_dns_server_client_close(conn);
+		}
+
+		if (ifindex == 0 || _dns_server_open_listener(bind_ip) != 0) {
+			continue;
+		}
+
+		conn = _dns_server_find_listener(bind_ip);
+		if (_dns_server_epoll_ctl(conn, EPOLL_CTL_ADD, EPOLLIN) != 0) {
+			tlog(TLOG_ERROR, "epoll ctl failed, %s", strerror(errno));
+			_dns_server_client_close(conn);
+			continue;
+		}
+		tlog(TLOG_INFO, "bind %s is open", bind_ip->ip);
+	}
 }
 
 #ifdef TEST
@@ -701,16 +766,22 @@ static void _dns_server_period_run_second(void)
 	sec++;
 
 	_dns_server_tcp_idle_check();
+	_dns_server_expire_pending(get_tick_count());
 	_dns_server_check_need_exit();
+
+	if (server.local_addr_cache.changed) {
+		server.local_addr_cache.changed = 0;
+		_dns_server_follow_interfaces();
+	}
 
 	if (sec % IPV6_READY_CHECK_TIME == 0 && is_ipv6_ready == 0) {
 		dns_server_check_ipv6_ready();
 	}
 
-	if (sec % 60 == 0) {
-		if (dns_server_check_update_hosts() == 0) {
-			tlog(TLOG_INFO, "Update host file data");
-		}
+	/* hosts files can be many and are looked at once a minute, lease files every second */
+	int updated = sec % 60 == 0 ? dns_server_check_update_hosts() : dns_server_check_update_leases();
+	if (updated == 0) {
+		tlog(TLOG_INFO, "Update host file data");
 	}
 
 	_dns_server_save_cache_to_file();
@@ -723,6 +794,7 @@ static void _dns_server_period_run(unsigned int msec)
 	struct dns_request *request = NULL;
 	struct dns_request *tmp = NULL;
 	LIST_HEAD(check_list);
+	LIST_HEAD(cname_list);
 
 	if ((msec % 10) == 0) {
 		_dns_server_period_run_second();
@@ -733,6 +805,12 @@ static void _dns_server_period_run(unsigned int msec)
 	pthread_mutex_lock(&server.request_list_lock);
 	list_for_each_entry_safe(request, tmp, &server.request_list, list)
 	{
+		if (_dns_server_ip_rule_cname_due(request, now)) {
+			_dns_server_request_get(request);
+			list_add_tail(&request->check_list, &cname_list);
+			continue;
+		}
+
 		/* Need to use tcping detection speed */
 		int check_order = request->check_order + 1;
 		if (atomic_read(&request->ip_map_num) == 0 || request->has_soa) {
@@ -747,6 +825,13 @@ static void _dns_server_period_run(unsigned int msec)
 		}
 	}
 	pthread_mutex_unlock(&server.request_list_lock);
+
+	list_for_each_entry_safe(request, tmp, &cname_list, check_list)
+	{
+		_dns_server_ip_rule_cname_timeout(request);
+		list_del_init(&request->check_list);
+		_dns_server_request_release(request);
+	}
 
 	list_for_each_entry_safe(request, tmp, &check_list, check_list)
 	{
@@ -820,6 +905,11 @@ int dns_server_run(void)
 				uint64_t value;
 				int unused __attribute__((unused));
 				unused = read(server.event_fd, &value, sizeof(uint64_t));
+
+				/* A request may have been added while the idle sleep skipped ticks: return to the
+				 * 100ms ticks so its follow-up speed checks are not postponed to the next second. */
+				msec = (get_tick_count() - start_time) / sleep;
+				expect_time = start_time + (msec + 1) * sleep;
 				continue;
 			}
 
@@ -919,6 +1009,7 @@ int dns_server_init(void)
 	}
 
 	memset(&server, 0, sizeof(server));
+	server.local_addr_cache.fd_netlink = -1;
 	server.neigh_netlink_fd = -1;
 
 	pthread_mutexattr_init(&attr);
@@ -947,6 +1038,10 @@ int dns_server_init(void)
 
 	server.epoll_fd = epollfd;
 	atomic_set(&server.run, 1);
+	/* checked after run is set: a stop between the two lines is not lost either */
+	if (__atomic_load_n(&server_stop_requested, __ATOMIC_SEQ_CST)) {
+		atomic_set(&server.run, 0);
+	}
 
 	if (dns_server_start() != 0) {
 		tlog(TLOG_ERROR, "start service failed.\n");
@@ -994,8 +1089,15 @@ errout:
 	return -1;
 }
 
+void dns_server_prepare_start(void)
+{
+	/* a stop of the previous run in this process does not apply to the next one */
+	__atomic_store_n(&server_stop_requested, 0, __ATOMIC_SEQ_CST);
+}
+
 void dns_server_stop(void)
 {
+	__atomic_store_n(&server_stop_requested, 1, __ATOMIC_SEQ_CST);
 	atomic_set(&server.run, 0);
 	_dns_server_wakeup_thread();
 }
@@ -1011,15 +1113,14 @@ void dns_server_exit(void)
 		server.event_fd = -1;
 	}
 
-	if (server.cache_save_pid > 0) {
-		kill(server.cache_save_pid, SIGKILL);
-		server.cache_save_pid = 0;
-	}
+	_dns_server_cache_wait_checkpoint();
 
 	_dns_server_close_socket();
 	_dns_server_local_addr_cache_destroy();
 	_dns_server_neighbor_cache_remove_all();
-	_dns_server_cache_save(0);
+	if (server.cache_save_pid == 0) {
+		_dns_server_cache_save(0);
+	}
 	_dns_server_request_remove_all();
 	pthread_mutex_destroy(&server.request_list_lock);
 	dns_cache_destroy();

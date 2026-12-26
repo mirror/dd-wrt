@@ -21,6 +21,7 @@
 #include "include/utils.h"
 #include "server.h"
 #include "gtest/gtest.h"
+#include <atomic>
 
 class Server : public ::testing::Test
 {
@@ -183,8 +184,8 @@ max-query-limit 2
 )""");
 
 	std::vector<std::thread> threads;
-	int success_num = 0;
-	int refused_num = 0;
+	std::atomic<int> success_num{0};
+	std::atomic<int> refused_num{0};
 	for (int i = 0; i < 5; i++) {
 		auto t = std::thread([&]() {
 			smartdns::Client client;
@@ -600,4 +601,80 @@ TEST_F(Server, nul_byte_in_label_rejected)
 	struct dns_packet *packet = (struct dns_packet *)pkt_buf;
 
 	EXPECT_NE(dns_decode(packet, sizeof(pkt_buf), wire, sizeof(wire)), 0);
+}
+
+TEST_F(Server, name_compression_hash_collision)
+{
+	/* both names have the same hash in the name compression dictionary */
+	const char *domain = "an.example.com";
+	const char *cname = "c0.example.com";
+	unsigned char addr[4] = {1, 2, 3, 4};
+	unsigned char pkt_buf[DNS_PACKSIZE];
+	unsigned char wire[DNS_PACKSIZE];
+	struct dns_packet *packet = (struct dns_packet *)pkt_buf;
+	struct dns_head head = {};
+
+	ASSERT_EQ(dns_packet_init(packet, sizeof(pkt_buf), &head), 0);
+	ASSERT_EQ(dns_add_domain(packet, domain, DNS_T_A, DNS_C_IN), 0);
+	ASSERT_EQ(dns_add_CNAME(packet, DNS_RRS_AN, domain, 300, cname), 0);
+	ASSERT_EQ(dns_add_A(packet, DNS_RRS_AN, cname, 300, addr), 0);
+	int len = dns_encode(wire, sizeof(wire), packet);
+	ASSERT_GT(len, 0);
+	ASSERT_EQ(dns_decode(packet, sizeof(pkt_buf), wire, len), 0);
+
+	int count = 0;
+	int ttl = 0;
+	char name[DNS_MAX_CNAME_LEN];
+	char target[DNS_MAX_CNAME_LEN];
+	struct dns_rrs *rrs = dns_get_rrs_start(packet, DNS_RRS_AN, &count);
+	ASSERT_EQ(count, 2);
+	ASSERT_EQ(dns_get_CNAME(rrs, name, sizeof(name), &ttl, target, sizeof(target)), 0);
+	EXPECT_STREQ(name, domain);
+	EXPECT_STREQ(target, cname);
+
+	rrs = dns_get_rrs_next(packet, rrs);
+	ASSERT_NE(rrs, nullptr);
+	ASSERT_EQ(dns_get_A(rrs, name, sizeof(name), &ttl, addr), 0);
+	EXPECT_STREQ(name, cname);
+
+	/* "example.com" and the second "c0.example.com" are still compressed */
+	EXPECT_EQ(len, 65);
+}
+
+/* A line that reconnects gets another address: the TCP connection to the upstream has to be made again. */
+TEST_F(Server, upstream_tcp_after_local_address_change)
+{
+	if (system("ip link set lo up && ip addr add 10.199.9.1/32 dev lo && ip addr add 10.199.9.2/32 dev sdtest0 && "
+			   "ip route change table local local 10.199.9.1 dev lo src 10.199.9.2") != 0) {
+		GTEST_SKIP() << "needs the network namespace of run_isolated.sh";
+	}
+	Defer
+	{
+		EXPECT_EQ(system("ip addr del 10.199.9.1/32 dev lo"), 0);
+	};
+
+	for (const char *ptr : {"yes", "no"}) {
+		ASSERT_EQ(system("ip addr replace 10.199.9.2/32 dev sdtest0 && "
+						 "ip route change table local local 10.199.9.1 dev lo src 10.199.9.2"),
+				  0);
+		smartdns::Server upstream;
+		smartdns::Server server;
+		ASSERT_TRUE(upstream.Start("bind-tcp [::]:61053\naddress 1.2.3.4\n"));
+		ASSERT_TRUE(server.Start(std::string("local-ptr-enable ") + ptr + R"""(
+bind [::]:60053
+server-tcp 10.199.9.1:61053
+speed-check-mode none
+)"""));
+		smartdns::Client client;
+		ASSERT_TRUE(client.Query("before.example", 60053));
+		ASSERT_EQ(client.GetAnswerNum(), 1);
+
+		ASSERT_EQ(system("ip addr del 10.199.9.2/32 dev sdtest0 && "
+						 "ip route change table local local 10.199.9.1 dev lo src 10.199.9.1"),
+				  0);
+		usleep(200 * 1000);
+		ASSERT_TRUE(client.Query("after.example", 60053));
+		ASSERT_EQ(client.GetAnswerNum(), 1) << "local-ptr-enable " << ptr;
+		EXPECT_EQ(client.GetAnswer()[0].GetData(), "1.2.3.4");
+	}
 }

@@ -27,6 +27,7 @@
 #endif
 #include <sys/epoll.h>
 #include <sys/eventfd.h>
+#include <net/if.h>
 
 int _dns_server_epoll_ctl(struct dns_server_conn_head *head, int op, uint32_t events)
 {
@@ -142,6 +143,7 @@ void _dns_server_close_socket_server(void)
 	struct dns_server_conn_head *conn = NULL;
 	struct dns_server_conn_head *tmp = NULL;
 
+	pthread_mutex_lock(&server.conn_list_lock);
 	list_for_each_entry_safe(conn, tmp, &server.conn_list, list)
 	{
 		switch (conn->type) {
@@ -166,6 +168,7 @@ void _dns_server_close_socket_server(void)
 			break;
 		}
 	}
+	pthread_mutex_unlock(&server.conn_list_lock);
 }
 
 void _dns_server_client_touch(struct dns_server_conn_head *conn)
@@ -209,14 +212,12 @@ int _dns_server_update_request_connection_timeout(struct dns_server_conn_head *c
 	}
 
 	switch (conn->type) {
-	case DNS_CONN_TYPE_TCP_CLIENT:
-	case DNS_CONN_TYPE_HTTP_CLIENT: {
+	case DNS_CONN_TYPE_TCP_CLIENT: {
 		struct dns_server_conn_tcp_client *tcpclient = (struct dns_server_conn_tcp_client *)conn;
 		tcpclient->conn_idle_timeout = timeout;
 	} break;
 #ifdef HAVE_OPENSSL
-	case DNS_CONN_TYPE_TLS_CLIENT:
-	case DNS_CONN_TYPE_HTTPS_CLIENT: {
+	case DNS_CONN_TYPE_TLS_CLIENT: {
 		struct dns_server_conn_tls_client *tlsclient = (struct dns_server_conn_tls_client *)conn;
 		tlsclient->tcp.conn_idle_timeout = timeout;
 	} break;
@@ -243,6 +244,8 @@ int _dns_server_set_flags(struct dns_server_conn_head *head, struct dns_bind_ip 
 	head->server_flags = bind_ip->flags;
 	head->dns_group = bind_ip->group;
 	head->ipset_nftset_rule = &bind_ip->nftset_ipset_rule;
+	const char *ifname = strchr(bind_ip->ip, '@');
+	head->ifindex = ifname != NULL ? if_nametoindex(ifname + 1) : 0;
 	atomic_set(&head->refcnt, 0);
 	list_add(&head->list, &server.conn_list);
 

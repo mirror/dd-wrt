@@ -53,6 +53,7 @@ ifeq ($(USE_ATOMIC), 0)
 endif
 
 # ldflags
+override LDFLAGS += -Wl,-z,stack-size=1048576
 override LDFLAGS +=  $(LDLTO) -L$(TOP)/libutils -lshutils -L$(TOP)/nvram -lnvram
 ifeq ($(STATIC), yes)
 override CFLAGS += -DBUILD_STATIC

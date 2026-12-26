@@ -17,6 +17,7 @@
 SMARTDNS_SRC_DIR=../src
 
 BIN=test.bin
+STARTUP_PLUGIN=target/startup-plugin.so
 SMARTDNS_TEST_LIB=$(SMARTDNS_SRC_DIR)/libsmartdns-test.a
 
 CXXFLAGS += -g
@@ -54,21 +55,38 @@ CXXFLAGS += $(ZLIB_CXXFLAGS)
 LDFLAGS += -lssl -lcrypto -lpthread -ldl -lgtest -lstdc++ -lm -rdynamic
 LDFLAGS += $(ZLIB_LDFLAGS)
 LDFLAGS += -Wl,--wrap=epoll_wait,--wrap=epoll_ctl,--wrap=pthread_create,--wrap=gettimeofday,--wrap=connect
+LDFLAGS += -Wl,--wrap=fopen,--wrap=send,--wrap=poll,--wrap=pthread_mutex_lock
+LDFLAGS += -Wl,--wrap=_dns_client_add_to_group,--wrap=tlog_exit,--wrap=http2_stream_set_request,--wrap=accept4
+LDFLAGS += -Wl,--wrap=waitpid,--wrap=mkstemp,--wrap=free,--wrap=socket
 LDFLAGS += $(EXTRA_LDFLAGS)
 
-.PHONY: all clean test $(SMARTDNS_TEST_LIB)
+.PHONY: all clean test test-openwrt $(SMARTDNS_TEST_LIB)
 
 all: $(BIN)
 
-$(BIN) : $(OBJS) $(SMARTDNS_TEST_LIB)
+$(BIN) : $(OBJS) $(SMARTDNS_TEST_LIB) | $(STARTUP_PLUGIN)
 	$(CC) $^  -o $@ $(LDFLAGS)
+
+$(STARTUP_PLUGIN): cases/fixtures/startup-plugin.c
+	mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(SMARTDNS_SRC_DIR)/include -fPIC -shared $< -o $@
 
 test: $(BIN)
 	./$(BIN)
+
+# Listeners bound to an interface that appears late or is created again (needs unprivileged user namespaces).
+.PHONY: e2e-interface-bind
+e2e-interface-bind:
+	bash e2e/interface-bind/run.sh
+
+# OpenWrt init script scenarios in a sandbox of the OpenWrt rootfs (aarch64 hosts), see e2e/openwrt-init/run.sh.
+test-openwrt:
+	$(MAKE) -C $(SMARTDNS_SRC_DIR) all
+	sh e2e/openwrt-init/run.sh
 
 $(SMARTDNS_TEST_LIB): 
 	$(MAKE) DEBUG=1 WITH_ZLIB=$(WITH_ZLIB) -C $(SMARTDNS_SRC_DIR) libsmartdns-test.a
 
 clean:
-	$(RM) $(OBJS) $(BIN)
+	$(RM) $(OBJS) $(BIN) $(STARTUP_PLUGIN)
 	$(MAKE) -C $(SMARTDNS_SRC_DIR) clean

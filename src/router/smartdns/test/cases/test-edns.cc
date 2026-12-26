@@ -23,6 +23,7 @@
 #include "smartdns/util.h"
 #include "gtest/gtest.h"
 #include <arpa/inet.h>
+#include <atomic>
 #include <fstream>
 #include <poll.h>
 #include <sys/socket.h>
@@ -437,10 +438,179 @@ log-level error
 	struct pollfd pfd = {fd, POLLIN, 0};
 	ASSERT_GT(poll(&pfd, 1, 2000), 0);
 	unsigned char resp[512];
-	ASSERT_GT(recv(fd, resp, sizeof(resp), 0), 0);
+	ssize_t resp_len = recv(fd, resp, sizeof(resp), 0);
+	ASSERT_GT(resp_len, 2);
+
+	unsigned char resp_pkt_buf[DNS_PACKSIZE];
+	struct dns_packet *resp_pkt = (struct dns_packet *)resp_pkt_buf;
+	ASSERT_EQ(dns_decode(resp_pkt, sizeof(resp_pkt_buf), resp + 2, resp_len - 2), 0);
+	int rr_count = 0;
+	int found_keepalive = 0;
+	unsigned short keepalive_val = 0;
+	for (struct dns_rrs *rrs = dns_get_rrs_start(resp_pkt, DNS_RRS_OPT, &rr_count);
+		 rrs != NULL && rr_count > 0; rrs = dns_get_rrs_next(resp_pkt, rrs), rr_count--) {
+		if (rrs->type == DNS_OPT_T_TCP_KEEPALIVE) {
+			ASSERT_EQ(dns_get_OPT_TCP_KEEPALIVE(rrs, &keepalive_val), 0);
+			found_keepalive = 1;
+		}
+	}
+	EXPECT_EQ(found_keepalive, 1);
+	EXPECT_EQ(keepalive_val, 20);
 
 	/* Server must still close the idle connection around tcp-idle-time (2s), not 6553s */
 	ASSERT_GT(poll(&pfd, 1, 4000), 0);
 	EXPECT_EQ(recv(fd, resp, sizeof(resp), 0), 0);
 	close(fd);
+}
+
+TEST_F(EDNS, tcp_keepalive_zero_req_and_udp_ignored)
+{
+	smartdns::Server server;
+	ASSERT_TRUE(server.Start(R"""(bind [::]:60053
+bind-tcp [::]:60053
+address /a.com/1.2.3.4
+tcp-idle-time 2
+log-level error
+)"""));
+	usleep(100000);
+
+	/* 1. TCP request with length=0 keepalive option (timeout=0) should reply with server timeout (20 = 2s) */
+	int tcp_fd = socket(AF_INET, SOCK_STREAM, 0);
+	ASSERT_GE(tcp_fd, 0);
+	struct sockaddr_in sa = {};
+	sa.sin_family = AF_INET;
+	sa.sin_port = htons(60053);
+	ASSERT_EQ(inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr), 1);
+	ASSERT_EQ(connect(tcp_fd, (struct sockaddr *)&sa, sizeof(sa)), 0);
+
+	unsigned char packet_buff[DNS_PACKSIZE];
+	struct dns_packet *packet = (struct dns_packet *)packet_buff;
+	struct dns_head head = {};
+	head.id = 0x2234;
+	head.qr = DNS_QR_QUERY;
+	head.opcode = DNS_OP_QUERY;
+	head.rd = 1;
+	ASSERT_EQ(dns_packet_init(packet, sizeof(packet_buff), &head), 0);
+	ASSERT_EQ(dns_add_domain(packet, "a.com", DNS_T_A, DNS_C_IN), 0);
+	ASSERT_EQ(dns_add_OPT_TCP_KEEPALIVE(packet, 0), 0);
+
+	unsigned char wire[DNS_PACKSIZE + 2];
+	int encoded_len = dns_encode(wire + 2, DNS_PACKSIZE, packet);
+	ASSERT_GT(encoded_len, 0);
+	wire[0] = (encoded_len >> 8) & 0xff;
+	wire[1] = encoded_len & 0xff;
+	ASSERT_EQ(send(tcp_fd, wire, 2 + encoded_len, 0), 2 + encoded_len);
+
+	struct pollfd pfd = {tcp_fd, POLLIN, 0};
+	ASSERT_GT(poll(&pfd, 1, 2000), 0);
+	unsigned char resp[512];
+	ssize_t resp_len = recv(tcp_fd, resp, sizeof(resp), 0);
+	ASSERT_GT(resp_len, 2);
+
+	unsigned char resp_pkt_buf[DNS_PACKSIZE];
+	struct dns_packet *resp_pkt = (struct dns_packet *)resp_pkt_buf;
+	ASSERT_EQ(dns_decode(resp_pkt, sizeof(resp_pkt_buf), resp + 2, resp_len - 2), 0);
+	int rr_count = 0;
+	int found_keepalive = 0;
+	unsigned short keepalive_val = 0;
+	for (struct dns_rrs *rrs = dns_get_rrs_start(resp_pkt, DNS_RRS_OPT, &rr_count);
+		 rrs != NULL && rr_count > 0; rrs = dns_get_rrs_next(resp_pkt, rrs), rr_count--) {
+		if (rrs->type == DNS_OPT_T_TCP_KEEPALIVE) {
+			ASSERT_EQ(dns_get_OPT_TCP_KEEPALIVE(rrs, &keepalive_val), 0);
+			found_keepalive = 1;
+		}
+	}
+	EXPECT_EQ(found_keepalive, 1);
+	EXPECT_EQ(keepalive_val, 20);
+	close(tcp_fd);
+
+	/* 2. UDP request with keepalive option must be ignored (no keepalive option in reply) */
+	int udp_fd = socket(AF_INET, SOCK_DGRAM, 0);
+	ASSERT_GE(udp_fd, 0);
+	ASSERT_EQ(sendto(udp_fd, wire + 2, encoded_len, 0, (struct sockaddr *)&sa, sizeof(sa)), encoded_len);
+
+	struct pollfd udp_pfd = {udp_fd, POLLIN, 0};
+	ASSERT_GT(poll(&udp_pfd, 1, 2000), 0);
+	resp_len = recv(udp_fd, resp, sizeof(resp), 0);
+	ASSERT_GT(resp_len, 0);
+	ASSERT_EQ(dns_decode(resp_pkt, sizeof(resp_pkt_buf), resp, resp_len), 0);
+	rr_count = 0;
+	found_keepalive = 0;
+	for (struct dns_rrs *rrs = dns_get_rrs_start(resp_pkt, DNS_RRS_OPT, &rr_count);
+		 rrs != NULL && rr_count > 0; rrs = dns_get_rrs_next(resp_pkt, rrs), rr_count--) {
+		if (rrs->type == DNS_OPT_T_TCP_KEEPALIVE) {
+			found_keepalive = 1;
+		}
+	}
+	EXPECT_EQ(found_keepalive, 0);
+	close(udp_fd);
+}
+
+/* An answer cached for a TCP client that sent the option is given to UDP clients without it. */
+TEST_F(EDNS, tcp_keepalive_is_not_cached)
+{
+	smartdns::MockServer upstream;
+	std::atomic<int> queries{0};
+	upstream.Start("udp://0.0.0.0:61053", [&](struct smartdns::ServerRequestContext *request) {
+		if (request->qtype != DNS_T_A) {
+			return smartdns::SERVER_REQUEST_SOA;
+		}
+		queries++;
+		smartdns::MockServer::AddIP(request, request->domain.c_str(), "1.2.3.4", 600);
+		return smartdns::SERVER_REQUEST_OK;
+	});
+	smartdns::Server server;
+	ASSERT_TRUE(server.Start(R"""(bind [::]:60053
+bind-tcp [::]:60053
+server 127.0.0.1:61053
+speed-check-mode none
+cache-persist no
+tcp-idle-time 2
+)"""));
+
+	struct sockaddr_in sa = {};
+	sa.sin_family = AF_INET;
+	sa.sin_port = htons(60053);
+	ASSERT_EQ(inet_pton(AF_INET, "127.0.0.1", &sa.sin_addr), 1);
+	for (int type : {SOCK_STREAM, SOCK_DGRAM}) {
+		int prefix = type == SOCK_STREAM ? 2 : 0;
+		int fd = socket(AF_INET, type, 0);
+		ASSERT_GE(fd, 0);
+		ASSERT_EQ(connect(fd, (struct sockaddr *)&sa, sizeof(sa)), 0);
+
+		unsigned char packet_buff[DNS_PACKSIZE];
+		struct dns_packet *packet = (struct dns_packet *)packet_buff;
+		struct dns_head head = {};
+		head.id = 0x3234;
+		head.qr = DNS_QR_QUERY;
+		head.opcode = DNS_OP_QUERY;
+		head.rd = 1;
+		ASSERT_EQ(dns_packet_init(packet, sizeof(packet_buff), &head), 0);
+		ASSERT_EQ(dns_add_domain(packet, "cached.example", DNS_T_A, DNS_C_IN), 0);
+		ASSERT_EQ(dns_add_OPT_TCP_KEEPALIVE(packet, 0), 0);
+		unsigned char wire[DNS_PACKSIZE + 2];
+		int len = dns_encode(wire + 2, DNS_PACKSIZE, packet);
+		ASSERT_GT(len, 0);
+		wire[0] = len >> 8;
+		wire[1] = len & 0xff;
+		ASSERT_EQ(send(fd, wire + 2 - prefix, len + prefix, 0), len + prefix);
+
+		struct pollfd pfd = {fd, POLLIN, 0};
+		ASSERT_GT(poll(&pfd, 1, 3000), 0);
+		len = recv(fd, wire, sizeof(wire), 0);
+		close(fd);
+		ASSERT_GT(len, prefix);
+		ASSERT_EQ(dns_decode(packet, sizeof(packet_buff), wire + prefix, len - prefix), 0);
+		int count = 0;
+		dns_get_rrs_start(packet, DNS_RRS_AN, &count);
+		EXPECT_EQ(count, 1);
+		int found = 0;
+		int options = 0;
+		struct dns_rrs *rrs = dns_get_rrs_start(packet, DNS_RRS_OPT, &options);
+		for (int i = 0; i < options && rrs != NULL; i++, rrs = dns_get_rrs_next(packet, rrs)) {
+			found += rrs->type == DNS_OPT_T_TCP_KEEPALIVE;
+		}
+		EXPECT_EQ(found, type == SOCK_STREAM ? 1 : 0);
+	}
+	EXPECT_EQ(queries.load(), 1);
 }

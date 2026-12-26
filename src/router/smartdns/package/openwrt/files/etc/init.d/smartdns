@@ -18,10 +18,21 @@ if [ ! -d "/run" ]; then
 	SERVICE_PID_FILE="/var/run/smartdns.pid"
 fi
 
+SMARTDNS_CONF_DIR="/etc/smartdns"
+# uci package $SMARTDNS_CONF_DIR/dnsmasq_original: the dnsmasq options as they were before the takeover
+SMARTDNS_ORIG_PKG="dnsmasq_original"
+SMARTDNS_ORIG="$SMARTDNS_CONF_DIR/$SMARTDNS_ORIG_PKG"
+DNSMASQ="dhcp.@dnsmasq[0]"
+SMARTDNS_BOOT_RESTORE="/etc/uci-defaults/90-smartdns-dnsmasq"
+
 SMARTDNS_DOWNLOAD_TMP_DIR="/tmp/smartdns-download"
 SMARTDNS_DEFAULT_FORWARDING_FILE="/etc/smartdns/domain-forwarding.list"
 SMARTDNS_DEFAULT_DOMAIN_BLOCK_FILE="/etc/smartdns/domain-block.list"
-SMARTDNS_CONF_DIR="/etc/smartdns"
+SMARTDNS_DOMAIN_ALLOW_FILE="/etc/smartdns/domain-allow.list"
+SMARTDNS_SUBSCRIPTION="/usr/share/smartdns/subscription.sh"
+SMARTDNS_SUBSCRIPTION_DIR="/etc/smartdns/subscription"
+SMARTDNS_CRONTAB="/etc/crontabs/root"
+SMARTDNS_CRON_ENTRY_FILE="$SMARTDNS_CONF_DIR/.auto-update-cron"
 SMARTDNS_CONF_DOWNLOAD_DIR="$SMARTDNS_CONF_DIR/conf.d"
 SMARTDNS_DOWNLOAD_DIR="$SMARTDNS_CONF_DIR/download"
 SMARTDNS_DOMAIN_LIST_DOWNLOAD_DIR="$SMARTDNS_CONF_DIR/domain-set"
@@ -32,7 +43,13 @@ ADDRESS_CONF="$SMARTDNS_CONF_DIR/address.conf"
 BLACKLIST_IP_CONF="$SMARTDNS_CONF_DIR/blacklist-ip.conf"
 CUSTOM_CONF="$SMARTDNS_CONF_DIR/custom.conf"
 SMARTDNS_CONF_TMP="${SMARTDNS_CONF}.tmp"
-EXTRA_COMMANDS="updatefiles"
+# One line written by the health check: "working <since>" or "fallback <since>".
+# working:  the takeover is active and SmartDNS has answered since its last start.
+# fallback: SmartDNS was stopped because it stopped answering, dnsmasq serves DNS again;
+#           the line stays until SmartDNS answers after a retry.
+# <since>:  seconds since the epoch (date +%s) of the change. No file: the service is stopped or has not answered yet.
+SMARTDNS_STATE_FILE="/var/run/smartdns.state"
+EXTRA_COMMANDS="updatefiles healthcheck"
 EXTRA_HELP="        updatefiles      Update files"
 COREDUMP="0"
 RESPAWN="1"
@@ -58,6 +75,156 @@ restart_pending_dnsmasq()
 	/etc/init.d/dnsmasq restart
 }
 
+orig_uci()
+{
+	uci -c "$SMARTDNS_CONF_DIR" -q "$@"
+}
+
+# Commit the restored options, then remove the saved ones ($1). Each step is on the disk before the next: after a
+# power cut in between, the next stop or boot restores again.
+commit_restored()
+{
+	uci commit dhcp
+	sync
+	rm -f "$1"
+}
+
+# Put a dnsmasq option back, unless it no longer has the value we set ($2).
+# Without saved options the takeover is from an older version: use its defaults ($3).
+restore_dnsmasq()
+{
+	local opt="$1" ours="$2" dflt="$3" verb="set" v
+
+	[ "$(uci -q get "$DNSMASQ.$opt")" = "$ours" ] || return
+	uci -q delete "$DNSMASQ.$opt"
+	[ -e "$SMARTDNS_ORIG" ] || {
+		[ -z "$dflt" ] || uci -q set "$DNSMASQ.$opt=$dflt"
+		return
+	}
+	[ "$opt" = "server" ] && verb="add_list"
+	eval "set -- $(orig_uci show "$SMARTDNS_ORIG_PKG.saved.$opt" | sed 's/^[^=]*=//')"
+	for v; do
+		uci -q "$verb" "$DNSMASQ.$opt=$v"
+	done
+}
+
+stop_forward_dnsmasq()
+{
+	local OLD_PORT="$1"
+	local norestart="$2"
+	local defer_restart="$3"
+	addr="127.0.0.1#$OLD_PORT"
+	if [ -e "$SMARTDNS_ORIG" ]; then
+		restore_dnsmasq server "$addr"
+	else
+		# a takeover of an older version: servers of the user may stand beside ours, they stay
+		uci -q get "$DNSMASQ.server" | tr ' ' '\n' | grep -Fqx "$addr" || return
+		uci -q del_list "$DNSMASQ.server=$addr"
+	fi
+
+	restore_dnsmasq noresolv 1
+	restore_dnsmasq rebind_protection 0 1
+	restore_dnsmasq domainneeded 0 1
+	commit_restored "$SMARTDNS_ORIG"
+	[ "$norestart" != "1" ] && restart_dnsmasq "$defer_restart"
+}
+
+stop_main_dns()
+{
+	local norestart="$1"
+	local dhcp_option dhcp_option_all
+	dnsmasq_port="$(uci -q get dhcp.@dnsmasq[0].port)"
+	redir_dns="$(uci -q get dhcp.@dnsmasq[0].old_dns_redirect)"
+	[ -e "$SMARTDNS_ORIG" ] || [ "$dnsmasq_port" = "0" ] || return
+
+	if [ -e "$SMARTDNS_ORIG" ]; then
+		dhcp_option="$(orig_uci get "$SMARTDNS_ORIG_PKG.saved.dhcp_option")"
+		dhcp_option_all="$(orig_uci get "$SMARTDNS_ORIG_PKG.saved.dhcp_option_all")"
+	else
+		dhcp_option="6,$(uci -q get network.lan.ipaddr | sed 's/\/.*//g')"
+	fi
+
+	uci_batch=""
+	[ "$redir_dns" = "1" ] && [ "$dnsmasq_port" = "0" ] && {
+		uci_batch="$uci_batch set dhcp.@dnsmasq[0].dns_redirect=1\n"
+		uci_batch="$uci_batch delete dhcp.@dnsmasq[0].old_dns_redirect\n"
+	}
+	[ -z "$dhcp_option" ] || uci_batch="$uci_batch del_list dhcp.lan.dhcp_option=\"$dhcp_option\"\n"
+	[ -z "$dhcp_option_all" ] || uci_batch="$uci_batch del_list $DNSMASQ.dhcp_option=\"$dhcp_option_all\"\n"
+	echo -e "$uci_batch" | uci batch -q -
+	restore_dnsmasq port 0
+	commit_restored "$SMARTDNS_ORIG"
+	[ "$norestart" != "1" ] && /etc/init.d/dnsmasq restart
+}
+
+# Undo what is still taken over, for a boot without SmartDNS. dnsmasq is not running yet, so it is not restarted.
+# Without saved options nothing is changed: SmartDNS was not in charge of dnsmasq.
+restore_takeover()
+{
+	local port
+
+	[ -e "$SMARTDNS_ORIG" ] || return 0
+	# the old port tells the kind of takeover, as in the init script
+	port="$(uci -q get smartdns.@smartdns[0].old_port)"
+	if [ "$port" = 53 ]; then stop_main_dns 1; else stop_forward_dnsmasq "$port" 1; fi
+}
+
+taken_over()
+{
+	[ -e "$SMARTDNS_ORIG" ]
+}
+
+# The one-time script, a copy of this one: SmartDNS may be gone by then. OpenWrt runs it at the next boot, before
+# dnsmasq starts, and removes it. It gives DNS back,
+# unless SmartDNS starts at that boot.
+write_boot_restore()
+{
+	(
+		echo '/etc/init.d/smartdns enabled 2> /dev/null && exit 0'
+		cat /etc/init.d/smartdns
+		echo 'restore_takeover'
+		echo 'exit 0'
+	) > "$SMARTDNS_BOOT_RESTORE" 2> /dev/null || {
+		rm -f "$SMARTDNS_BOOT_RESTORE"
+		return 1
+	}
+	# a power cut may follow at once: an empty script would be run and removed
+	sync
+}
+
+# Without a start at boot nothing would undo the takeover after a reboot or a power cut.
+boot_restore_if_disabled()
+{
+	enabled || write_boot_restore || logger -t smartdns "cannot write $SMARTDNS_BOOT_RESTORE"
+}
+
+# As in rc.common, and the takeover of the running service ends with the next boot.
+disable()
+{
+	rm -f "$IPKG_INSTROOT"/etc/rc.d/[SK]??"$NAME"
+	[ -n "$IPKG_INSTROOT" ] || ! taken_over || boot_restore_if_disabled
+}
+
+# Save the dnsmasq options the takeover changes. The saved ones are never overwritten.
+save_dnsmasq()
+{
+	local opt v
+
+	[ -e "$SMARTDNS_ORIG" ] && return
+	touch "$SMARTDNS_ORIG"
+	orig_uci set "$SMARTDNS_ORIG_PKG.saved=saved"
+	for opt in port noresolv rebind_protection domainneeded; do
+		v="$(uci -q get "$DNSMASQ.$opt")" && orig_uci set "$SMARTDNS_ORIG_PKG.saved.$opt=$v"
+	done
+	# uci show quotes every value: the values may hold spaces or quotes
+	eval "set -- $(uci -q show "$DNSMASQ.server" | sed 's/^[^=]*=//')"
+	for v; do
+		orig_uci add_list "$SMARTDNS_ORIG_PKG.saved.server=$v"
+	done
+	orig_uci commit "$SMARTDNS_ORIG_PKG"
+	boot_restore_if_disabled
+}
+
 set_forward_dnsmasq()
 {
 	local PORT="$1"
@@ -69,6 +236,7 @@ set_forward_dnsmasq()
 		return
 	fi
 
+	save_dnsmasq
 	uci_batch=""
 	uci_batch="$uci_batch delete dhcp.@dnsmasq[0].server\n"
 	uci_batch="$uci_batch add_list dhcp.@dnsmasq[0].server=\"$addr\"\n"
@@ -80,25 +248,18 @@ set_forward_dnsmasq()
 	restart_dnsmasq "$defer_restart"
 }
 
-stop_forward_dnsmasq()
+# dnsmasq gives out addresses on another network than the LAN
+has_other_dhcp()
 {
-	local OLD_PORT="$1"
-	local norestart="$2"
-	local defer_restart="$3"
-	addr="127.0.0.1#$OLD_PORT"
-	OLD_SERVER="$(uci -q get dhcp.@dnsmasq[0].server) "
-	if ! echo "$OLD_SERVER" | grep "^$addr " >/dev/null 2>&1; then
-		return
-	fi
-	
-	uci_batch=""
-	uci_batch="$uci_batch delete dhcp.@dnsmasq[0].server\n"
-	uci_batch="$uci_batch delete dhcp.@dnsmasq[0].noresolv\n"
-	uci_batch="$uci_batch set dhcp.@dnsmasq[0].rebind_protection=1\n"
-	uci_batch="$uci_batch set dhcp.@dnsmasq[0].domainneeded=1\n"
-	echo -e "$uci_batch" | uci batch -q -
-	uci commit dhcp
-	[ "$norestart" != "1" ] && restart_dnsmasq "$defer_restart"
+	local section
+
+	for section in $(uci -q show dhcp | sed -n 's/^dhcp\.\([^.=]*\)=dhcp$/\1/p'); do
+		[ "$section" != lan ] || continue
+		[ "$(uci -q get "dhcp.$section.ignore")" != 1 ] || continue
+		[ "$(uci -q get "dhcp.$section.dhcpv4")" != disabled ] || continue
+		return 0
+	done
+	return 1
 }
 
 set_main_dns()
@@ -112,6 +273,7 @@ set_main_dns()
 
 	uci_batch=""
 	[ "$dnsmasq_port" = "53" ] && {
+		save_dnsmasq
 		uci_batch="$uci_batch set dhcp.@dnsmasq[0].port=0\n"
 		# add_list is not idempotent -- this function runs on every
 		# service start/restart/reload (not just once at install), so
@@ -119,7 +281,18 @@ set_main_dns()
 		# "6,$hostip" to dhcp.lan.dhcp_option every single time.
 		if ! uci -q get dhcp.lan.dhcp_option 2>/dev/null | tr ' ' '\n' | grep -Fqx "6,$hostip"; then
 			uci_batch="$uci_batch add_list dhcp.lan.dhcp_option=\"6,$hostip\"\n"
+			orig_uci set "$SMARTDNS_ORIG_PKG.saved.dhcp_option=6,$hostip"
+			orig_uci commit "$SMARTDNS_ORIG_PKG"
 		fi
+	}
+
+	# Without its DNS port dnsmasq names no DNS server to clients. 0.0.0.0 is the address of the router on the
+	# network of the client; an option of the network itself wins.
+	[ -e "$SMARTDNS_ORIG" ] && has_other_dhcp &&
+		! uci -q get "$DNSMASQ.dhcp_option" | tr ' ' '\n' | grep -Fqx "6,0.0.0.0" && {
+		uci_batch="$uci_batch add_list $DNSMASQ.dhcp_option=\"6,0.0.0.0\"\n"
+		orig_uci set "$SMARTDNS_ORIG_PKG.saved.dhcp_option_all=6,0.0.0.0"
+		orig_uci commit "$SMARTDNS_ORIG_PKG"
 	}
 
 	# for some third-party firmware
@@ -136,26 +309,6 @@ set_main_dns()
 	echo -e "$uci_batch" | uci batch -q -
 	uci commit dhcp
 	/etc/init.d/dnsmasq restart
-}
-
-stop_main_dns()
-{
-	local norestart="$1"
-	hostip="$(uci -q get network.lan.ipaddr)"
-	dnsmasq_port="$(uci -q get dhcp.@dnsmasq[0].port)"
-	redir_dns="$(uci -q get dhcp.@dnsmasq[0].old_dns_redirect)"
-	[ "$dnsmasq_port" != "0" ] && return
-
-	uci_batch=""
-	[ "$redir_dns" = "1" ] && {
-		uci_batch="$uci_batch set dhcp.@dnsmasq[0].dns_redirect=1\n"
-		uci_batch="$uci_batch delete dhcp.@dnsmasq[0].old_dns_redirect\n"
-	}
-	uci_batch="$uci_batch delete dhcp.@dnsmasq[0].port\n"
-	uci_batch="$uci_batch del_list dhcp.lan.dhcp_option=\"6,$hostip\"\n"
-	echo -e "$uci_batch" | uci batch -q -
-	uci commit dhcp
-	[ "$norestart" != "1" ] && /etc/init.d/dnsmasq restart
 }
 
 clear_iptable()
@@ -289,15 +442,29 @@ restart_crond()
 	/etc/init.d/cron restart >/dev/null 2>&1
 }
 
+auto_update_cron_entry()
+{
+	printf '%s\n' "0 $auto_update_day_time * * $auto_update_week_time /etc/init.d/smartdns updatefiles"
+}
+
 disable_auto_update()
 {
 	local no_restart="$1"
-	grep "/etc/init.d/smartdns updatefiles" /etc/crontabs/root 1>/dev/null 2>&1
-	if [ $? -ne 0 ]; then
-		return 
+	local cron_entry pattern
+	if [ -f "$SMARTDNS_CRON_ENTRY_FILE" ]; then
+		IFS= read -r cron_entry < "$SMARTDNS_CRON_ENTRY_FILE"
+		if [ -z "$cron_entry" ] || ! grep -Fqx -- "$cron_entry" "$SMARTDNS_CRONTAB" 2>/dev/null; then
+			rm -f "$SMARTDNS_CRON_ENTRY_FILE"
+			return
+		fi
+		pattern="$(printf '%s\n' "$cron_entry" | sed 's/[][\.^$*|]/\\&/g')"
+		sed -i "\\|^${pattern}\$|d" "$SMARTDNS_CRONTAB" || return 1
+	else
+		pattern='^([0-9]+|\*) ([0-9]+|\*) \* \* ([0-9]+|\*) /etc/init\.d/smartdns updatefiles$'
+		grep -Eq -- "$pattern" "$SMARTDNS_CRONTAB" 2>/dev/null || return 0
+		sed -E -i "\\#$pattern#d" "$SMARTDNS_CRONTAB" || return 1
 	fi
-
-	sed -i '\@/etc/init.d/smartdns updatefiles@d' /etc/crontabs/root
+	rm -f "$SMARTDNS_CRON_ENTRY_FILE"
 
 	if [ "$no_restart" = "1" ]; then
 		return
@@ -377,15 +544,116 @@ client_rule_addr_append()
 	conf_append "client-rules" "$1"
 }
 
+append_line()
+{
+	echo "$1" >> "$2"
+}
+
+# The settings of a resolution group, between group-begin and group-end. A group inherits the global settings and
+# rules written before it, so only what differs is written here.
+load_group_settings()
+{
+	local section="$1"
+	local match="$2"
+	local soa=""
+
+	config_get server_group "$section" "server_group" ""
+	[ ! -z "$server_group" ] && conf_append "nameserver $server_group"
+
+	config_get speed_check_mode "$section" "speed_check_mode" ""
+	[ ! -z "$speed_check_mode" ] && conf_append "speed-check-mode" "$speed_check_mode"
+
+	# A client group without the option has dual-stack selection off; "default" follows the global setting.
+	config_get dualstack_ip_selection "$section" "dualstack_ip_selection" ""
+	[ -z "$dualstack_ip_selection" ] && [ "$match" = "client" ] && dualstack_ip_selection="0"
+	[ "$dualstack_ip_selection" = "0" ] && conf_append "dualstack-ip-selection" "no"
+	[ "$dualstack_ip_selection" = "1" ] && conf_append "dualstack-ip-selection" "yes"
+
+	config_get force_aaaa_soa "$section" "force_aaaa_soa" "0"
+	[ "$force_aaaa_soa" = "1" ] && soa="$soa 28"
+
+	config_get force_https_soa "$section" "force_https_soa" "1"
+	[ "$force_https_soa" = "1" ] && soa="$soa 65"
+
+	config_get ipset_name "$section" "ipset_name" ""
+	[ -z "$ipset_name" ] || conf_append "ipset" "$ipset_name"
+
+	config_get nftset_name "$section" "nftset_name" ""
+	[ -z "$nftset_name" ] || conf_append "nftset" "$nftset_name"
+
+	config_list_foreach "$section" "conf_files" conf_append_conf_files
+
+	config_get group_flags "$section" "group_flags" ""
+	[ -z "$group_flags" ] || conf_append "domain-rules" "/./ $group_flags"
+
+	# "-" clears what the group inherited: its own choice counts, also when it blocks nothing
+	[ -z "$soa$qtype_soa_list" ] || conf_append "force-qtype-SOA" "-"
+	[ -z "$soa" ] || conf_append "force-qtype-SOA" "$soa"
+
+	config_get block_domain_set_file "$section" "block_domain_set_file" ""
+	[ -e "$block_domain_set_file" ] && {
+		conf_append "domain-set" "-name client-block-file-${section} -file '$block_domain_set_file'"
+		conf_append "domain-rules" "/domain-set:client-block-file-${section}/ -address #"
+	}
+}
+
+# A resolution group matched by domain. "outside": every other domain, the listed ones stay with the default group.
+load_domain_group()
+{
+	local section="$1"
+	local scope="$2"
+	local typed="$SMARTDNS_VAR_CONF_DIR/group-$section.list"
+	local file url list n="0" match_args=""
+
+	rm -f "$typed"
+	config_list_foreach "$section" "domain" append_line "$typed"
+	config_get file "$section" "domain_file" ""
+	config_get url "$section" "domain_url" ""
+	[ -z "$url" ] || url="$SMARTDNS_SUBSCRIPTION_DIR/$section.list"
+
+	set --
+	for list in "$typed" "$file" "$url"; do
+		[ -n "$list" ] && [ -s "$list" ] && set -- "$@" "$list"
+	done
+	# without a domain the group has no effect, "outside" would take every domain
+	[ "$#" -gt 0 ] || return
+
+	conf_append "group-begin" "domain-group-${section}"
+	[ "$scope" = "outside" ] && {
+		conf_append "group-match" "-domain ."
+		match_args="-g default "
+	}
+	for list; do
+		n=$((n + 1))
+		conf_append "domain-set" "-name domain-group-${section}-$n -file '$list'"
+		conf_append "group-match" "${match_args}-domain domain-set:domain-group-${section}-$n"
+	done
+	load_group_settings "$section" "domain"
+	conf_append "group-end"
+}
+
+# $2 selects the groups to write: "client", "outside" (domains outside their list) or "domain".
 load_client_rules()
 {
 	local section="$1"
-	local client_set_args=""
+	local pass="$2"
 	local client_set_name="$section"
-	local block_domain_set_file=""
+	local match scope
 
 	config_get_bool enabled "$section" "enabled" "0"
 	[ "$enabled" != "1" ] && return
+
+	config_get match "$section" "match" "client"
+	[ "$match" = "domain" ] && {
+		config_get scope "$section" "domain_scope" "inside"
+		[ "$scope" = "outside" ] && match="outside"
+	}
+	[ "$match" = "$pass" ] || return
+
+	[ "$match" = "client" ] || {
+		load_domain_group "$section" "$scope"
+		return
+	}
 
 	conf_append "group-begin" "client-group-${section}"
 
@@ -398,41 +666,27 @@ load_client_rules()
 		conf_append "client-rules" "ip-set:client-rule-list-${client_set_name}"
 	}
 
-	config_get server_group "$section" "server_group" ""
-	[ ! -z "$server_group" ] && conf_append "nameserver $server_group"
-
-	config_get speed_check_mode "$section" "speed_check_mode" ""
-	[ ! -z "$speed_check_mode" ] && conf_append "speed-check-mode" "$speed_check_mode"
-
-	config_get dualstack_ip_selection "$section" "dualstack_ip_selection" "0"
-	[ "$dualstack_ip_selection" = "0" ] && conf_append "dualstack-ip-selection" "no"
-
-	config_get force_aaaa_soa "$section" "force_aaaa_soa" "0"
-	[ "$force_aaaa_soa" = "1" ] && qtype_soa_list="$qtype_soa_list 28"
-
-	config_get force_https_soa "$section" "force_https_soa" "1"
-	[ "$force_https_soa" = "1" ] && qtype_soa_list="$qtype_soa_list 65"
-
-	config_get ipset_name "$section" "ipset_name" ""
-	[ -z "$ipset_name" ] || conf_append "ipset" "$ipset_name"
-
-	config_get nftset_name "$section" "nftset_name" ""
-	[ -z "$nftset_name" ] || conf_append "nftset" "$nftset_name"
-
-	config_list_foreach "$section" "conf_files" conf_append_conf_files
-
-	[ ! -z "$qtype_soa_list" ] && {
-		conf_append "force-qtype-SOA" "-"
-		conf_append "force-qtype-SOA" "$qtype_soa_list"
-	}
-
-	config_get block_domain_set_file "$section" "block_domain_set_file" ""
-	[ -e "$block_domain_set_file" ] && {
-		conf_append "domain-set" "-name client-block-file-${client_set_name} -file '$block_domain_set_file'"
-		conf_append "domain-rules" "/domain-set:client-block-file-${client_set_name}/ -address #"
-	}
+	load_group_settings "$section" "client"
 
 	conf_append "group-end"
+}
+
+# The lists of subscription.sh: block, and allow what the list excepts
+load_block_subscription()
+{
+	local section="$1"
+
+	config_get_bool enabled "$section" "enabled" "1"
+	[ "$enabled" = "1" ] || return
+
+	[ -s "$SMARTDNS_SUBSCRIPTION_DIR/$section.list" ] && {
+		conf_append "domain-set" "-name block-subscription-$section -file '$SMARTDNS_SUBSCRIPTION_DIR/$section.list'"
+		conf_append "domain-rules" "/domain-set:block-subscription-$section/ -address #"
+	}
+	[ -s "$SMARTDNS_SUBSCRIPTION_DIR/$section.allow" ] && {
+		conf_append "domain-set" "-name allow-subscription-$section -file '$SMARTDNS_SUBSCRIPTION_DIR/$section.allow'"
+		conf_append "domain-rules" "/domain-set:allow-subscription-$section/ -address -"
+	}
 }
 
 load_domain_rule_list()
@@ -915,11 +1169,46 @@ load_service()
 
 	config_foreach load_server "server"
 
+	# before the user's files, so that their smartdns-ui settings win
+	config_get_bool ui "$section" "ui" '0'
+
+	[ "$ui" = "1" ] && ! [ -f /usr/lib/smartdns_ui.so ] && ! [ -f /usr/lib/smartdns/smartdns_ui.so ] &&
+		! [ -f /usr/lib64/smartdns/smartdns_ui.so ] && {
+		logger -t smartdns "Web UI is enabled but the smartdns-ui package is not installed, starting without it"
+		ui=0
+	}
+
+	[ "$ui" = "1" ] && {
+		config_get ui_port "$section" "ui_port" "6080"
+		config_get ui_data_dir "$section" "ui_data_dir"
+		config_get ui_log_dir "$section" "ui_log_dir"
+		config_get ui_log_max_age "$section" "ui_log_max_age" "30"
+
+		ui_log_max_age_s=$((ui_log_max_age * 86400))
+
+		# The settings (password, UI settings) are small and live on flash. The
+		# query log is written all the time and stays in RAM (/var is tmpfs),
+		# unless the user chose a data directory: the logs stay there then.
+		# A database of the old default in /var/lib/smartdns is split at the
+		# first start: its settings go to flash, its logs stay where they are.
+		[ -z "$ui_data_dir" ] && {
+			ui_data_dir="/etc/smartdns/data"
+			[ -z "$ui_log_dir" ] && ui_log_dir="/var/lib/smartdns"
+		}
+
+		conf_append "plugin" "smartdns_ui.so"
+		conf_append "smartdns-ui.www-root" "/usr/share/smartdns/wwwroot"
+		conf_append "smartdns-ui.ip" "http://[::]:$ui_port"
+		conf_append "data-dir" "$ui_data_dir"
+		[ -n "$ui_log_dir" ] && conf_append "smartdns-ui.log-dir" "$ui_log_dir"
+		conf_append "smartdns-ui.max-query-log-age" "$ui_log_max_age_s"
+	}
+
 	config_list_foreach "$section" "conf_files" conf_append_conf_files
 
 	config_list_foreach "$section" "hosts_files" conf_append_hosts_files
 
-	config_foreach load_client_rules "client-rule"
+	config_foreach load_client_rules "client-rule" "client"
 
 	config_foreach load_domain_rules "domain-rule"
 
@@ -929,20 +1218,12 @@ load_service()
 
 	config_foreach load_IP_rule_list "ip-rule-list"
 
-	config_get_bool ui "$section" "ui" '0'
+	config_foreach load_block_subscription "block-subscription"
 
-	[ "$ui" = "1" ] && {
-		config_get ui_port "$section" "ui_port" "6080"
-		config_get ui_data_dir "$section" "ui_data_dir" "/var/lib/smartdns"
-		config_get ui_log_max_age "$section" "ui_log_max_age" "30"
-
-		ui_log_max_age_s=$((ui_log_max_age * 86400))
-
-		conf_append "plugin" "smartdns_ui.so"
-		conf_append "smartdns-ui.www-root" "/usr/share/smartdns/wwwroot"
-		conf_append "smartdns-ui.ip" "http://[::]:$ui_port"
-		conf_append "data-dir" "$ui_data_dir"
-		conf_append "smartdns-ui.max-query-log-age" "$ui_log_max_age_s"
+	# an allowed domain wins over every block list, with its subdomains
+	[ -s "$SMARTDNS_DOMAIN_ALLOW_FILE" ] && {
+		conf_append "domain-set" "-name domain-allow-list -file $SMARTDNS_DOMAIN_ALLOW_FILE"
+		conf_append "domain-rules" "/domain-set:domain-allow-list/ -address -"
 	}
 
 	{
@@ -950,6 +1231,11 @@ load_service()
 		echo "conf-file $BLACKLIST_IP_CONF"
 		echo "conf-file $CUSTOM_CONF"
 	} >> $SMARTDNS_CONF_TMP
+
+	# A group only gets the rules written before it: the groups by domain come last, with the block lists and
+	# addresses. "outside" first, so that every group that names a domain wins over it.
+	config_foreach load_client_rules "client-rule" "outside"
+	config_foreach load_client_rules "client-rule" "domain"
 	mv $SMARTDNS_CONF_TMP $SMARTDNS_CONF
 
 	procd_open_instance "smartdns"
@@ -967,6 +1253,12 @@ load_service()
 	procd_set_param term_timeout 60
 	procd_close_instance
 
+	if [ "$auto_set_dnsmasq" = "1" ]; then
+		procd_open_instance "health"
+		procd_set_param command /etc/init.d/smartdns healthcheck "$port"
+		procd_close_instance
+	fi
+
 	restart_pending_dnsmasq
 }
 
@@ -974,7 +1266,8 @@ unload_service()
 {
 	local section="$1"
 
-	[ "$DO_RELOAD" = "1" ] && return 0
+	# dnsmasq keeps its settings across a restart and a reload; load_service applies what changed
+	[ "$DO_RELOAD" = "1" ] || [ "$action" = "restart" ] && return 0
 
 	config_get_bool enabled "$section" "enabled" '0'
 	dnsmasq_port="$(uci -q get dhcp.@dnsmasq[0].port)"
@@ -1070,17 +1363,104 @@ check_and_add_entry() {
 }
 
 updatefiles() {
+	# downloads do not hold the service lock
+	flock -u 1000
 	config_load "smartdns"
 	[ ! -d "$SMARTDNS_DOWNLOAD_TMP_DIR" ] && mkdir -p "$SMARTDNS_DOWNLOAD_TMP_DIR"
 	config_foreach download_file "download-file"
 	rm -rf "$SMARTDNS_DOWNLOAD_TMP_DIR" >/dev/null 2>&1
+	"$SMARTDNS_SUBSCRIPTION" fetch
+	flock 1000
 	reload_service
+}
+
+smartdns_pid()
+{
+	ubus call service list '{"name":"smartdns"}' | jsonfilter -e '@.smartdns.instances.smartdns.pid'
+}
+
+# Any DNS reply counts, SERVFAIL and NXDOMAIN too: only SmartDNS itself answers these queries, with no upstream.
+# The nslookup of OpenWrt 21.02 ($2 = 0) has no -type, so it asks for the address of "smartdns", and it takes the port
+# as address#port.
+dns_answers()
+{
+	local query="-type=soa local 127.0.0.1:$1"
+	[ "$2" = 1 ] || query="smartdns 127.0.0.1#$1"
+	! nslookup $query 2>&1 | grep -q "no servers could be reached"
+}
+
+set_state()
+{
+	echo "$1 $(date +%s)" > "$SMARTDNS_STATE_FILE"
+}
+
+# Runs as its own procd instance: every 5 seconds ask SmartDNS on the main port ($1).
+# After 3 misses in a row give DNS back to dnsmasq, then start again after 60 s, 120 s ... 10 minutes.
+# Counting begins with the first answer of a SmartDNS process; before that only a missing process is a miss.
+# Fallback and restart hold the service lock, so they cannot run after a stop (which ends this process),
+# and they check again under the lock that the process they judged is still the one running.
+healthcheck()
+{
+	local port="$1" down="0" answered="0" fails="0" backoff="60" retry_at="0" good_since="0" pid="" cur now typed="0"
+
+	nslookup 2>&1 | grep -q -- "-type=" && typed="1"
+
+	# procd.sh took the service lock when this command started
+	flock -u 1000
+	while :; do
+		sleep 5 &
+		read now _ < /proc/uptime
+		now="${now%.*}"
+		cur="$(smartdns_pid)"
+		[ "$cur" = "$pid" ] || { pid="$cur"; answered="0"; good_since="0"; }
+		if [ -n "$cur" ] && dns_answers "$port" "$typed"; then
+			fails="0"
+			down="0"
+			[ "$answered" = "1" ] || { answered="1"; set_state working; }
+			[ "$good_since" != "0" ] || good_since="$now"
+			[ $((now - good_since)) -lt 60 ] || backoff="60"
+		else
+			good_since="0"
+			if [ "$down" = "0" ]; then
+				if [ "$answered" = "1" ] || [ -z "$cur" ]; then
+					fails=$((fails + 1))
+				else
+					fails="0"
+				fi
+				[ "$fails" -lt 3 ] || {
+					flock 1000
+					# the wait for the lock may have been a reload that replaced the process
+					if [ "$(smartdns_pid)" = "$cur" ]; then
+						procd_kill smartdns smartdns
+						[ -z "$cur" ] || kill -9 "$cur"
+						service_stopped
+						set_state fallback
+						down="1"
+						retry_at=$((now + backoff))
+						backoff=$((backoff * 2))
+						[ "$backoff" -le 600 ] || backoff="600"
+					fi
+					flock -u 1000
+					fails="0"
+				}
+			elif [ "$now" -ge "$retry_at" ]; then
+				flock 1000
+				[ -n "$(smartdns_pid)" ] || start
+				flock -u 1000
+				down="0"
+				fails="0"
+			fi
+		fi
+		wait
+	done
 }
 
 service_stopped()
 {
+	rm -f "$SMARTDNS_STATE_FILE"
 	config_load "smartdns"
 	config_foreach unload_service "smartdns"
+	taken_over || rm -f "$SMARTDNS_BOOT_RESTORE"
 }
 
 start_service()
@@ -1088,6 +1468,8 @@ start_service()
 	check_and_add_entry
 	config_load "smartdns"
 	config_foreach load_service "smartdns"
+	# downloads new lists and removes those of removed subscriptions; without the service lock
+	"$SMARTDNS_SUBSCRIPTION" apply new >/dev/null 2>&1 1000>&- &
 }
 
 reload_service()

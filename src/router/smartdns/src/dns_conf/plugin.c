@@ -24,9 +24,20 @@
 
 struct dns_conf_plugin_table dns_conf_plugin_table;
 
+/* the values of the lines of one key, in configuration order */
+struct dns_conf_plugin_values {
+	int num;
+	char *value[];
+};
+
 static int _config_plugin_iter_free(void *data, const unsigned char *key, uint32_t key_len, void *value)
 {
-	free(value);
+	struct dns_conf_plugin_values *values = value;
+
+	for (int i = 0; i < values->num; i++) {
+		free(values->value[i]);
+	}
+	free(values);
 	return 0;
 }
 
@@ -48,13 +59,27 @@ static struct dns_conf_plugin *_config_get_plugin(const char *file)
 	return NULL;
 }
 
-const char *dns_conf_get_plugin_conf(const char *key)
+static struct dns_conf_plugin_values *_config_get_plugin_values(const char *key)
 {
 	if (key == NULL) {
 		return NULL;
 	}
 
 	return art_search(&dns_conf_plugin_table.plugins_conf, (unsigned char *)key, strlen(key) + 1);
+}
+
+const char *dns_conf_get_plugin_conf(const char *key)
+{
+	struct dns_conf_plugin_values *values = _config_get_plugin_values(key);
+
+	return values == NULL ? NULL : values->value[values->num - 1];
+}
+
+const char *dns_conf_get_plugin_conf_at(const char *key, int index)
+{
+	struct dns_conf_plugin_values *values = _config_get_plugin_values(key);
+
+	return values == NULL || index < 0 || index >= values->num ? NULL : values->value[index];
 }
 
 int _config_plugin(void *data, int argc, char *argv[])
@@ -127,8 +152,8 @@ int _config_plugin(void *data, int argc, char *argv[])
 
 	struct dns_conf_plugin *plugin = _config_get_plugin(file);
 	if (plugin != NULL) {
-		tlog(TLOG_ERROR, "plugin '%s' already exists.", file);
-		goto errout;
+		tlog(TLOG_WARN, "plugin '%s' is configured twice, using the first.", file);
+		return 0;
 	}
 
 	plugin = zalloc(1, sizeof(*plugin));
@@ -137,10 +162,15 @@ int _config_plugin(void *data, int argc, char *argv[])
 	}
 	safe_strncpy(plugin->file, file, sizeof(plugin->file) - 1);
 	ptr = plugin->args;
-	ptr_end = plugin->args + sizeof(plugin->args) - 2;
-	for (i = 1; i < argc && ptr < ptr_end; i++) {
-		safe_strncpy(ptr, argv[i], ptr_end - ptr - 1);
-		ptr += strlen(argv[i]) + 1;
+	ptr_end = plugin->args + ARRAY_SIZE(plugin->args);
+	for (i = 1; i < argc; i++) {
+		size_t len = strlen(argv[i]) + 1;
+		if (len > (size_t)(ptr_end - ptr)) {
+			free(plugin);
+			goto errout;
+		}
+		memcpy(ptr, argv[i], len);
+		ptr += len;
 	}
 	plugin->argc = argc - 1;
 	plugin->args_len = ptr - plugin->args;
@@ -155,8 +185,10 @@ errout:
 
 int _config_plugin_conf_add(const char *key, const char *value)
 {
-	char *old_value = NULL;
+	struct dns_conf_plugin_values *values = NULL;
 	char *new_value = NULL;
+	int num = 0;
+
 	if (key == NULL || value == NULL) {
 		goto errout;
 	}
@@ -170,14 +202,22 @@ int _config_plugin_conf_add(const char *key, const char *value)
 		goto errout;
 	}
 
-	old_value = art_insert(&dns_conf_plugin_table.plugins_conf, (unsigned char *)key, strlen(key) + 1, new_value);
-	if (old_value) {
-		free(old_value);
+	values = _config_get_plugin_values(key);
+	num = values == NULL ? 0 : values->num;
+	values = realloc(values, sizeof(*values) + (num + 1) * sizeof(values->value[0]));
+	if (values == NULL) {
+		goto errout;
 	}
+	values->value[num] = new_value;
+	values->num = num + 1;
+
+	/* stores the grown array, the old pointer is gone with the realloc */
+	art_insert(&dns_conf_plugin_table.plugins_conf, (unsigned char *)key, strlen(key) + 1, values);
 
 	return 0;
 
 errout:
+	free(new_value);
 	return -1;
 }
 

@@ -81,7 +81,7 @@ static const struct hpack_static_entry hpack_static_table[] = {
 
 /* HPACK integer encoding/decoding */
 
-static int hpack_encode_integer(uint64_t value, int prefix_bits, uint8_t *buf, int buf_size)
+int hpack_encode_integer(uint64_t value, int prefix_bits, uint8_t *buf, int buf_size)
 {
 	int max_prefix = (1 << prefix_bits) - 1;
 	int offset = 0;
@@ -588,6 +588,11 @@ static int hpack_decode_huffman(const uint8_t *src, size_t src_len, uint8_t *dst
 				break; /* Need more bits */
 			}
 		}
+	}
+
+	/* A code cut off by the end of the input leaves more than the padding allows. */
+	if (nbits > 7) {
+		return -1;
 	}
 
 	/* Handle any trailing 5..7 bit symbol before EOS padding */

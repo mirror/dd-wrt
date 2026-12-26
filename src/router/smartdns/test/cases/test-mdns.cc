@@ -30,7 +30,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include "dns_conf/dns_conf_group.h"
 #include "dns_server/dns_server.h"
+#include "dns_server/request.h"
+#include "dns_server/request_pending.h"
 
 class mDNS : public ::testing::Test
 {
@@ -38,6 +41,119 @@ class mDNS : public ::testing::Test
 	virtual void SetUp() {}
 	virtual void TearDown() {}
 };
+
+TEST(mDNS, StalePendingOwnerReleasesWaiters)
+{
+	std::atomic<int> owner_result{-1};
+	std::atomic<int> waiter_result{-1};
+	smartdns::MockServer upstream;
+	smartdns::Server resolver(smartdns::Server::CREATE_MODE_THREAD);
+	ASSERT_TRUE(upstream.Start("udp://127.0.0.1:62063", [](struct smartdns::ServerRequestContext *) {
+		return smartdns::SERVER_REQUEST_NO_RESPONSE;
+	}));
+	ASSERT_TRUE(resolver.Start(R"(
+bind 127.0.0.1:62062
+server 127.0.0.1:62063
+dualstack-ip-selection no
+cache-size 0
+)"));
+
+	auto callback = [](const struct dns_result *result, void *user) {
+		static_cast<std::atomic<int> *>(user)->store(result->rtcode);
+		return 0;
+	};
+	const char *name = "stale-pending.test";
+	ASSERT_EQ(dns_server_query(name, DNS_T_A, nullptr, callback, &owner_result), 0);
+	ASSERT_EQ(dns_server_query(name, DNS_T_A, nullptr, callback, &waiter_result), 0);
+	const auto now = get_tick_count();
+	_dns_server_expire_pending(now);
+	EXPECT_EQ(waiter_result.load(), -1);
+	_dns_server_expire_pending(now + 60000);
+	EXPECT_EQ(waiter_result.load(), DNS_RC_SERVFAIL);
+	EXPECT_EQ(owner_result.load(), -1);
+}
+
+TEST(mDNS, AbandonedPendingOwnerReleasesWaiters)
+{
+	ASSERT_EQ(_config_rule_group_init(), 0);
+	Defer
+	{
+		_config_rule_group_destroy();
+	};
+	ASSERT_EQ(pthread_mutex_init(&::server.request_list_lock, nullptr), 0);
+	Defer
+	{
+		pthread_mutex_destroy(&::server.request_list_lock);
+	};
+	int waiter_result = -1;
+	auto *owner = _dns_server_new_request();
+	ASSERT_NE(owner, nullptr);
+	Defer
+	{
+		if (owner) {
+			_dns_server_request_release_complete(owner, 0);
+		}
+	};
+	auto *waiter = _dns_server_new_request();
+	ASSERT_NE(waiter, nullptr);
+	Defer
+	{
+		_dns_server_request_release_complete(waiter, 0);
+	};
+	owner->qtype = waiter->qtype = DNS_T_A;
+	strcpy(owner->domain, "abandoned-pending.test");
+	strcpy(waiter->domain, owner->domain);
+	_dns_server_request_set_callback(
+		waiter,
+		[](const struct dns_result *result, void *user) {
+			*static_cast<int *>(user) = result->rtcode;
+			return 0;
+		},
+		&waiter_result);
+
+	EXPECT_EQ(_dns_server_set_to_pending_list(owner), -1);
+	ASSERT_EQ(_dns_server_set_to_pending_list(waiter), 0);
+	EXPECT_EQ(waiter_result, -1);
+	_dns_server_request_release_complete(owner, 0);
+	owner = nullptr;
+	EXPECT_EQ(waiter_result, DNS_RC_SERVFAIL);
+	EXPECT_TRUE(list_empty(&waiter->pending_list));
+}
+
+TEST(mDNS, DualstackCompanionFinishingFirstKeepsTheAnswer)
+{
+	constexpr int client_port = 62065;
+	std::atomic<int> upstream_a{0};
+	smartdns::MockServer upstream;
+	smartdns::Server server(smartdns::Server::CREATE_MODE_THREAD);
+	auto reply = [&](struct smartdns::ServerRequestContext *request) {
+		// Only the retry of the A query is answered, after the companion has finished.
+		if (request->qtype == DNS_T_A && upstream_a.fetch_add(1) == 0) {
+			return smartdns::SERVER_REQUEST_NO_RESPONSE;
+		}
+		const char *ip = request->qtype == DNS_T_A ? "192.0.2.10" : "2001:db8::10";
+		return upstream.AddIP(request, request->domain.c_str(), ip, 60) ? smartdns::SERVER_REQUEST_OK
+																		: smartdns::SERVER_REQUEST_ERROR;
+	};
+	ASSERT_TRUE(upstream.Start("udp://" DNS_MDNS_IP ":" + std::to_string(DNS_MDNS_PORT), reply));
+	server.MockPing(PING_TYPE_ICMP, "192.0.2.10", 60, 10);
+	server.MockPing(PING_TYPE_ICMP, "2001:db8::10", 60, 10);
+	ASSERT_TRUE(server.Start("bind 127.0.0.1:" + std::to_string(client_port) + R"""(
+wait-for-runtime-upstreams yes
+mdns-lookup yes
+dualstack-ip-selection yes
+speed-check-mode ping
+response-mode first-ping
+cache-size 0
+log-level warn
+)"""));
+
+	smartdns::Client client;
+	ASSERT_TRUE(client.Query("slow.local A +tries=1 +time=5", client_port));
+	EXPECT_GT(upstream_a.load(), 1);
+	ASSERT_EQ(client.GetAnswerNum(), 1);
+	EXPECT_EQ(client.GetAnswer()[0].GetData(), "192.0.2.10");
+}
 
 TEST(mDNS, ImmediateDualstackDrainsPendingWaiters)
 {

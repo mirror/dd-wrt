@@ -258,6 +258,7 @@ int _dns_server_passthrough_rule_check(struct dns_request *request, const char *
 	int j = 0;
 	struct dns_rrs *rrs = NULL;
 	int ip_check_result = 0;
+	int https_num = 0;
 	struct dns_iplist_ip_addresses *alias = NULL;
 
 	if (packet->head.rcode != DNS_RC_NOERROR && packet->head.rcode != DNS_RC_NXDOMAIN) {
@@ -298,7 +299,7 @@ int _dns_server_passthrough_rule_check(struct dns_request *request, const char *
 					 addr[3]);
 
 				/* ip rule check */
-				ip_check_result = _dns_server_process_ip_rule(request, addr, 4, DNS_T_A, result_flag, &alias);
+				ip_check_result = _dns_server_process_ip_rule(request, addr, 4, DNS_T_A, result_flag, &alias, NULL);
 				if (ip_check_result == 0 || ip_check_result == -2 || ip_check_result == -3) {
 					/* match, skip, nxdomain */
 					_dns_server_request_release(request);
@@ -346,7 +347,7 @@ int _dns_server_passthrough_rule_check(struct dns_request *request, const char *
 					 name, ttl_tmp, addr[0], addr[1], addr[2], addr[3], addr[4], addr[5], addr[6], addr[7], addr[8],
 					 addr[9], addr[10], addr[11], addr[12], addr[13], addr[14], addr[15]);
 
-				ip_check_result = _dns_server_process_ip_rule(request, addr, 16, DNS_T_AAAA, result_flag, &alias);
+				ip_check_result = _dns_server_process_ip_rule(request, addr, 16, DNS_T_AAAA, result_flag, &alias, NULL);
 				if (ip_check_result == 0 || ip_check_result == -2 || ip_check_result == -3) {
 					/* match, skip, nxdomain */
 					_dns_server_request_release(request);
@@ -383,6 +384,16 @@ int _dns_server_passthrough_rule_check(struct dns_request *request, const char *
 						/* Need to filter, do not passthrough */
 						return 1;
 					}
+				}
+
+				struct dns_svcparam *param = NULL;
+				char target[DNS_MAX_CNAME_LEN];
+				int priority = 0;
+				int ttl_tmp = 0;
+				if (dns_svcparm_start(rrs, &param, name, DNS_MAX_CNAME_LEN, &ttl_tmp, &priority, target,
+									  DNS_MAX_CNAME_LEN) == 0) {
+					ttl_tmp = _dns_server_get_conf_ttl(request, ttl_tmp);
+					ttl = https_num++ == 0 || ttl_tmp < ttl ? ttl_tmp : ttl;
 				}
 			} break;
 #endif
@@ -643,6 +654,7 @@ out:
 	return -1;
 
 soa:
+	request->blocked_by_address_rule = 1;
 	/* return SOA */
 	_dns_server_reply_SOA(rcode, request);
 	return 0;

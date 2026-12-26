@@ -165,6 +165,7 @@ static int _dns_client_send_http2_stream(struct dns_server_info *server_info, st
 
 	pthread_mutex_lock(&server_info->lock);
 	conn_stream->http2_stream = http2_stream;
+	list_move_tail(&conn_stream->server_list, &server_info->conn_stream_list);
 	pthread_mutex_unlock(&server_info->lock);
 	http2_stream_set_ex_data(http2_stream, conn_stream);
 	http2_ctx_put(http2_ctx);
@@ -183,42 +184,7 @@ errout:
 	}
 }
 
-/* Helper function to release a conn_stream and its references on error */
-static void _dns_client_release_stream_on_error(struct dns_server_info *server_info, struct dns_conn_stream *stream)
-{
-	int query_need_put = 0;
-
-	if (!stream) {
-		return;
-	}
-
-	pthread_mutex_lock(&server_info->lock);
-
-	/* Remove from server list and release reference */
-	if (!list_empty(&stream->server_list)) {
-		list_del_init(&stream->server_list);
-		stream->server_info = NULL;
-		_dns_client_conn_stream_put(stream);
-	}
-
-	pthread_mutex_unlock(&server_info->lock);
-
-	if (stream->query != NULL) {
-		pthread_mutex_lock(&stream->query->lock);
-		if (!list_empty(&stream->query_list)) {
-			list_del_init(&stream->query_list);
-			query_need_put = 1;
-		}
-		pthread_mutex_unlock(&stream->query->lock);
-		stream->query = NULL;
-	}
-
-	if (query_need_put) {
-		_dns_client_conn_stream_put(stream);
-	}
-}
-
-static void _dns_client_http2_retry_query(struct dns_query_struct *query)
+static void _dns_client_http2_settle_query(struct dns_query_struct *query, int retry_now)
 {
 	if (query == NULL) {
 		return;
@@ -238,14 +204,16 @@ static void _dns_client_http2_retry_query(struct dns_query_struct *query)
 		goto out;
 	}
 
-	_dns_client_retry_dns_query(query);
+	if (request_num == 0 && retry_now) {
+		_dns_client_retry_dns_query(query);
+	}
 
 out:
 	return;
 }
 
-static struct dns_query_struct *_dns_client_http2_detach_failed_stream(struct dns_server_info *server_info,
-																	   struct dns_conn_stream *conn_stream)
+static struct dns_query_struct *_dns_client_http2_detach_stream(struct dns_server_info *server_info,
+																struct dns_conn_stream *conn_stream, int failed)
 {
 	struct dns_query_struct *query = NULL;
 	struct http2_stream *http2_stream = NULL;
@@ -256,7 +224,7 @@ static struct dns_query_struct *_dns_client_http2_detach_failed_stream(struct dn
 		return NULL;
 	}
 
-	if (conn_stream->query != NULL) {
+	if (failed && conn_stream->query != NULL) {
 		query = conn_stream->query;
 		_dns_client_query_get(query);
 	}
@@ -297,65 +265,14 @@ static struct dns_query_struct *_dns_client_http2_detach_failed_stream(struct dn
 	return query;
 }
 
-static void _dns_client_http2_detach_completed_stream(struct dns_server_info *server_info,
-													  struct dns_conn_stream *conn_stream)
-{
-	struct http2_stream *http2_stream = NULL;
-	int server_need_put = 0;
-	int query_need_put = 0;
-
-	if (conn_stream == NULL) {
-		return;
-	}
-
-	pthread_mutex_lock(&server_info->lock);
-	if (!list_empty(&conn_stream->server_list)) {
-		list_del_init(&conn_stream->server_list);
-		conn_stream->server_info = NULL;
-		server_need_put = 1;
-	}
-
-	http2_stream = conn_stream->http2_stream;
-	conn_stream->http2_stream = NULL;
-	pthread_mutex_unlock(&server_info->lock);
-
-	if (http2_stream != NULL) {
-		http2_stream_close(http2_stream);
-	}
-
-	if (conn_stream->query != NULL) {
-		pthread_mutex_lock(&conn_stream->query->lock);
-		if (!list_empty(&conn_stream->query_list)) {
-			list_del_init(&conn_stream->query_list);
-			query_need_put = 1;
-		}
-		pthread_mutex_unlock(&conn_stream->query->lock);
-		conn_stream->query = NULL;
-	}
-
-	if (server_need_put) {
-		_dns_client_conn_stream_put(conn_stream);
-	}
-
-	if (query_need_put) {
-		_dns_client_conn_stream_put(conn_stream);
-	}
-}
-
 static struct dns_conn_stream *_dns_client_http2_get_buffered_stream(struct dns_server_info *server_info)
 {
-	struct dns_conn_stream *conn_stream = NULL;
 	struct dns_conn_stream *target_stream = NULL;
 
 	pthread_mutex_lock(&server_info->lock);
-	list_for_each_entry(conn_stream, &server_info->conn_stream_list, server_list)
-	{
-		if (conn_stream->http2_stream != NULL || conn_stream->send_buff.len <= 0) {
-			continue;
-		}
-		target_stream = conn_stream;
+	if (!list_empty(&server_info->http2_pending_stream_list)) {
+		target_stream = list_first_entry(&server_info->http2_pending_stream_list, struct dns_conn_stream, server_list);
 		_dns_client_conn_stream_get(target_stream);
-		break;
 	}
 	pthread_mutex_unlock(&server_info->lock);
 
@@ -366,7 +283,12 @@ static int _dns_client_handle_buffered_http2_send_result(struct dns_server_info 
 														 struct dns_conn_stream *target_stream, int send_ret)
 {
 	if (send_ret < 0) {
-		_dns_client_release_stream_on_error(server_info, target_stream);
+		struct dns_query_struct *query = _dns_client_http2_detach_stream(server_info, target_stream, 1);
+		if (query != NULL) {
+			/* The timeout path retries without feeding a failed send back into this drain. */
+			_dns_client_http2_settle_query(query, 0);
+			_dns_client_query_release(query);
+		}
 	}
 
 	_dns_client_conn_stream_put(target_stream);
@@ -440,7 +362,7 @@ static int _dns_client_http2_pending_data(struct dns_conn_stream *stream, struct
 	stream->server_info = server_info;
 	if (list_empty(&stream->server_list)) {
 		_dns_client_conn_stream_get(stream);
-		list_add_tail(&stream->server_list, &server_info->conn_stream_list);
+		list_add_tail(&stream->server_list, &server_info->http2_pending_stream_list);
 	}
 
 	if (list_empty(&stream->query_list)) {
@@ -542,13 +464,13 @@ static int _dns_client_http2_init_ctx(struct dns_server_info *server_info)
 	return 0;
 }
 
-static int _dns_client_http2_process_write(struct dns_server_info *server_info)
+static int _dns_client_http2_process_write(struct dns_server_info *server_info, int draining)
 {
 	struct http2_ctx *http2_ctx = NULL;
 
 	/* Clear write interest before draining the queue so a concurrent enqueue can rearm it. */
 	if (_dns_client_http2_mod_epoll_events(server_info, EPOLLIN) != 0 ||
-		_dns_client_send_buffered_http2_requests(server_info) != 0) {
+		(!draining && _dns_client_send_buffered_http2_requests(server_info) != 0)) {
 		return -1;
 	}
 
@@ -599,7 +521,7 @@ static int _dns_client_http2_process_stream_one(struct dns_server_info *server_i
 		conn_stream->recv_buff.len = 0;
 		pthread_mutex_lock(&server_info->lock);
 		conn_stream->http2_stream = NULL;
-		list_move_tail(&conn_stream->server_list, &server_info->conn_stream_list);
+		list_move_tail(&conn_stream->server_list, &server_info->http2_pending_stream_list);
 		pthread_mutex_unlock(&server_info->lock);
 		http2_stream_close(http2_stream);
 		return 0;
@@ -629,8 +551,8 @@ static int _dns_client_http2_process_stream_one(struct dns_server_info *server_i
 			continue;
 		}
 
-		if (response_len < 0 && errno == EAGAIN) {
-			break;
+		if (response_len < 0) {
+			return errno == EAGAIN ? 0 : -1;
 		}
 		break;
 	}
@@ -722,15 +644,11 @@ static int _dns_client_http2_process_read(struct dns_server_info *server_info)
 			if (poll_items[i].readable) {
 				int stream_ended = _dns_client_http2_process_stream_one(server_info, conn_stream);
 				if (stream_ended) {
-					struct dns_query_struct *retry_query = NULL;
-					if (stream_ended < 0) {
-						retry_query = _dns_client_http2_detach_failed_stream(server_info, conn_stream);
-					} else {
-						_dns_client_http2_detach_completed_stream(server_info, conn_stream);
-					}
+					struct dns_query_struct *retry_query =
+						_dns_client_http2_detach_stream(server_info, conn_stream, stream_ended < 0);
 
 					if (retry_query != NULL) {
-						_dns_client_http2_retry_query(retry_query);
+						_dns_client_http2_settle_query(retry_query, 1);
 						_dns_client_query_release(retry_query);
 					}
 				}
@@ -770,7 +688,19 @@ int _dns_client_process_http2(struct dns_server_info *server_info, struct epoll_
 	_dns_client_process_guard_enter(server_info);
 
 	/* Read replies and peer settings before opening more streams. */
-	if (_dns_client_http2_process_read(server_info) < 0 || _dns_client_http2_process_write(server_info) < 0) {
+	int read_ret = _dns_client_http2_process_read(server_info);
+	int draining = http2_ctx_is_draining(server_info->http2_ctx);
+	if (draining) {
+		pthread_mutex_lock(&server_info->lock);
+		int reconnect =
+			list_empty(&server_info->conn_stream_list) && !list_empty(&server_info->http2_pending_stream_list);
+		pthread_mutex_unlock(&server_info->lock);
+		if (reconnect) {
+			ret = 1;
+			goto out;
+		}
+	}
+	if (read_ret < 0 || _dns_client_http2_process_write(server_info, draining) < 0) {
 		goto out;
 	}
 

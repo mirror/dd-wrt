@@ -252,7 +252,7 @@ bool MockServer::Start(const std::string &url, ServerRequest callback)
 		return false;
 	}
 
-	if (parse_uri(url.c_str(), c_scheme, c_host, &port, c_path) != 0) {
+	if (parse_uri(url.c_str(), c_scheme, c_host, &port, c_path, sizeof(c_path)) != 0) {
 		return false;
 	}
 
@@ -451,7 +451,7 @@ cache-persist no
 void Server::Stop(bool graceful)
 {
 	if (thread_.joinable()) {
-		/* a stop issued while the server is still starting can be overwritten, repeat until it ends */
+		/* a stop issued before the thread has begun the start does not count, repeat until it ends */
 		while (thread_done_ == false) {
 			dns_server_stop();
 			usleep(10 * 1000);

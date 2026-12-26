@@ -31,6 +31,22 @@ int _dns_server_process_cname(struct dns_request *request);
 
 void _dns_server_process_ip_rule_cname(struct dns_request *request);
 
+void _dns_server_ip_rule_cname_query_end(struct dns_request *request);
+
+int _dns_server_ip_rule_cname_due(struct dns_request *request, unsigned long now);
+
+void _dns_server_ip_rule_cname_timeout(struct dns_request *request);
+
+#ifdef TEST
+enum ip_rule_cname_test_event {
+	IP_RULE_CNAME_TEST_PING_LOOKUP,
+	IP_RULE_CNAME_TEST_REPLACE,
+};
+
+void dns_server_test_ip_rule_cname_event(struct dns_request *request, enum ip_rule_cname_test_event event)
+	__attribute__((weak));
+#endif
+
 #ifdef __cplusplus
 }
 #endif /*__cplusplus */

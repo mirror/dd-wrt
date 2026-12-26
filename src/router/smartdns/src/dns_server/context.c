@@ -103,6 +103,7 @@ static int _dns_rrs_add_all_best_ip(struct dns_server_post_context *context)
 		return 0;
 	}
 
+	pthread_mutex_lock(&request->ip_map_lock);
 	domain = request->domain;
 	/* add CNAME record */
 	if (request->has_cname) {
@@ -111,19 +112,18 @@ static int _dns_rrs_add_all_best_ip(struct dns_server_post_context *context)
 
 	/* add fasted ip address at first place of dns RR */
 	if (request->has_ip) {
-		added_ip_addr = _dns_ip_address_get(request, request->ip_addr, request->qtype);
+		added_ip_addr = _dns_ip_address_get_locked(request, request->ip_addr, request->qtype);
 		_dns_rrs_result_log(context, added_ip_addr);
 	}
 
 	if (request->passthrough == 2) {
 		ignore_speed = 1;
 	}
-	if (request->ip_rule_cname[0] != '\0') {
+	if (request->ip_rule_cname_original_count > 0) {
 		ignore_speed = 1;
 	}
 
 	while (true) {
-		pthread_mutex_lock(&request->ip_map_lock);
 		hash_for_each_safe(request->ip_map, bucket, tmp, addr_map, node)
 		{
 			if (context->ip_num >= request->conf->dns_max_reply_ip_num) {
@@ -146,7 +146,7 @@ static int _dns_rrs_add_all_best_ip(struct dns_server_post_context *context)
 				continue;
 			}
 
-			if (addr_map->hitnum < maxhit && ignore_speed == 1) {
+			if (addr_map->hitnum < maxhit && ignore_speed == 1 && request->ip_rule_cname_original_count == 0) {
 				continue;
 			}
 
@@ -166,7 +166,6 @@ static int _dns_rrs_add_all_best_ip(struct dns_server_post_context *context)
 			}
 			_dns_rrs_result_log(context, addr_map);
 		}
-		pthread_mutex_unlock(&request->ip_map_lock);
 
 		if (context->ip_num <= 0 && ignore_speed == 0) {
 			ignore_speed = 1;
@@ -175,6 +174,7 @@ static int _dns_rrs_add_all_best_ip(struct dns_server_post_context *context)
 		}
 	}
 
+	pthread_mutex_unlock(&request->ip_map_lock);
 	return ret;
 }
 
@@ -598,7 +598,8 @@ static int _dns_server_setup_ipset_nftset_packet(struct dns_server_post_context 
 		return 0;
 	}
 
-	if (context->ip_num <= 0) {
+	/* the hint addresses of HTTPS records are not counted */
+	if (context->ip_num <= 0 && context->qtype != DNS_T_HTTPS) {
 		return 0;
 	}
 
@@ -788,10 +789,6 @@ static int _dns_result_child_post(struct dns_server_post_context *context)
 		parent_context.do_reply = context->do_reply;
 		parent_context.reply_ttl = context->reply_ttl;
 		parent_context.cache_ttl = context->cache_ttl;
-		if (parent_request->ip_rule_cname[0] != '\0' && parent_request->ip_ttl > 0) {
-			parent_context.reply_ttl = parent_request->ip_ttl;
-			parent_context.cache_ttl = parent_request->ip_ttl;
-		}
 		parent_context.skip_notify_count = context->skip_notify_count;
 		parent_context.select_all_best_ip = 1;
 		parent_context.no_release_parent = context->no_release_parent;
@@ -850,6 +847,29 @@ static int _dns_request_update_id_ttl_domain(struct dns_server_post_context *con
 	}
 
 	return 0;
+}
+
+/* The option belongs to this client's connection, so it goes into a copy: the cache and merged queries keep the
+ * answer without it. */
+static int _dns_server_reply_with_tcp_keepalive(struct dns_server_post_context *context)
+{
+	struct dns_request *request = context->request;
+	unsigned char packet_buff[DNS_PACKSIZE];
+	unsigned char wire[DNS_PACKSIZE];
+	struct dns_packet *packet = (struct dns_packet *)packet_buff;
+
+	if (dns_decode(packet, sizeof(packet_buff), context->inpacket, context->inpacket_len) == 0) {
+		/* decoding leaves no room for more records */
+		packet->size = sizeof(packet_buff);
+		if (dns_add_OPT_TCP_KEEPALIVE(packet, request->tcp_keepalive_timeout) == 0) {
+			int len = dns_encode(wire, sizeof(wire), packet);
+			if (len > 0) {
+				return _dns_reply_inpacket(request, wire, len);
+			}
+		}
+	}
+
+	return _dns_reply_inpacket(request, context->inpacket, context->inpacket_len);
 }
 
 int _dns_request_post(struct dns_server_post_context *context)
@@ -918,7 +938,8 @@ int _dns_request_post(struct dns_server_post_context *context)
 		 request->dns_group_name[0] != '\0' ? request->dns_group_name : DNS_SERVER_GROUP_DEFAULT,
 		 get_tick_count() - request->send_tick);
 
-	ret = _dns_reply_inpacket(request, context->inpacket, context->inpacket_len);
+	ret = request->has_tcp_keepalive ? _dns_server_reply_with_tcp_keepalive(context)
+									 : _dns_reply_inpacket(request, context->inpacket, context->inpacket_len);
 	if (ret != 0) {
 		tlog(TLOG_DEBUG, "reply raw packet to client failed.");
 		return -1;
@@ -1063,7 +1084,7 @@ int _dns_cache_reply_packet(struct dns_server_post_context *context)
 {
 	struct dns_request *request = context->request;
 	int speed = -1;
-	if (context->do_cache == 0 || request->no_cache == 1) {
+	if (context->do_cache == 0 || request->no_cache == 1 || request->has_ecs) {
 		return 0;
 	}
 
