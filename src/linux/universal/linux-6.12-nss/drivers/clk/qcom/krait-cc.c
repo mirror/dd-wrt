@@ -432,7 +432,7 @@ static int krait_cc_probe(struct platform_device *pdev)
 
 		cur_rate = clk_get_rate(clk);
 		if (cur_rate < AUX_RATE) {
-			dev_info(dev, "%s @ Undefined rate %d. Forcing new rate.\n",
+			dev_info(dev, "%s @ Undefined rate %ld. Forcing new rate.\n",
 				 cpu < 4 ? cpu_s : l2_s, cur_rate);
 			cur_rate = AUX_RATE;
 		}
