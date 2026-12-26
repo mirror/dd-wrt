@@ -285,6 +285,9 @@ define kernelfeatures
 		sed -i 's/CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3=y/\# CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE_O3 is not set/g' $(LINUXDIR)/.config; \
 		sed -i 's/\# CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE is not set/\CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE=y/g' $(LINUXDIR)/.config; \
 	fi
+	if [ "$(CONFIG_OPTIMIZE_INLINING)" = "y" ]; then \
+		sed -i 's/\# CONFIG_OPTIMIZE_INLINING is not set/\CONFIG_OPTIMIZE_INLINING=y/g' $(LINUXDIR)/.config; \
+	fi
 	if [ "$(CONFIG_KERNELLTO)" = "y" ]; then \
 		echo "CONFIG_LTO_MENU=y" >> $(LINUXDIR)/.config; \
 		echo "CONFIG_LTO_GCC=y" >> $(LINUXDIR)/.config; \
