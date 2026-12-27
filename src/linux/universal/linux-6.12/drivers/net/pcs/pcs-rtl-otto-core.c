@@ -11,6 +11,7 @@
 #include <linux/phy/phy-common-props.h>
 #include <linux/platform_device.h>
 #include <linux/property.h>
+#include <linux/rtnetlink.h>
 
 #include "pcs-rtl-otto.h"
 
@@ -983,6 +984,23 @@ static struct phylink_pcs *rtpcs_pcs_get(struct fwnode_reference_args *pcsspec, 
 		return &sds->link[link_idx]->pcs;
 	}
 }
+
+static void rtpcs_del_provider_action(void *data)
+{
+	struct rtpcs_serdes *sds = data;
+
+	fwnode_pcs_del_provider(sds->fwnode);
+
+	rtnl_lock();
+	for (int i = 0; i < RTPCS_MAX_LINKS_PER_SDS; i++) {
+		if (!sds->link[i])
+			continue;
+
+		phylink_release_pcs(&sds->link[i]->pcs);
+	}
+	rtnl_unlock();
+}
+
 
 static int rtpcs_probe(struct platform_device *pdev)
 {
