@@ -10,9 +10,9 @@
  * The driver follows the kernel's routes through the FIB notifier and its
  * neighbours through the netevent notifier, and mirrors the routes whose
  * gateway sits behind a switch port into the switch, which then routes their
- * packets without the CPU. A directly connected IPv6 unicast /128, and
- * on RTL838x and RTL839x also an IPv4 unicast /32, can use the destination
- * itself as the next hop. Only the local and main tables are taken.
+ * packets without the CPU. A directly connected IPv6 unicast /128 or
+ * IPv4 unicast /32 can use the destination itself as the next hop. Only
+ * the local and main tables are taken.
  *
  * Hardware logic. The families route in one of two ways (use_l3_tables in
  * struct otto_l3_config):
@@ -65,8 +65,9 @@
  *   up to 1536 host routes. Trapped to the CPU: addresses of the box, on-link
  *   prefixes, blackhole, unreachable and prohibit routes, routes through a
  *   device outside the switch, a nexthop object or a lightweight tunnel,
- *   multipath routes, IPv4 routes for one DSCP value and, for IPv6,
- *   source-specific and RA-learnt routes.
+ *   multipath routes, IPv4 routes for one DSCP value or with an MTU of their
+ *   own and, for IPv6, source-specific and RA-learnt routes and those with a
+ *   locked MTU.
  *   Default routes have no entry, so their packets reach the CPU through the
  *   catch-all rows. Multicast routing is not offloaded, and all egress
  *   interfaces share one 1536 byte MTU. The programmed state is shown in
@@ -131,6 +132,10 @@
 #define ROUTE_ACT_COPY2CPU	2
 #define ROUTE_ACT_DROP		3
 
+/* Router MAC actions, which are encoded differently */
+#define ROUTER_MAC_ACT_FORWARD	0
+#define ROUTER_MAC_ACT_TRAP2CPU	2
+
 /* Next hop destination that traps to the CPU instead of naming an L2 entry */
 #define NEXTHOP_TRAP2CPU	0x7ffe
 
@@ -154,10 +159,57 @@
 #define RTL930X_L3_HW_LU_CTRL			(0xACC0)
 #define RTL930X_L3_IP_ROUTE_CTRL		0xab44
 
+/* Words 0 and 6 of an L3_ROUTER_MAC entry */
+#define RTL930X_ROUTER_MAC_VALID		BIT(20)
+#define RTL930X_ROUTER_MAC_ACT			GENMASK(2, 0)
+
 #define DEFAULT_MTU 1536
 #define L3_EGRESS_DMACS 2048
 #define ROUTE_MTU_ID 1
 #define FLOW_MTU_ID 2
+#define CPU_NH_ID (MAX_ROUTES + MAX_HOST_ROUTES - 2)
+#define CPU_NH_INTF 127
+
+/* Explicit FIB traps can preempt force-PBR. CPU-only routing uses the
+ * CPU-action next hop instead, so a policy rule can still route a packet.
+ */
+static bool otto_l3_route_cpu(struct otto_l3_ctrl *ctrl, const struct otto_l3_route_attr *attr)
+{
+	return (attr->type == ROUTE_TYPE_IP4UC || attr->type == ROUTE_TYPE_IP6UC) &&
+	       (attr->action == ROUTE_ACT_FORWARD || attr->action == ROUTE_ACT_TRAP2CPU) &&
+	       !ctrl->route_offload;
+}
+
+/* Whether ordinary routes forward in hardware right now. route_offload is what
+ * was requested; offload stays suspended if that mode change failed.
+ */
+static bool otto_l3_route_offloaded(struct otto_l3_ctrl *ctrl)
+{
+	return READ_ONCE(ctrl->route_offload) && !READ_ONCE(ctrl->offload_suspended);
+}
+
+/* Whether packets of this route may either trap or still forward in hardware,
+ * see otto_l3_mode_set(). A route that traps by itself does so in any case.
+ */
+static bool otto_l3_route_unknown(struct otto_l3_ctrl *ctrl, const struct otto_l3_route *r)
+{
+	return READ_ONCE(ctrl->offload_unknown) && r->attr.action == ROUTE_ACT_FORWARD;
+}
+
+static u16 otto_l3_route_nexthop(struct otto_l3_ctrl *ctrl, const struct otto_l3_route *rt)
+{
+	return otto_l3_route_cpu(ctrl, &rt->attr) ? CPU_NH_ID : rt->nh.id;
+}
+
+static void otto_l3_route_attrs(struct otto_l3_ctrl *ctrl, struct otto_l3_route_attr *attr)
+{
+	if (!otto_l3_route_cpu(ctrl, attr))
+		return;
+	attr->action = ROUTE_ACT_FORWARD;
+	attr->dst_null = false;
+	attr->ttl_dec = false;
+	attr->ttl_check = false;
+}
 
 static bool otto_l3_fasttrack(struct otto_dsa_priv *priv)
 {
@@ -186,6 +238,7 @@ struct otto_l3_fib_event_work {
 	unsigned int members;
 	unsigned long event;
 	bool ipv6;
+	bool dump;	/* IPv4 only: the route was there already, nothing has changed */
 };
 
 struct otto_l3_walk_data {
@@ -904,8 +957,11 @@ static int otto_l3_930x_host_route_write(struct otto_l3_ctrl *ctrl, int idx,
 					 struct otto_l3_route *rt)
 {
 	/* Only the unicast layout is handled below */
+	struct otto_l3_route_attr attr = rt->attr;
 	u32 data[5];
 	u32 v;
+
+	otto_l3_route_attrs(ctrl, &attr);
 
 	idx = ((idx / 6) * 8) + (idx % 6);
 
@@ -918,11 +974,11 @@ static int otto_l3_930x_host_route_write(struct otto_l3_ctrl *ctrl, int idx,
 	v = rt->attr.valid ? BIT(31) : 0;
 	v |= (rt->attr.type & 0x3) << 29;
 	v |= rt->attr.hit ? BIT(20) : 0;
-	v |= rt->attr.dst_null ? BIT(19) : 0;
-	v |= (rt->attr.action & 0x3) << 17;
-	v |= (rt->nh.id & 0x7ff) << 6;
-	v |= rt->attr.ttl_dec ? BIT(5) : 0;
-	v |= rt->attr.ttl_check ? BIT(4) : 0;
+	v |= attr.dst_null ? BIT(19) : 0;
+	v |= (attr.action & 0x3) << 17;
+	v |= (otto_l3_route_nexthop(ctrl, rt) & 0x7ff) << 6;
+	v |= attr.ttl_dec ? BIT(5) : 0;
+	v |= attr.ttl_check ? BIT(4) : 0;
 	v |= rt->attr.qos_as ? BIT(3) : 0;
 	v |= rt->attr.qos_prio & 0x7;
 
@@ -1206,10 +1262,13 @@ static int otto_l3_930x_route_matches(struct otto_l3_ctrl *ctrl, int row,
 	 * own id once its gateway answered, and zero on a row that only
 	 * traps, which the SDK keeps for exactly that. Comparing it with the
 	 * route's own next hop tells two routes for one destination apart,
-	 * whatever their action. A row that is not unicast decodes as none.
+	 * whatever their action. Unicast rows routed through the CPU instead
+	 * name the reserved CPU next hop; compare the encoded next hop.
+	 * A row that is not unicast decodes as none.
 	 */
 	if (!otto_l3_930x_route_decode(data, &entry) || entry.attr.type != rt->attr.type ||
-	    entry.prefix_len != rt->prefix_len || entry.nh.id != rt->nh.id)
+	    entry.prefix_len != rt->prefix_len ||
+	    entry.nh.id != otto_l3_route_nexthop(ctrl, rt))
 		return 0;
 
 	if (rt->attr.type == ROUTE_TYPE_IP6UC)
@@ -1363,9 +1422,12 @@ static int otto_l3_930x_v6_row_to_slot(struct otto_l3_ctrl *ctrl, int row)
  */
 static int otto_l3_930x_route_write(struct otto_l3_ctrl *ctrl, int idx, struct otto_l3_route *rt)
 {
+	struct otto_l3_route_attr attr = rt->attr;
 	struct in6_addr ip6_m;
 	u32 data[11];
 	u32 v, ip4_m;
+
+	otto_l3_route_attrs(ctrl, &attr);
 
 	dev_dbg(ctrl->dev, "%s\n", __func__);
 	dev_dbg(ctrl->dev, "index %d is valid: %d\n", idx, rt->attr.valid);
@@ -1379,11 +1441,11 @@ static int otto_l3_930x_route_write(struct otto_l3_ctrl *ctrl, int idx, struct o
 	data[0] = v;
 
 	v = rt->attr.hit ? BIT(22) : 0;
-	v |= (rt->attr.action & 0x3) << 18;
-	v |= (rt->nh.id & 0x7ff) << 7;
-	v |= rt->attr.ttl_dec ? BIT(6) : 0;
-	v |= rt->attr.ttl_check ? BIT(5) : 0;
-	v |= rt->attr.dst_null ? BIT(4) : 0;
+	v |= (attr.action & 0x3) << 18;
+	v |= (otto_l3_route_nexthop(ctrl, rt) & 0x7ff) << 7;
+	v |= attr.ttl_dec ? BIT(6) : 0;
+	v |= attr.ttl_check ? BIT(5) : 0;
+	v |= attr.dst_null ? BIT(4) : 0;
 	v |= rt->attr.qos_as ? BIT(3) : 0;
 	v |= rt->attr.qos_prio & 0x7;
 	v |= rt->prefix_len == 0 ? BIT(20) : 0; /* set default route bit */
@@ -1520,7 +1582,9 @@ static int otto_l3_alloc_router_mac(struct otto_l3_ctrl *ctrl, u64 mac)
 		.vid = 0,		/* Listen on any VLAN... */
 		.vid_mask = 0,		/* ... so mask needs to be 0 */
 		.mac_mask = 0xffffffffffffULL,	/* Exact match of the interface MAC */
-		.action = ROUTE_ACT_FORWARD,	/* Route the packet */
+		/* Route the packet, unless a mode change keeps routing on the CPU */
+		.action = ctrl->offload_suspended ? ROUTER_MAC_ACT_TRAP2CPU :
+						    ROUTER_MAC_ACT_FORWARD,
 	};
 	ctrl->cfg->set_router_mac(ctrl, free_mac, &m);
 	set_bit(free_mac, ctrl->router_mac_bm);
@@ -1701,10 +1765,9 @@ static void otto_l3_930x_get_egress_intf(struct otto_l3_ctrl *ctrl, int idx,
 	intf->ip6_pbr_icmp_redirect = data[1] & 0x7;
 }
 
-/*
- * Sets up an egress interface for L3 actions Actions for ip4/6_icmp_redirect, ip4/6_pbr_icmp_redirect are:
- * 0: FORWARD, 1: DROP, 2: TRAP2CPU, 3: COPY2CPU, 4: TRAP2MASTERCPU, 5: COPY2MASTERCPU,  6: HARDDROP
- * idx is the index in the HW interface table: idx < 0x80
+/* Set an egress interface (idx < 0x80). Longan's ICMP redirect action fields
+ * encode 0: TRAP2CPU, 1: DROP, 2: FORWARD, 3: COPY2CPU, 4: TRAP2MASTERCPU,
+ * 5: COPY2MASTERCPU. This applies to both IP families and the PBR fields.
  */
 static int otto_l3_930x_set_egress_intf(struct otto_l3_ctrl *ctrl, int idx,
 					struct otto_l3_intf *intf)
@@ -1738,6 +1801,78 @@ static void otto_l3_930x_dump_route_ctrl(struct otto_dsa_priv *priv)
 
 	pr_debug("L3_IPUC_ROUTE_CTRL %08x, IPMC_ROUTE %08x, IP6UC_ROUTE %08x, IP6MC_ROUTE %08x\n",
 		 ipuc, ipmc, ip6uc, ip6mc);
+}
+
+/* A warm boot or an earlier driver can leave routes outside our software
+ * lists. Clear them before rebuilding the current software routes.
+ */
+static int otto_l3_930x_routes_clear(struct otto_l3_ctrl *ctrl)
+{
+	const enum otto_table_id tables[] = {
+		RTL9300_TBL_L3_HOST_ROUTE_IPUC,
+		RTL9300_TBL_L3_PREFIX_ROUTE_IPUC,
+	};
+	u32 host_empty[5] = {};
+	u32 prefix_empty[11] = {};
+	int handle, rows, err;
+
+	for (int i = 0; i < ARRAY_SIZE(tables); i++) {
+		rows = otto_table_rows(tables[i]);
+		if (rows < 0)
+			return rows;
+		handle = otto_table_acquire(tables[i]);
+		if (handle < 0)
+			return handle;
+		for (int row = 0; row < rows; row++) {
+			if (!i && (row & 7) >= 6)
+				continue;
+			if (!i)
+				err = __otto_table_write(handle, row, &host_empty);
+			else
+				err = __otto_table_write(handle, row, &prefix_empty);
+			if (err) {
+				otto_table_release(handle);
+				return err;
+			}
+			if (!(row % 64))
+				cond_resched();
+		}
+		otto_table_release(handle);
+	}
+	return 0;
+}
+
+/* Longan nextHop_create() supports CPU-action next hops for normal routes,
+ * encoding DMAC_IDX = 0x7ffe. Reserve its nonzero null-interface CPU next-hop
+ * ID while routes may use it. Interface 127 is outside the interface
+ * allocator (0..63); the null destination never uses its rewrite fields.
+ * Check every transfer before allowing a FIB entry to reference this fallback.
+ */
+static int otto_l3_930x_cpu_nh_setup(struct otto_l3_ctrl *ctrl)
+{
+	u32 intf[2] = { ROUTE_MTU_ID, ROUTE_MTU_ID << 28 };
+	u32 next = (NEXTHOP_TRAP2CPU << 7) | CPU_NH_INTF;
+	u32 intf_read[2], next_read;
+	int err;
+
+	BUILD_BUG_ON(CPU_NH_ID < MAX_ROUTES || CPU_NH_ID >= MAX_ROUTES + MAX_HOST_ROUTES);
+	BUILD_BUG_ON(CPU_NH_INTF < MAX_SMACS);
+	err = otto_table_write(RTL9300_TBL_L3_EGR_INTF, CPU_NH_INTF, &intf);
+	if (err)
+		return err;
+	err = otto_table_read(RTL9300_TBL_L3_EGR_INTF, CPU_NH_INTF, &intf_read);
+	if (err)
+		return err;
+	if ((intf_read[0] & GENMASK(20, 0)) != intf[0] ||
+	    (intf_read[1] & GENMASK(30, 0)) != intf[1])
+		return -EIO;
+	err = otto_table_write(RTL9300_TBL_L3_NEXTHOP, CPU_NH_ID, &next);
+	if (err)
+		return err;
+	err = otto_table_read(RTL9300_TBL_L3_NEXTHOP, CPU_NH_ID, &next_read);
+	if (err)
+		return err;
+	return (next_read & GENMASK(21, 0)) == next ? 0 : -EIO;
 }
 
 /* Configure L3 routing settings of the device:
@@ -2147,6 +2282,14 @@ static void otto_l3_fib4_flags_set(struct otto_l3_ctrl *ctrl, struct otto_l3_rou
 		fri.offload_failed = !!(ctrl->guard_dirty & FIB_GUARD_V4);
 		fri.trap = !fri.offload_failed;
 	}
+	if (!otto_l3_route_offloaded(ctrl) && fri.offload) {
+		fri.offload = false;
+		fri.trap = true;
+	}
+	if (fri.trap && otto_l3_route_unknown(ctrl, r)) {
+		fri.trap = false;
+		fri.offload_failed = true;
+	}
 	if (r->fi)
 		fib_alias_hw_flags_set(&init_net, &fri);
 }
@@ -2195,6 +2338,25 @@ static bool otto_l3_host_shadowed(struct otto_l3_ctrl *ctrl, struct otto_l3_rout
 	return false;
 }
 
+/* A local route just took the entry of its address: a host route from main for
+ * it keeps what it last wrote in memory, for otto_l3_host_unshadow(), and
+ * reports that its traffic traps now.
+ */
+static void otto_l3_host_shadow(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r)
+{
+	struct otto_l3_route *q;
+
+	list_for_each_entry(q, &ctrl->routes_list, list) {
+		if (q == r || !q->is_host_route || q->tb_id == RT_TABLE_LOCAL ||
+		    q->attr.type != r->attr.type || q->dst_ip != r->dst_ip ||
+		    !q->attr.valid)
+			continue;
+
+		q->hw_forward = false;
+		otto_l3_fib4_flags_set(ctrl, q, false, true, false);
+	}
+}
+
 /* The address is the switch's no longer: a host route from main for it gets
  * the entry back, as it last wrote it
  */
@@ -2211,9 +2373,13 @@ static void otto_l3_host_unshadow(struct otto_l3_ctrl *ctrl, struct otto_l3_rout
 
 		slot = ctrl->cfg->find_slot(ctrl, q, false);
 		if (slot >= 0 && !ctrl->cfg->host_route_write(ctrl, slot, q)) {
-			q->hw_forward = q->attr.action == ROUTE_ACT_FORWARD;
+			q->hw_forward = otto_l3_route_offloaded(ctrl) &&
+					q->attr.action == ROUTE_ACT_FORWARD;
 			otto_l3_fib4_flags_set(ctrl, q, q->attr.action == ROUTE_ACT_FORWARD,
 					       q->attr.action != ROUTE_ACT_FORWARD, false);
+		} else {
+			q->hw_forward = false;
+			otto_l3_fib4_flags_set(ctrl, q, false, false, true);
 		}
 		return;
 	}
@@ -2300,7 +2466,10 @@ static int otto_l3_route_install(struct otto_l3_ctrl *ctrl, struct otto_l3_route
 			return slot;
 
 		dev_dbg(ctrl->dev, "Got slot for route: %d\n", slot);
-		return ctrl->cfg->host_route_write(ctrl, slot, r);
+		err = ctrl->cfg->host_route_write(ctrl, slot, r);
+		if (!err && r->tb_id == RT_TABLE_LOCAL)
+			otto_l3_host_shadow(ctrl, r);
+		return err;
 	}
 
 	if (r->row < 0) {
@@ -2637,9 +2806,8 @@ static void otto_l3_route_update_hw(struct otto_l3_ctrl *ctrl, struct otto_l3_ro
 
 	/* A next hop with no port delivers the frame twice, so where the
 	 * route entry can trap, let the CPU route it alone until an update
-	 * brings one, the way otto_l3_fib_add_v4() treats a host route
-	 * with no gateway. A family that routes through a PIE rule keeps
-	 * the rule it had.
+	 * brings one. A family that routes through a PIE rule keeps the
+	 * rule it had.
 	 */
 	no_port = ctrl->cfg->use_l3_tables &&
 		  r->nh.port == priv->r->port_ignore;
@@ -2706,7 +2874,7 @@ static void otto_l3_route_update_hw(struct otto_l3_ctrl *ctrl, struct otto_l3_ro
 
 	shadowed = otto_l3_host_shadowed(ctrl, r);
 	otto_l3_fib4_flags_set(ctrl, r, !trap && !shadowed, trap || shadowed, false);
-	r->hw_forward = !trap && !shadowed;
+	r->hw_forward = otto_l3_route_offloaded(ctrl) && !trap && !shadowed;
 	return;
 
 undo_sa:
@@ -2761,8 +2929,10 @@ static void otto_l3_fib6_flags_report(struct otto_l3_ctrl *ctrl, struct otto_l3_
 	/* A route takes its row when it is added, so one still without a
 	 * row is one that could not be placed.
 	 */
-	trap = r->attr.action == ROUTE_ACT_TRAP2CPU || (ctrl->guard_want & FIB_GUARD_V6);
-	if (r->row >= FIRST_PREFIX_ROW && !(ctrl->guard_dirty & FIB_GUARD_V6))
+	trap = !otto_l3_route_offloaded(ctrl) || r->attr.action == ROUTE_ACT_TRAP2CPU ||
+	       (ctrl->guard_want & FIB_GUARD_V6);
+	if (r->row >= FIRST_PREFIX_ROW && !(ctrl->guard_dirty & FIB_GUARD_V6) &&
+	    !otto_l3_route_unknown(ctrl, r))
 		fib6_info_hw_flags_set(&init_net, r->f6i, !trap, trap, false);
 	else
 		fib6_info_hw_flags_set(&init_net, r->f6i, false, false, true);
@@ -4246,22 +4416,37 @@ static struct otto_l3_route *otto_l3_fib_trap_v4(struct otto_l3_ctrl *ctrl,
 	return route;
 }
 
-/* A link-scope /32 has just one ARP neighbour. Keep connected prefixes,
- * addresses of the switch and routes with their own MTU on the CPU. Only
- * the PIE families use this path, leaving the RTL930x host table alone.
+/* A route through a nexthop object has no nexthop array to read, a
+ * blackhole, unreachable or prohibit route has no device behind its
+ * nexthop, a route with a lightweight tunnel (seg6, MPLS) needs the
+ * CPU to encapsulate what the hardware would forward bare, a multipath
+ * route would be forwarded through its first next hop alone, and a route
+ * for one DSCP value would carry every other value too, since the entry
+ * matches on the destination only. The MTU of a route limits what Linux
+ * forwards through it, and the hardware does not look at it. None is
+ * offloaded, and at most an entry that traps stands for it.
  */
-static __be32 otto_l3_fib_v4_nexthop(const struct otto_l3_ctrl *ctrl,
-				      const struct fib_entry_notifier_info *info,
-				      const struct fib_nh *nh)
+static bool otto_l3_fib_v4_requires_cpu(const struct fib_entry_notifier_info *info)
+{
+	struct fib_info *fi = info->fi;
+
+	return fi->nh || !fib_info_nh(fi, 0)->fib_nh_dev || fib_info_nh(fi, 0)->fib_nh_lws ||
+	       fib_info_num_path(fi) > 1 || info->dscp || fi->fib_mtu;
+}
+
+/* A link-scope /32 has just one ARP neighbour. Keep connected prefixes and
+ * addresses of the switch on the CPU.
+ */
+static __be32 otto_l3_fib_v4_nexthop(const struct fib_entry_notifier_info *info,
+				     const struct fib_nh *nh)
 {
 	__be32 dst = htonl(info->dst);
 
 	if (nh->fib_nh_gw_family || nh->fib_nh_gw4)
 		return nh->fib_nh_gw4;
 
-	if (ctrl->cfg->use_l3_tables || info->tb_id != RT_TABLE_MAIN ||
-	    info->type != RTN_UNICAST || info->dst_len != 32 ||
-	    info->fi->fib_scope != RT_SCOPE_LINK || info->fi->fib_mtu)
+	if (info->tb_id != RT_TABLE_MAIN || info->type != RTN_UNICAST ||
+	    info->dst_len != 32 || info->fi->fib_scope != RT_SCOPE_LINK)
 		return 0;
 
 	if (ipv4_is_multicast(dst) || ipv4_is_lbcast(dst) ||
@@ -4271,40 +4456,33 @@ static __be32 otto_l3_fib_v4_nexthop(const struct otto_l3_ctrl *ctrl,
 	return dst;
 }
 
-static void otto_l3_route_trap_new(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r)
+static int otto_l3_route_trap_new(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r)
 {
+	int err;
+
 	r->attr.valid = true;
 	r->attr.action = ROUTE_ACT_TRAP2CPU;
 
-	if (otto_l3_route_install(ctrl, r))
-		otto_l3_fib4_flags_set(ctrl, r, false, false, true);
-	else
+	err = otto_l3_route_install(ctrl, r);
+	if (!err)
 		otto_l3_fib4_flags_set(ctrl, r, false, true, false);
+
+	return err;
 }
 
 static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifier_info *info)
 {
-	struct otto_dsa_priv *priv = ctrl->priv;
 	struct otto_l3_route *route;
 	struct net_device *ndev;
+	int port, vlan, err;
 	struct in6_addr gw;
 	struct fib_nh *nh;
-	int port, vlan;
+	bool skip;
 
-	/* A route through a nexthop object has no nexthop array to read, a
-	 * blackhole, unreachable or prohibit route has no device behind its
-	 * nexthop, a route with a lightweight tunnel (seg6, MPLS) needs the
-	 * CPU to encapsulate what the hardware would forward bare, a multipath
-	 * route would be forwarded through its first next hop alone, and a route
-	 * for one DSCP value would carry every other value too, since the entry
-	 * matches on the destination only. None is offloaded, but any can
-	 * replace a route that is.
-	 */
-	if (info->fi->nh || !fib_info_nh(info->fi, 0)->fib_nh_dev ||
-	    fib_info_nh(info->fi, 0)->fib_nh_lws || fib_info_num_path(info->fi) > 1 ||
-	    info->dscp) {
+	/* A route left out can replace one that is offloaded */
+	if (otto_l3_fib_v4_requires_cpu(info)) {
 		dev_dbg(ctrl->dev,
-			"route not offloaded: no device, nexthop object, tunnel, ECMP or DSCP\n");
+			"route not offloaded: no device, nexthop object, tunnel, ECMP, DSCP or MTU\n");
 		route = otto_l3_route_find(ctrl, info->tb_id, ROUTE_TYPE_IP4UC, info->dst,
 					   NULL, info->dst_len);
 		if (route) {
@@ -4318,9 +4496,7 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 	nh = fib_info_nh(info->fi, 0);
 	ndev = nh->fib_nh_dev;
 	vlan = otto_vlan_l3_vid(ctrl->priv, ndev);
-
-	if (otto_l3_fib_check_v4(ctrl, info, FIB_EVENT_ENTRY_ADD))
-		return 0;
+	skip = otto_l3_fib_check_v4(ctrl, info, FIB_EVENT_ENTRY_ADD);
 
 	/* Every add that reaches the driver arrives as a replace, so a route
 	 * for this destination may already be programmed. Take it out first,
@@ -4333,11 +4509,18 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 		dev_dbg(ctrl->dev, "replacing route %pI4/%d, id %d\n",
 			&info->dst, info->dst_len, route->id);
 		/* A route to the same destination takes the entry over: a
-		 * main /32 kept out of it stays out while it changes hands
+		 * main /32 kept out of it stays out while it changes hands.
+		 * One the driver skips does not, so that the main /32 gets it.
 		 */
-		route->replaced = true;
+		route->replaced = !skip;
 		otto_l3_route_teardown(ctrl, route);
 	}
+
+	/* To the table this is a delete, which 1 tells the caller. An old
+	 * route that found no row is not in the list, so assume there was one.
+	 */
+	if (skip)
+		return !!info->dst_len;
 
 	/* A route through a device outside the switch is the CPU's, and so is
 	 * an address of the box on such a device. Neither is a failure:
@@ -4414,19 +4597,6 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 		route->nh.if_id = otto_l3_alloc_egress_intf(ctrl, mac, vlan, ROUTE_MTU_ID);
 		if (route->nh.if_id < 0)
 			goto out_free_rmac;
-
-		if (!nh->fib_nh_gw4 && route->is_host_route) {
-			route->nh.mac = mac;
-			route->nh.port = priv->r->port_ignore;
-			route->attr.valid = true;
-			route->attr.action = ROUTE_ACT_TRAP2CPU;
-			route->attr.type = ROUTE_TYPE_IP4UC;
-
-			if (otto_l3_route_install(ctrl, route))
-				goto out_free_rt;
-
-			otto_l3_fib4_flags_set(ctrl, route, false, true, false);
-		}
 	}
 
 	/* Until the gateway answers, or for good where there is none, a shorter
@@ -4435,21 +4605,20 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 	 * turns it into a forwarding one once the gateway resolves. The next
 	 * hop index stays zero until then, as on any entry that only traps.
 	 */
-	if (nh->fib_nh_gw4 || !route->is_host_route) {
-		otto_l3_route_trap_new(ctrl, route);
-		/* A failed PIE placement owns no row. Do not consume a
-		 * software route ID or resolve its gateway while full.
-		 */
-		if (ctrl->cfg->fib_guard && route->row < FIRST_PREFIX_ROW)
+	err = otto_l3_route_trap_new(ctrl, route);
+	if (err) {
+		if (route->is_host_route ||
+		    (ctrl->cfg->fib_guard && route->row < FIRST_PREFIX_ROW))
 			goto out_free_rt;
+		otto_l3_fib4_flags_set(ctrl, route, false, false, true);
 	}
 
 	/* Publish a direct neighbour only after the trap is in place.
 	 * A failed placement or write must not let an ARP notification
 	 * turn this route into a forwarding entry.
 	 */
-	if (!nh->fib_nh_gw4 && route->row >= FIRST_PREFIX_ROW && !route->row_reserved) {
-		route->gw_ip.s6_addr32[3] = otto_l3_fib_v4_nexthop(ctrl, info, nh);
+	if (!nh->fib_nh_gw4 && !err) {
+		route->gw_ip.s6_addr32[3] = otto_l3_fib_v4_nexthop(info, nh);
 		otto_l3_route_hash_gw(ctrl, route);
 	}
 
@@ -4478,13 +4647,7 @@ static bool otto_l3_fib_del_v4(struct otto_l3_ctrl *ctrl,
 	struct in6_addr gw;
 	struct fib_nh *nh;
 
-	/* A route through a nexthop object, without a device, with a
-	 * lightweight tunnel, with several paths or for one DSCP value holds at
-	 * most a trap entry
-	 */
-	if (info->fi->nh || !fib_info_nh(info->fi, 0)->fib_nh_dev ||
-	    fib_info_nh(info->fi, 0)->fib_nh_lws || fib_info_num_path(info->fi) > 1 ||
-	    info->dscp) {
+	if (otto_l3_fib_v4_requires_cpu(info)) {
 		route = otto_l3_route_find(ctrl, info->tb_id, ROUTE_TYPE_IP4UC, info->dst,
 					   NULL, info->dst_len);
 		if (!route)
@@ -4508,7 +4671,7 @@ static bool otto_l3_fib_del_v4(struct otto_l3_ctrl *ctrl,
 		return true;
 	}
 
-	ipv6_addr_set_v4mapped(otto_l3_fib_v4_nexthop(ctrl, info, nh), &gw);
+	ipv6_addr_set_v4mapped(otto_l3_fib_v4_nexthop(info, nh), &gw);
 
 	if (!route || !ipv6_addr_equal(&route->gw_ip, &gw)) {
 		dev_err(ctrl->dev, "no route %pI4/%d via %pI4\n",
@@ -5747,9 +5910,11 @@ static void otto_l3_fib_event_work_do(struct work_struct *work)
 		 * row that traps and the CPU routes it. Anything else means
 		 * the hardware would not take what the driver did want.
 		 */
-		if (err && err != -ENODEV && err != -EOPNOTSUPP)
+		if (err > 0 && !fib_work->dump)
+			otto_l3_prefix_deleted(ctrl, ROUTE_TYPE_IP4UC);
+		else if (err < 0 && err != -ENODEV && err != -EOPNOTSUPP)
 			dev_err(ctrl->dev, "fib_add() failed: %d\n", err);
-		else if (err)
+		else if (err < 0)
 			dev_dbg(ctrl->dev, "route left to the CPU: %d\n", err);
 
 		otto_l3_local_prefix_check(ctrl, &fib_work->fen_info.info);
@@ -5878,6 +6043,7 @@ static int otto_l3_fib_notifier(struct notifier_block *this, unsigned long event
 			 * freed while work is queued. Release it afterwards.
 			 */
 			fib_info_hold(fib_work->fen_info.fi);
+			fib_work->dump = READ_ONCE(ctrl->fib_dump_task) == current;
 			INIT_WORK(&fib_work->work, otto_l3_fib_event_work_do);
 		} else if (info->family == AF_INET6 && IS_REACHABLE(CONFIG_IPV6)) {
 			struct fib6_entry_notifier_info *fen6_info = ptr;
@@ -6132,7 +6298,24 @@ static const char *otto_l3_930x_dump_ttl_label(bool dec, bool chk)
 	return "-";
 }
 
-static void otto_l3_930x_dump_print(struct seq_file *m, const struct otto_l3_930x_dump_rec *r)
+/* Find the next hops that send their packets to the CPU. They share an access
+ * register with the route tables, so read them before acquiring one of those.
+ */
+static void otto_l3_930x_dump_cpu_nexthops(struct otto_l3_ctrl *ctrl, unsigned long *cpu_nh)
+{
+	u16 dmac_idx, intf;
+
+	for (int idx = 0; idx < MAX_ROUTES + MAX_HOST_ROUTES; idx++) {
+		if (!(idx % 64))
+			cond_resched();
+
+		ctrl->cfg->get_nexthop(ctrl, idx, &dmac_idx, &intf);
+		__assign_bit(idx, cpu_nh, dmac_idx == NEXTHOP_TRAP2CPU);
+	}
+}
+
+static void otto_l3_930x_dump_print(struct seq_file *m, const struct otto_l3_930x_dump_rec *r,
+				    const unsigned long *cpu_nh)
 {
 	char nh_id[8] = "-", dst_null[8] = "-", ttl[8] = "-", qos[8] = "-";
 	char hash[8] = "-", slot[8] = "-", hit[8] = "-", action[8] = "-";
@@ -6147,8 +6330,10 @@ static void otto_l3_930x_dump_print(struct seq_file *m, const struct otto_l3_930
 		const struct otto_l3_route *rt = &r->rt;
 
 		snprintf(hit, sizeof(hit), "%d", rt->attr.hit);
-		snprintf(action, sizeof(action), "%s",
-			 otto_l3_930x_dump_action_name[rt->attr.action]);
+		snprintf(action, sizeof(action), "%s%s",
+			 otto_l3_930x_dump_action_name[rt->attr.action],
+			 rt->attr.action == ROUTE_ACT_FORWARD &&
+			 test_bit(rt->nh.id, cpu_nh) ? "*" : "");
 		snprintf(nh_id, sizeof(nh_id), "%u", rt->nh.id);
 		snprintf(dst_null, sizeof(dst_null), "%d", rt->attr.dst_null);
 		snprintf(ttl, sizeof(ttl), "%s",
@@ -6176,6 +6361,7 @@ static void otto_l3_930x_dump_print(struct seq_file *m, const struct otto_l3_930
  */
 static int otto_l3_930x_dump_show(struct seq_file *m, void *v)
 {
+	DECLARE_BITMAP(cpu_nh, MAX_ROUTES + MAX_HOST_ROUTES);
 	struct otto_l3_ctrl *ctrl = m->private;
 	struct otto_l3_930x_dump_rec rec;
 	unsigned int mc_seen = 0;
@@ -6185,6 +6371,8 @@ static int otto_l3_930x_dump_show(struct seq_file *m, void *v)
 	int handle;
 	int rows;
 	u32 addr;
+
+	otto_l3_930x_dump_cpu_nexthops(ctrl, cpu_nh);
 
 	seq_puts(m, "TABLE    IDX   ADDR HASH SLOT WIDTH V TYPE   HIT DESTINATION                                      ACTION NH_ID NULL TTL      QOS\n");
 
@@ -6214,7 +6402,7 @@ static int otto_l3_930x_dump_show(struct seq_file *m, void *v)
 		if (!rec.decoded)
 			mc_seen++;
 
-		otto_l3_930x_dump_print(m, &rec);
+		otto_l3_930x_dump_print(m, &rec, cpu_nh);
 		addr += rec.width;
 	}
 
@@ -6241,7 +6429,7 @@ static int otto_l3_930x_dump_show(struct seq_file *m, void *v)
 		if (!rec.decoded)
 			mc_seen++;
 
-		otto_l3_930x_dump_print(m, &rec);
+		otto_l3_930x_dump_print(m, &rec, cpu_nh);
 		addr += rec.width;
 	}
 
@@ -6363,6 +6551,8 @@ static int otto_l3_930x_router_mac_dump(struct otto_l3_ctrl *ctrl, struct seq_fi
 	u8 mac[ETH_ALEN], mask[ETH_ALEN];
 	int err = 0;
 
+	seq_printf(s, "offload_suspended %u\noffload_unknown %u\n",
+		   ctrl->offload_suspended, ctrl->offload_unknown);
 	for (int row = 0; row < MAX_ROUTER_MACS; row++) {
 		err = otto_table_read(RTL9300_TBL_L3_ROUTER_MAC, row, &data);
 		if (err) {
@@ -6385,15 +6575,19 @@ static int otto_l3_930x_router_mac_dump(struct otto_l3_ctrl *ctrl, struct seq_fi
 	return err;
 }
 
-/* Every router MAC update holds the register lock */
+/* Every router MAC update holds the register lock, and every mode change the
+ * resource lock as well.
+ */
 static int otto_l3_router_mac_show(struct seq_file *m, void *v)
 {
 	struct otto_l3_ctrl *ctrl = m->private;
 	int err;
 
+	mutex_lock(&ctrl->resource_lock);
 	mutex_lock(ctrl->lock);
 	err = ctrl->cfg->router_mac_dump(ctrl, m);
 	mutex_unlock(ctrl->lock);
+	mutex_unlock(&ctrl->resource_lock);
 	return err;
 }
 DEFINE_SHOW_ATTRIBUTE(otto_l3_router_mac);
@@ -6692,6 +6886,97 @@ const struct otto_l3_config otto_l3_839x_cfg = {
 	.dbgfs_init = otto_l3_83xx_dbgfs_init,
 };
 
+/* Router MACs have no hardware-updated fields. Compare implemented bits only:
+ * key VALID/type/port/interface, MAC, their masks, and the three-bit action.
+ */
+static bool otto_l3_930x_mode_mac_equal(const u32 *a, const u32 *b)
+{
+	const u32 masks[7] = {
+		GENMASK(20, 0), GENMASK(15, 0), U32_MAX, GENMASK(19, 0),
+		GENMASK(15, 0), U32_MAX, RTL930X_ROUTER_MAC_ACT,
+	};
+
+	for (unsigned int i = 0; i < ARRAY_SIZE(masks); i++)
+		if ((a[i] ^ b[i]) & masks[i])
+			return false;
+	return true;
+}
+
+static int otto_l3_930x_mode_mac_write(int row, const u32 *words)
+{
+	u32 data[7], check[7];
+	int err;
+
+	memcpy(data, words, sizeof(data));
+	err = otto_table_write(RTL9300_TBL_L3_ROUTER_MAC, row, &data);
+	if (err)
+		return err;
+	err = otto_table_read(RTL9300_TBL_L3_ROUTER_MAC, row, &check);
+	if (err)
+		return err;
+	return otto_l3_930x_mode_mac_equal(data, check) ? 0 : -EIO;
+}
+
+static int otto_l3_930x_offload_suspend(struct otto_l3_ctrl *ctrl)
+{
+	u32 data[7];
+	int err;
+
+	/* Snapshot every original action before changing the first entry. A
+	 * failed transaction retains this snapshot for a later retry.
+	 */
+	if (!ctrl->offload_suspended) {
+		for (int i = 0; i < MAX_ROUTER_MACS; i++) {
+			err = otto_table_read(RTL9300_TBL_L3_ROUTER_MAC, i,
+					      &ctrl->suspended_router_macs[i]);
+			if (err)
+				return err;
+		}
+		WRITE_ONCE(ctrl->offload_suspended, true);
+	}
+	for (int i = 0; i < MAX_ROUTER_MACS; i++) {
+		err = otto_table_read(RTL9300_TBL_L3_ROUTER_MAC, i, &data);
+		if (err)
+			return err;
+		if (!(data[0] & RTL930X_ROUTER_MAC_VALID))
+			continue;
+		data[6] = (data[6] & ~RTL930X_ROUTER_MAC_ACT) | ROUTER_MAC_ACT_TRAP2CPU;
+		err = otto_l3_930x_mode_mac_write(i, data);
+		if (err)
+			return err;
+	}
+	return 0;
+}
+
+static int otto_l3_930x_offload_resume(struct otto_l3_ctrl *ctrl)
+{
+	u32 data[7], saved[7];
+	int err;
+
+	if (!ctrl->offload_suspended)
+		return 0;
+	for (int i = 0; i < MAX_ROUTER_MACS; i++) {
+		err = otto_table_read(RTL9300_TBL_L3_ROUTER_MAC, i, &data);
+		if (err)
+			return err;
+		if (!(data[0] & RTL930X_ROUTER_MAC_VALID))
+			continue;
+		memcpy(saved, ctrl->suspended_router_macs[i], sizeof(saved));
+		/* New router MACs created while suspended are ordinary routing
+		 * endpoints. Preserve a prior action only for the same entry.
+		 */
+		saved[6] = data[6] & ~RTL930X_ROUTER_MAC_ACT;
+		data[6] &= ~RTL930X_ROUTER_MAC_ACT;
+		if (otto_l3_930x_mode_mac_equal(data, saved))
+			data[6] |= ctrl->suspended_router_macs[i][6] & RTL930X_ROUTER_MAC_ACT;
+		err = otto_l3_930x_mode_mac_write(i, data);
+		if (err)
+			return err;
+	}
+	WRITE_ONCE(ctrl->offload_suspended, false);
+	return 0;
+}
+
 const struct otto_l3_config otto_l3_930x_cfg = {
 	.use_l3_tables = true,
 	.fib_replay = true,
@@ -6718,6 +7003,10 @@ const struct otto_l3_config otto_l3_930x_cfg = {
 	.setup = otto_l3_930x_setup,
 	.dbgfs_init = otto_l3_930x_dbgfs_init,
 	.router_mac_dump = otto_l3_930x_router_mac_dump,
+	.offload_suspend = otto_l3_930x_offload_suspend,
+	.offload_resume = otto_l3_930x_offload_resume,
+	.routes_clear = otto_l3_930x_routes_clear,
+	.cpu_nh_setup = otto_l3_930x_cpu_nh_setup,
 };
 
 const struct otto_l3_config otto_l3_931x_cfg = {
@@ -6731,11 +7020,288 @@ static const struct of_device_id otto_l3_of_ids[] = {
 	{ /* sentinel */ }
 };
 
+static bool otto_l3_mode_catchalls(struct otto_l3_ctrl *ctrl)
+{
+	struct otto_l3_route *r;
+	unsigned int found = 0;
+
+	list_for_each_entry(r, &ctrl->routes_list, list)
+		if (!r->tb_id && !r->prefix_len && r->row >= FIRST_PREFIX_ROW)
+			found |= BIT(r->attr.type);
+	return (found & (BIT(ROUTE_TYPE_IP4UC) | BIT(ROUTE_TYPE_IP6UC))) ==
+		(BIT(ROUTE_TYPE_IP4UC) | BIT(ROUTE_TYPE_IP6UC));
+}
+
+/* Called with offload suspended, as this clears the route tables. Rebuild from
+ * current route objects, not a snapshot taken at the previous mode change:
+ * FIB and neighbour events keep those objects current in either mode.
+ */
+static int otto_l3_mode_rebuild(struct otto_l3_ctrl *ctrl)
+{
+	struct otto_l3_route *r;
+	int err, slot;
+
+	err = ctrl->cfg->routes_clear(ctrl);
+	if (err)
+		return err;
+	list_for_each_entry(r, &ctrl->routes_list, list) {
+		if (r->is_host_route || r->row < FIRST_PREFIX_ROW)
+			continue;
+		err = ctrl->cfg->route_write(ctrl, r->row, r);
+		if (err)
+			return err;
+	}
+	list_for_each_entry(r, &ctrl->routes_list, list) {
+		if (!r->is_host_route || otto_l3_host_shadowed(ctrl, r))
+			continue;
+		slot = ctrl->cfg->find_slot(ctrl, r, false);
+		/* Its bucket is full. Leave the route out, as when it is added:
+		 * otto_l3_mode_report() flags it.
+		 */
+		if (slot == -ENOSPC)
+			continue;
+		if (slot < 0)
+			return slot;
+		err = ctrl->cfg->host_route_write(ctrl, slot, r);
+		if (err)
+			return err;
+	}
+
+	/* The fast age work passes over routes that do not forward in
+	 * hardware. Place again, as it would, every forwarding route whose
+	 * gateway entry changed while routing went through the CPU.
+	 */
+	if (!ctrl->route_offload)
+		return 0;
+	list_for_each_entry(r, &ctrl->routes_list, list)
+		if (r->attr.action == ROUTE_ACT_FORWARD &&
+		    !otto_fdb_nexthop_current(ctrl->priv, &r->nh))
+			otto_l3_route_update_hw(ctrl, r, r->nh.mac);
+
+	return 0;
+}
+
+static void otto_l3_mode_report(struct otto_l3_ctrl *ctrl)
+{
+	struct otto_l3_route *r;
+	bool in_hw;
+
+	list_for_each_entry(r, &ctrl->routes_list, list) {
+		in_hw = r->is_host_route ? !otto_l3_host_shadowed(ctrl, r) &&
+			ctrl->cfg->find_slot(ctrl, r, true) >= 0 : r->row >= FIRST_PREFIX_ROW;
+		r->hw_forward = in_hw && otto_l3_route_offloaded(ctrl) &&
+				r->attr.action == ROUTE_ACT_FORWARD;
+		if (r->attr.type == ROUTE_TYPE_IP4UC)
+			otto_l3_fib4_flags_set(ctrl, r, r->hw_forward,
+					    in_hw && !r->hw_forward, !in_hw);
+		else if (IS_REACHABLE(CONFIG_IPV6) && r->attr.type == ROUTE_TYPE_IP6UC)
+			otto_l3_fib6_flags_report(ctrl, r);
+	}
+}
+
+/* Reserve the next hop that sends routed packets to the CPU, if the family uses
+ * one. It must be valid before any route may name it.
+ */
+static int otto_l3_cpu_nh_get(struct otto_l3_ctrl *ctrl)
+{
+	if (!ctrl->cfg->cpu_nh_setup)
+		return 0;
+
+	set_bit(CPU_NH_ID - MAX_ROUTES, ctrl->host_route_use_bm);
+	ctrl->cpu_nh_reserved = true;
+
+	return ctrl->cfg->cpu_nh_setup(ctrl);
+}
+
+static void otto_l3_cpu_nh_put(struct otto_l3_ctrl *ctrl)
+{
+	if (!ctrl->cpu_nh_reserved)
+		return;
+
+	clear_bit(CPU_NH_ID - MAX_ROUTES, ctrl->host_route_use_bm);
+	ctrl->cpu_nh_reserved = false;
+}
+
+/* Switch whether ordinary routes forward in hardware. Called under RTNL, never
+ * under resource_lock.
+ */
+static int otto_l3_mode_set(struct otto_l3_ctrl *ctrl, bool route_offload)
+{
+	bool retry;
+	int err;
+
+	ASSERT_RTNL();
+	if (!ctrl->offload_suspended && ctrl->route_offload == route_offload)
+		return 0;
+
+	mutex_lock(&ctrl->resource_lock);
+	if (ctrl->prefix_rows_stale || !otto_l3_mode_catchalls(ctrl)) {
+		err = -EAGAIN;
+		goto unlock;
+	}
+	if (!route_offload && ctrl->cfg->cpu_nh_setup && !ctrl->cpu_nh_reserved &&
+	    test_bit(CPU_NH_ID - MAX_ROUTES, ctrl->host_route_use_bm)) {
+		err = -EBUSY;
+		goto unlock;
+	}
+	retry = ctrl->offload_suspended;
+	err = ctrl->cfg->offload_suspend(ctrl);
+	if (err) {
+		/* After a failed transition the tables may match neither mode:
+		 * keep offload suspended. Otherwise no FIB entry has changed,
+		 * so restore the old mode's forwarding where possible.
+		 */
+		if (!retry && ctrl->cfg->offload_resume(ctrl))
+			goto recover;
+		goto unlock;
+	}
+	WRITE_ONCE(ctrl->offload_unknown, false);
+	WRITE_ONCE(ctrl->route_offload, route_offload);
+	if (!route_offload) {
+		err = otto_l3_cpu_nh_get(ctrl);
+		if (err)
+			goto suspended;
+	}
+	err = otto_l3_mode_rebuild(ctrl);
+	if (err)
+		goto suspended;
+	err = ctrl->cfg->offload_resume(ctrl);
+	if (err)
+		goto recover;
+	if (route_offload)
+		otto_l3_cpu_nh_put(ctrl);
+	otto_l3_mode_report(ctrl);
+	goto unlock;
+
+recover:
+	/* Some packets trap while others may forward in hardware: trap them all
+	 * again. If that fails too, it is not known which do.
+	 */
+	WRITE_ONCE(ctrl->offload_unknown, !!ctrl->cfg->offload_suspend(ctrl));
+suspended:
+	/* Keep offload suspended, and the CPU next hop if it is reserved, until
+	 * a later write succeeds.
+	 */
+	otto_l3_mode_report(ctrl);
+	if (ctrl->offload_unknown)
+		dev_err(ctrl->dev, "L3 mode transition failed (%d), some packets may still be routed in hardware\n",
+			err);
+	else
+		dev_err(ctrl->dev, "L3 mode transition failed (%d), routing stays on the CPU\n",
+			err);
+unlock:
+	mutex_unlock(&ctrl->resource_lock);
+	return err;
+}
+
+enum otto_l3_devlink_param_id {
+	OTTO_L3_DEVLINK_PARAM_ID_BASE = DEVLINK_PARAM_GENERIC_ID_MAX,
+	OTTO_L3_DEVLINK_PARAM_ID_ROUTE_OFFLOAD,
+};
+
+static const struct devlink_param otto_l3_devlink_params[] = {
+	DSA_DEVLINK_PARAM_DRIVER(OTTO_L3_DEVLINK_PARAM_ID_ROUTE_OFFLOAD,
+				 "l3_route_offload", DEVLINK_PARAM_TYPE_U8,
+				 BIT(DEVLINK_PARAM_CMODE_RUNTIME)),
+};
+
+/* What a parameter of otto_l3_mode_set() reads. Only the first two can be
+ * written. The others are what a failed change leaves behind until a later one
+ * succeeds. They differ from both values that can be written, as iproute2 does
+ * not send a value that it has just read.
+ */
+enum otto_l3_offload_state {
+	OTTO_L3_OFFLOAD_DISABLED,
+	OTTO_L3_OFFLOAD_ENABLED,
+	OTTO_L3_OFFLOAD_SUSPENDED,	/* all routed packets trap */
+	OTTO_L3_OFFLOAD_UNKNOWN,	/* some may still forward in hardware */
+};
+
+static u8 otto_l3_offload_state(struct otto_l3_ctrl *ctrl, bool enabled)
+{
+	if (READ_ONCE(ctrl->offload_unknown))
+		return OTTO_L3_OFFLOAD_UNKNOWN;
+	if (READ_ONCE(ctrl->offload_suspended))
+		return OTTO_L3_OFFLOAD_SUSPENDED;
+
+	return enabled ? OTTO_L3_OFFLOAD_ENABLED : OTTO_L3_OFFLOAD_DISABLED;
+}
+
+int otto_l3_devlink_param_get(struct dsa_switch *ds, u32 id, struct devlink_param_gset_ctx *ctx)
+{
+	struct otto_dsa_priv *priv = ds->priv;
+	struct otto_l3_ctrl *ctrl = priv->l3_ctrl;
+
+	switch (id) {
+	case OTTO_L3_DEVLINK_PARAM_ID_ROUTE_OFFLOAD:
+		ctx->val.vu8 = otto_l3_offload_state(ctrl, READ_ONCE(ctrl->route_offload));
+		return 0;
+	default:
+		return -EOPNOTSUPP;
+	}
+}
+
+int otto_l3_devlink_param_set(struct dsa_switch *ds, u32 id, struct devlink_param_gset_ctx *ctx)
+{
+	struct otto_dsa_priv *priv = ds->priv;
+	struct otto_l3_ctrl *ctrl = priv->l3_ctrl;
+	int err;
+
+	rtnl_lock();
+	switch (id) {
+	case OTTO_L3_DEVLINK_PARAM_ID_ROUTE_OFFLOAD:
+		if (ctx->val.vu8 > OTTO_L3_OFFLOAD_ENABLED)
+			err = -EINVAL;
+		else
+			err = otto_l3_mode_set(ctrl, ctx->val.vu8 == OTTO_L3_OFFLOAD_ENABLED);
+		break;
+	default:
+		err = -EOPNOTSUPP;
+		break;
+	}
+	rtnl_unlock();
+
+	return err;
+}
+
+/* The parameters exist only while the L3 state does: devlink serializes their
+ * accesses with registration and removal through its instance lock.
+ */
+int otto_l3_devlink_register(struct otto_dsa_priv *priv)
+{
+	struct otto_l3_ctrl *ctrl = priv->l3_ctrl;
+	int err;
+
+	if (!ctrl->cfg->offload_suspend)
+		return 0;
+
+	err = dsa_devlink_params_register(priv->ds, otto_l3_devlink_params,
+					  ARRAY_SIZE(otto_l3_devlink_params));
+	ctrl->devlink_registered = !err;
+
+	return err;
+}
+
+/* Takes the devlink instance lock, which nests outside RTNL */
+static void otto_l3_devlink_unregister(struct otto_dsa_priv *priv)
+{
+	struct otto_l3_ctrl *ctrl = priv->l3_ctrl;
+
+	if (!ctrl->devlink_registered)
+		return;
+
+	dsa_devlink_params_unregister(priv->ds, otto_l3_devlink_params,
+				      ARRAY_SIZE(otto_l3_devlink_params));
+	ctrl->devlink_registered = false;
+}
+
 void otto_l3_remove(struct otto_dsa_priv *priv)
 {
 	struct otto_l3_ctrl *ctrl = priv->l3_ctrl;
 	struct otto_l3_rmac_dev *d, *dtmp;
 	struct otto_l3_route *r, *tmp;
+
+	otto_l3_devlink_unregister(priv);
 
 	/* A replay would register the FIB notifier again */
 	disable_delayed_work_sync(&ctrl->resync_work);
@@ -6908,7 +7474,10 @@ static int otto_l3_fib_register(struct otto_l3_ctrl *ctrl)
 	int err;
 
 	ctrl->fib_nb.notifier_call = otto_l3_fib_notifier;
+	/* The dump comes from this task, a change of an IPv4 route from another */
+	WRITE_ONCE(ctrl->fib_dump_task, current);
 	err = register_fib_notifier(&init_net, &ctrl->fib_nb, otto_l3_fib_dump_flush, NULL);
+	WRITE_ONCE(ctrl->fib_dump_task, NULL);
 	if (err)
 		ctrl->fib_nb.notifier_call = NULL;
 
@@ -7075,6 +7644,7 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 	if (!match)
 		return dev_err_probe(dev, -EINVAL, "No compatible configuration found\n");
 	ctrl->cfg = match->data;
+	ctrl->route_offload = true;
 	spin_lock_init(&ctrl->lookup_lock);
 	if (ctrl->cfg->fib_lookup) {
 		if (regmap_might_sleep(priv->map))
