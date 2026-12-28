@@ -17,7 +17,6 @@
 
 #include "otto_fdb.h"
 #include "otto_l2.h"
-#include "otto_l3.h"
 #include "otto_lag.h"
 #include "otto_dsa.h"
 
@@ -163,7 +162,7 @@ static void otto_fdb_hold_put(struct otto_dsa_priv *priv,
 
 /* The record a next hop holds its entry by, while that hold still counts */
 static struct otto_l2_hold *otto_fdb_nexthop_hold(struct otto_dsa_priv *priv,
-						  struct otto_l3_nexthop *nh)
+						  struct otto_fdb_nexthop *nh)
 {
 	struct otto_l2_hold *h;
 
@@ -181,7 +180,7 @@ static struct otto_l2_hold *otto_fdb_nexthop_hold(struct otto_dsa_priv *priv,
  * through it any more
  */
 static void otto_fdb_nexthop_release(struct otto_dsa_priv *priv,
-				     struct otto_l3_nexthop *nh)
+				     struct otto_fdb_nexthop *nh)
 {
 	struct otto_l2_hold *h = otto_fdb_nexthop_hold(priv, nh);
 	struct otto_l2_entry e = {};
@@ -257,10 +256,11 @@ static bool otto_fdb_port_alone(struct otto_dsa_priv *priv, int port)
  * Use VID and MAC in otto_l2_entry to find the entry the switch holds for the
  * gateway and mark it as a nexthop by setting its nexthop bit
  * @port is the port the gateway's device stands for, negative if it has none
- * Called from the L3 layer
+ * @route_id is the DMAC index or route ID stored in the L2 entry.
  * Its L2 index is filled into nh->l2_id
  */
-int otto_fdb_nexthop_add(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh, int port)
+int otto_fdb_nexthop_add(struct otto_dsa_priv *priv, struct otto_fdb_nexthop *nh,
+			 int port, int route_id)
 {
 	struct otto_l2_entry e = {};
 	u64 seed = priv->l2->hash_seed(nh->mac, nh->rvid);
@@ -343,14 +343,14 @@ int otto_fdb_nexthop_add(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh,
 	 * hop, or, on RTL839x, the row of the device's old MAC.
 	 */
 	if (e.next_hop) {
-		if (e.nh_route_id == nh->dmac_id)
+		if (e.nh_route_id == route_id)
 			return 0;
-		e.nh_route_id = nh->dmac_id;
+		e.nh_route_id = route_id;
 		otto_l2_write(priv, idx, &e);
 		return 0;
 	}
 	e.next_hop = true;
-	e.nh_route_id = nh->dmac_id;		/* DMAC entry or route ID takes place of VID */
+	e.nh_route_id = route_id;		/* DMAC entry or route ID takes place of VID */
 	e.nh_vlan_target = false;
 
 	otto_l2_write(priv, idx, &e);
@@ -361,7 +361,7 @@ int otto_fdb_nexthop_add(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh,
 /* Whether the row of @nh still holds the entry it took, as a next hop on the
  * same port
  */
-bool otto_fdb_nexthop_current(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
+bool otto_fdb_nexthop_current(struct otto_dsa_priv *priv, struct otto_fdb_nexthop *nh)
 {
 	struct otto_l2_entry e = {};
 
@@ -375,7 +375,7 @@ bool otto_fdb_nexthop_current(struct otto_dsa_priv *priv, struct otto_l3_nexthop
 /* Whether the switch has learnt the gateway @nh names in its VID, in an entry a
  * next hop can name, so that a route waiting for it can take it now
  */
-bool otto_fdb_nexthop_learnt(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
+bool otto_fdb_nexthop_learnt(struct otto_dsa_priv *priv, struct otto_fdb_nexthop *nh)
 {
 	struct otto_l2_entry e = {};
 	int idx;
@@ -387,7 +387,7 @@ bool otto_fdb_nexthop_learnt(struct otto_dsa_priv *priv, struct otto_l3_nexthop 
 	return idx >= 0 && otto_l2_nexthop_reaches(priv, idx);
 }
 
-void otto_fdb_nexthop_del(struct otto_dsa_priv *priv, struct otto_l3_nexthop *nh)
+void otto_fdb_nexthop_del(struct otto_dsa_priv *priv, struct otto_fdb_nexthop *nh)
 {
 	guard(mutex)(&priv->reg_mutex);
 
@@ -573,7 +573,7 @@ int otto_fdb_port_add(struct dsa_switch *ds, int port,
 	 */
 	if (e.valid && e.next_hop && h->routes && !e.is_trunk &&
 	    e.port != port && otto_fdb_is_user_port(priv, e.port))
-		otto_l3_port_changed(priv, e.port);
+		otto_dsa_fdb_port_changed(priv, e.port);
 
 	otto_fdb_uc_entry_setup(&e, port, hw_vid, mac);
 	if (use_trunk)

@@ -356,6 +356,14 @@ static void otto_dsa_sync_own_sa_trap(struct otto_dsa_priv *priv)
 				locked ? OTTO_L2_ACTION_TRAP2CPU : OTTO_L2_ACTION_FORWARD);
 }
 
+static void otto_dsa_update_port_member(struct otto_dsa_priv *priv, int port,
+					const struct net_device *bridge_dev, bool join)
+					__must_hold(&priv->reg_mutex)
+{
+	otto_iso_update_port_member(priv, port, bridge_dev, join);
+	otto_l3_isolation_changed(priv);
+}
+
 static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa_bridge bridge,
 				     bool *tx_fwd_offload, struct netlink_ext_ack *extack)
 {
@@ -399,7 +407,7 @@ static int otto_dsa_port_bridge_join(struct dsa_switch *ds, int port, struct dsa
 	otto_fdb_port_nexthops_unpin(priv, port);
 	otto_vlan_port_commit_pvid(priv, port);
 
-	otto_iso_update_port_member(priv, port, bridge.dev, true);
+	otto_dsa_update_port_member(priv, port, bridge.dev, true);
 
 	/* The bridge moves a static entry unless it is sticky: let it see the frame */
 	otto_l2_port_action_set(priv, priv->l2->port_static_mv_act, port,
@@ -429,7 +437,7 @@ static void otto_dsa_port_bridge_leave(struct dsa_switch *ds, int port, struct d
 
 	mutex_lock(&priv->reg_mutex);
 
-	otto_iso_update_port_member(priv, port, bridge.dev, false);
+	otto_dsa_update_port_member(priv, port, bridge.dev, false);
 
 	if (priv->ports[port].qinq) {
 		priv->vlan->port_qinq_set(priv, port, false);
@@ -488,6 +496,22 @@ static int otto_dsa_port_vlan_protocol(struct dsa_switch *ds, int port, u16 prot
 
 	NL_SET_ERR_MSG_MOD(extack, "VLAN protocol can't be changed on a bridge with switch ports");
 	return -EINVAL;
+}
+
+/* Queue a recheck for the old port before FDB replaces the entry. */
+void otto_dsa_fdb_port_changed(struct otto_dsa_priv *priv, int old_port)
+				__must_hold(&priv->reg_mutex)
+{
+	otto_l3_port_changed(priv, old_port);
+}
+
+/* Queue the update after clearing the member bits and before reselecting
+ * the primary port. The caller still holds reg_mutex.
+ */
+void otto_dsa_lag_member_removed(struct otto_dsa_priv *priv, int port)
+				__must_hold(&priv->reg_mutex)
+{
+	otto_l3_port_changed(priv, port);
 }
 
 /* Drop the learnt entries of @port, in VLAN @vid, or in all of them for -1 */
@@ -604,9 +628,27 @@ static int otto_dsa_port_bridge_flags(struct dsa_switch *ds, int port,
 		priv->ports[port].isolated = !!(cached_flags & BR_ISOLATED);
 
 		mutex_lock(&priv->reg_mutex);
-		otto_iso_update_port_member(priv, port, bridge_dev, true);
+		otto_dsa_update_port_member(priv, port, bridge_dev, true);
 		mutex_unlock(&priv->reg_mutex);
 	}
+
+	return 0;
+}
+
+static int otto_dsa_port_vlan_filtering(struct dsa_switch *ds, int port,
+					bool vlan_filtering,
+					struct netlink_ext_ack *extack)
+{
+	struct otto_dsa_priv *priv = ds->priv;
+	int err;
+
+	err = otto_vlan_port_filtering(ds, port, vlan_filtering, extack);
+	if (err)
+		return err;
+
+	otto_l3_bridge_changed(priv);
+	otto_l3_isolation_changed(priv);
+	otto_fdb_vlan_macs_changed(priv);
 
 	return 0;
 }
@@ -643,7 +685,7 @@ static const struct dsa_switch_ops rtldsa_83xx_switch_ops = {
 	.port_fast_age		= rtldsa_port_fast_age,
 	.port_mst_state_set	= otto_stp_port_mst_state_set,
 
-	.port_vlan_filtering	= otto_vlan_port_filtering,
+	.port_vlan_filtering	= otto_dsa_port_vlan_filtering,
 	.port_vlan_protocol	= otto_dsa_port_vlan_protocol,
 	.port_vlan_add		= otto_vlan_port_add,
 	.port_vlan_del		= otto_vlan_port_del,
@@ -708,7 +750,7 @@ static const struct dsa_switch_ops rtldsa_93xx_switch_ops = {
 	.port_fast_age		= rtldsa_port_fast_age,
 	.port_mst_state_set	= otto_stp_port_mst_state_set,
 
-	.port_vlan_filtering	= otto_vlan_port_filtering,
+	.port_vlan_filtering	= otto_dsa_port_vlan_filtering,
 	.port_vlan_protocol	= otto_dsa_port_vlan_protocol,
 	.port_vlan_add		= otto_vlan_port_add,
 	.port_vlan_del		= otto_vlan_port_del,
