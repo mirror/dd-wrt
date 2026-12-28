@@ -1764,6 +1764,14 @@ void tr_torrent::VerifyMediator::on_verify_done(bool const aborted)
                 for (tr_file_index_t file = 0, n_files = tor->file_count(); file < n_files; ++file)
                 {
                     tor->update_file_path(file, {});
+
+                    // The verify marked pieces as checked; remember the mtimes they were
+                    // checked against, or the next launch will treat every file as
+                    // changed and throw the verify away.
+                    if (tor->find_file(file))
+                    {
+                        tor->record_file_mtime(file);
+                    }
                 }
 
                 tor->recheck_completeness();
@@ -1794,6 +1802,13 @@ void tr_torrent::save_resume_file()
     set_dirty(false);
     auto helper = ResumeHelper{ *this };
     tr_resume::save(this, helper);
+
+    // The resume file leaves out blocks that aren't on disk yet,
+    // so it needs to be saved again after they're written.
+    if (!std::empty(helper.unwritten_blocks()))
+    {
+        set_dirty();
+    }
 }
 
 // --- Completeness
@@ -2221,14 +2236,25 @@ void tr_torrent::on_file_completed(tr_file_index_t const file)
     /* close the file so that we can reopen in read-only mode as needed */
     session->close_torrent_file(*this, file);
 
-    /* now that the file is complete and closed, we can start watching its
-     * mtime timestamp for changes to know if we need to reverify pieces */
-    file_mtimes_[file] = tr_time();
-
     /* if the torrent's current filename isn't the same as the one in the
      * metadata -- for example, if it had the ".part" suffix appended to
      * it until now -- then rename it to match the one in the metadata */
     update_file_path(file, true);
+
+    /* now that the file is complete and closed, we can start watching its
+     * mtime timestamp for changes to know if we need to reverify pieces */
+    record_file_mtime(file);
+}
+
+// Remember the file's mtime as the filesystem reports it now, so the next launch can tell
+// whether the file changed since its pieces were checked. tr_time() is only a fallback:
+// a network volume's mtimes come from the server's clock, and any mismatch on the next
+// launch marks every piece of the file as unchecked.
+void tr_torrent::record_file_mtime(tr_file_index_t const file)
+{
+    auto const found = find_file(file);
+    file_mtimes_[file] = found && found->last_modified_at > 0 ? found->last_modified_at : tr_time();
+    set_dirty();
 }
 
 void tr_torrent::on_piece_completed(tr_piece_index_t const piece)
@@ -2299,6 +2325,10 @@ void tr_torrent::on_block_received(tr_block_index_t const block)
 
         if (check_piece(piece))
         {
+            // We just hashed this piece from the data as written, so remember that it's
+            // verified. Otherwise the first peer request for it would make
+            // ensure_piece_is_checked() read the whole piece back and hash it again.
+            checked_pieces_.set(piece, true);
             on_piece_completed(piece);
         }
         else
@@ -2671,6 +2701,11 @@ void tr_torrent::ResumeHelper::load_checked_pieces(tr_bitfield const& checked, t
 }
 
 // ---
+
+std::vector<tr_block_index_t> tr_torrent::ResumeHelper::unwritten_blocks() const
+{
+    return tor_.session->cache->unwritten_blocks(tor_.id());
+}
 
 tr_bitfield const& tr_torrent::ResumeHelper::blocks() const noexcept
 {

@@ -9,6 +9,11 @@
 #include <string_view>
 #include <utility>
 
+#ifdef __APPLE__
+#include <fcntl.h> // fcntl(), F_NOCACHE
+#include <sys/mount.h> // fstatfs(), MNT_LOCAL
+#endif
+
 #include <fmt/format.h>
 
 #include "libtransmission/transmission.h"
@@ -24,6 +29,23 @@
 
 namespace
 {
+// On macOS, let reads and writes of torrent data on network volumes (SMB, NFS, AFP, ...)
+// bypass the unified buffer cache.
+//
+// With caching on, single 16-32 KiB reads and writes on an SMB share have been seen to
+// block for 9-32 seconds while downloading, as have stat() and close() on the same file.
+// That stalls every peer, since disk I/O runs in the session thread, and a stat() from
+// the main thread freezes the UI. Local volumes keep the page cache.
+void disable_page_cache_on_network_volume([[maybe_unused]] tr_sys_file_t const fd)
+{
+#ifdef __APPLE__
+    struct statfs sfs = {};
+    if (fstatfs(fd, &sfs) == 0 && (sfs.f_flags & MNT_LOCAL) == 0)
+    {
+        (void)fcntl(fd, F_NOCACHE, 1);
+    }
+#endif
+}
 
 [[nodiscard]] auto is_open(tr_sys_file_t fd) noexcept
 {
@@ -211,6 +233,8 @@ std::optional<tr_sys_file_t> tr_open_files::get(
                 fmt::arg("error_code", error.code())));
         return {};
     }
+
+    disable_page_cache_on_network_volume(fd);
 
     if (writable && !already_existed && allocation != Preallocation::None)
     {

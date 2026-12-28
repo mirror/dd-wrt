@@ -9,12 +9,14 @@
 #include <cstddef>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include <fmt/format.h>
 
 #include "libtransmission/transmission.h"
 
 #include "libtransmission/block-info.h" // tr_block_info
+#include "libtransmission/cache.h"
 #include "libtransmission/crypto-utils.h"
 #include "libtransmission/error.h"
 #include "libtransmission/file.h"
@@ -213,47 +215,6 @@ void read_or_write_piece(
     }
 }
 
-std::optional<tr_sha1_digest_t> recalculate_hash(tr_torrent const& tor, tr_piece_index_t const piece)
-{
-    TR_ASSERT(piece < tor.piece_count());
-
-    auto sha = tr_sha1{};
-    auto buffer = std::array<uint8_t, tr_block_info::BlockSize>{};
-
-    auto& cache = tor.session->cache;
-    auto const [begin_byte, end_byte] = tor.block_info().byte_span_for_piece(piece);
-    auto const [begin_block, end_block] = tor.block_span_for_piece(piece);
-    [[maybe_unused]] auto n_bytes_checked = size_t{};
-    for (auto block = begin_block; block < end_block; ++block)
-    {
-        auto const block_loc = tor.block_loc(block);
-        auto const block_len = tor.block_size(block);
-        if (auto const success = cache->read_block(tor, block_loc, block_len, std::data(buffer)) == 0; !success)
-        {
-            return {};
-        }
-
-        auto begin = std::data(buffer);
-        auto end = begin + block_len;
-
-        // handle edge case where blocks aren't on piece boundaries:
-        if (block == begin_block) // `block` may begin before `piece` does
-        {
-            begin += (begin_byte - block_loc.byte);
-        }
-        if (block + 1U == end_block) // `block` may end after `piece` does
-        {
-            end -= (block_loc.byte + block_len - end_byte);
-        }
-
-        sha.add(begin, end - begin);
-        n_bytes_checked += (end - begin);
-    }
-
-    TR_ASSERT(tor.piece_size(piece) == n_bytes_checked);
-    return sha.finish();
-}
-
 } // namespace
 
 int tr_ioRead(tr_torrent const& tor, tr_block_info::Location const& loc, size_t const len, uint8_t* const setme)
@@ -281,6 +242,27 @@ int tr_ioWrite(tr_torrent& tor, tr_block_info::Location const& loc, size_t const
 
 bool tr_ioTestPiece(tr_torrent const& tor, tr_piece_index_t const piece)
 {
-    auto const hash = recalculate_hash(tor, piece);
-    return hash && *hash == tor.piece_hash(piece);
+    TR_ASSERT(piece < tor.piece_count());
+
+    auto& cache = *tor.session->cache;
+    auto data = std::vector<uint8_t>{};
+    auto data_begin_byte = uint64_t{};
+    if (cache.read_piece(tor, piece, data, data_begin_byte) != 0)
+    {
+        return false;
+    }
+
+    auto const [begin_byte, end_byte] = tor.block_info().byte_span_for_piece(piece);
+    TR_ASSERT(tor.piece_size(piece) == end_byte - begin_byte);
+    auto sha = tr_sha1{};
+    sha.add(std::data(data) + (begin_byte - data_begin_byte), end_byte - begin_byte);
+    if (sha.finish() != tor.piece_hash(piece))
+    {
+        return false;
+    }
+
+    // Peers are about to ask for this piece (we're serving it, or just announced it), so
+    // keep the data we already read.
+    cache.remember_reads(tor, piece, std::move(data), data_begin_byte);
+    return true;
 }

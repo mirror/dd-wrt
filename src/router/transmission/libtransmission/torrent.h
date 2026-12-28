@@ -82,6 +82,7 @@ struct tr_torrent
 
         [[nodiscard]] tr_bitfield const& blocks() const noexcept;
         [[nodiscard]] tr_bitfield const& checked_pieces() const noexcept;
+        [[nodiscard]] std::vector<tr_block_index_t> unwritten_blocks() const;
         [[nodiscard]] std::vector<time_t> const& file_mtimes() const noexcept;
         [[nodiscard]] time_t date_active() const noexcept;
         [[nodiscard]] time_t date_added() const noexcept;
@@ -1309,6 +1310,7 @@ private:
     void on_piece_completed(tr_piece_index_t piece);
     void on_piece_failed(tr_piece_index_t piece);
     void on_file_completed(tr_file_index_t file);
+    void record_file_mtime(tr_file_index_t file);
     void on_tracker_response(tr_tracker_event const* event);
 
     void create_empty_files() const;

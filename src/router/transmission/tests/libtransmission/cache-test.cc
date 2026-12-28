@@ -3,21 +3,31 @@
 // or any future license endorsed by Mnemosyne LLC.
 // License text can be found in the licenses/ folder.
 
+#include <algorithm>
+#include <cstddef> // size_t
 #include <cstdint> // uint64_t
 #include <future>
 #include <memory>
+#include <random>
+#include <string_view>
 #include <tuple> // std::ignore
 #include <type_traits> // std::invoke_result_t
 #include <utility>
+#include <vector>
 
 #include <libtransmission/transmission.h>
 
+#include <libtransmission/bitfield.h>
 #include <libtransmission/block-info.h>
 #include <libtransmission/cache.h>
+#include <libtransmission/crypto-utils.h>
+#include <libtransmission/makemeta.h>
+#include <libtransmission/quark.h>
 #include <libtransmission/torrent.h>
 #include <libtransmission/torrent-ctor.h>
 #include <libtransmission/tr-strbuf.h>
 #include <libtransmission/values.h>
+#include <libtransmission/variant.h>
 
 #include "gtest/gtest.h"
 #include "test-fixtures.h"
@@ -82,6 +92,145 @@ protected:
             });
     }
 };
+
+// What a new launch would believe after a crash: the saved `blocks` and `pieces` bitfields.
+struct SavedProgress
+{
+    tr_bitfield blocks;
+    tr_bitfield checked;
+};
+
+[[nodiscard]] SavedProgress loadSavedProgress(tr_torrent const* const tor)
+{
+    auto ret = SavedProgress{ tr_bitfield{ tor->block_count() }, tr_bitfield{ tor->piece_count() } };
+    auto const load = [](tr_bitfield& tgt, std::string_view const raw)
+    {
+        if (raw == "all"sv)
+        {
+            tgt.set_has_all();
+        }
+        else if (raw != "none"sv)
+        {
+            tgt.set_raw(reinterpret_cast<uint8_t const*>(std::data(raw)), std::size(raw));
+        }
+    };
+
+    auto const var = tr_variant_serde::benc().parse_file(tor->resume_file());
+    EXPECT_TRUE(var);
+    if (auto const* const map = var ? var->get_if<tr_variant::Map>() : nullptr; map != nullptr)
+    {
+        if (auto const* const prog = map->find_if<tr_variant::Map>(TR_KEY_progress); prog != nullptr)
+        {
+            load(ret.blocks, prog->value_if<std::string_view>(TR_KEY_blocks).value_or("none"sv));
+            load(ret.checked, prog->value_if<std::string_view>(TR_KEY_pieces).value_or("none"sv));
+        }
+    }
+    return ret;
+}
+
+TEST_F(CacheTest, resumeFileOmitsBlocksThatAreNotOnDisk)
+{
+    auto* const tor = zeroTorrentInit(ZeroTorrentState::NoFiles);
+    auto const [begin, end] = tor->block_span_for_piece(0);
+    ASSERT_LE(end - begin, MaxBlocks);
+
+    // download a whole piece. It fits in the write cache, so nothing is written yet
+    for (auto block = begin; block < end; ++block)
+    {
+        EXPECT_EQ(0, writeBlock(tor, block));
+        runInSessionThread(
+            [tor, block]()
+            {
+                tor->on_block_received(block);
+                return 0;
+            });
+    }
+    EXPECT_TRUE(tor->has_piece(0));
+
+    auto const save = [this, tor]()
+    {
+        runInSessionThread(
+            [tor]()
+            {
+                tor->save_resume_file();
+                return 0;
+            });
+    };
+
+    save();
+    auto saved = loadSavedProgress(tor);
+    EXPECT_EQ(0U, saved.blocks.count());
+    EXPECT_FALSE(saved.checked.test(0));
+
+    // once the blocks are written, the next periodic save must pick them up
+    // even if nothing else about the torrent changed
+    EXPECT_EQ(0, runInSessionThread([this, tor]() { return session_->cache->flush_torrent(tor->id()); }));
+    save();
+    saved = loadSavedProgress(tor);
+    EXPECT_EQ(end - begin, saved.blocks.count());
+    EXPECT_TRUE(saved.checked.test(0));
+}
+
+TEST_F(CacheTest, readBlockReturnsTheRightBytes)
+{
+    // seed a file with random contents
+    auto contents = std::vector<char>(size_t{ 3U } * 1024U * 1024U + 12345U);
+    auto rng = std::mt19937{ 42U }; // NOLINT(cert-msc51-cpp)
+    std::generate(std::begin(contents), std::end(contents), [&rng]() { return static_cast<char>(rng()); });
+    auto const filename = tr_pathbuf{ tr_sessionGetDownloadDir(session_), "/random"sv };
+    createFileWithContents(filename, std::data(contents), std::size(contents));
+
+    auto builder = tr_metainfo_builder{ filename.sv() };
+    EXPECT_TRUE(builder.set_piece_size(512U * 1024U));
+    ASSERT_FALSE(builder.make_checksums().get());
+    auto const benc = builder.benc();
+    auto* const ctor = tr_ctorNew(session_);
+    EXPECT_TRUE(tr_ctorSetMetainfo(ctor, std::data(benc), std::size(benc), nullptr));
+    tr_ctorSetPaused(ctor, TR_FORCE, true);
+    auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
+    tr_ctorFree(ctor);
+    ASSERT_NE(nullptr, tor);
+    ASSERT_TRUE(tor->has_all());
+
+    auto const read_matches = [this, tor, &contents](uint64_t const byte, size_t const len)
+    {
+        return runInSessionThread(
+            [this, tor, &contents, byte, len]()
+            {
+                auto buf = std::vector<uint8_t>(len);
+                return session_->cache->read_block(*tor, tor->byte_loc(byte), len, std::data(buf)) == 0 &&
+                    std::equal(
+                           std::begin(buf),
+                           std::end(buf),
+                           std::begin(contents) + byte,
+                           [](uint8_t a, char b) { return a == static_cast<uint8_t>(b); });
+            });
+    };
+
+    for (int i = 0; i < 4000; ++i)
+    {
+        // sometimes rewrite a block, so that the write cache holds some of what is read
+        if (i % 7 == 0)
+        {
+            auto const block = static_cast<tr_block_index_t>(rng() % tor->block_count());
+            auto const* const src = std::data(contents) + tor->block_loc(block).byte;
+            auto data = std::make_unique<Cache::BlockData>(tor->block_size(block));
+            std::copy_n(src, std::size(*data), std::begin(*data));
+            EXPECT_EQ(
+                0,
+                runInSessionThread([this, tor, block, &data]()
+                                   { return session_->cache->write_block(tor->id(), block, std::move(data)); }));
+        }
+
+        // peers may ask for any range inside a piece, not just whole aligned blocks
+        auto const piece = static_cast<tr_piece_index_t>(rng() % tor->piece_count());
+        auto const [piece_begin, piece_end] = tor->block_info().byte_span_for_piece(piece);
+        auto const byte = piece_begin + rng() % (piece_end - piece_begin);
+        auto const max_len = std::min<uint64_t>(tr_block_info::BlockSize, piece_end - byte);
+        auto const len = static_cast<size_t>(1U + rng() % max_len);
+        ASSERT_TRUE(read_matches(byte, len)) << "byte " << byte << " len " << len;
+    }
+}
 
 TEST_F(CacheTest, writeErrorDoesNotFailOtherTorrents)
 {

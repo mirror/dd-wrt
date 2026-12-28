@@ -554,7 +554,7 @@ void raw_to_bitfield(tr_bitfield& bitfield, std::string_view const raw)
     }
 }
 
-void save_progress(tr_variant::Map& map, tr_torrent::ResumeHelper const& helper)
+void save_progress(tr_variant::Map& map, tr_torrent const* const tor, tr_torrent::ResumeHelper const& helper)
 {
     auto prog = tr_variant::Map{ 3 };
 
@@ -569,11 +569,24 @@ void save_progress(tr_variant::Map& map, tr_torrent::ResumeHelper const& helper)
     }
     prog.try_emplace(TR_KEY_mtimes, std::move(l));
 
+    // Leave out blocks that are only in the write cache. If we crash before they're
+    // written, the next launch must download them again instead of trusting the file.
+    auto blocks = helper.blocks();
+    auto checked = helper.checked_pieces();
+    for (auto const block : helper.unwritten_blocks())
+    {
+        blocks.unset(block);
+
+        auto const loc = tor->block_loc(block);
+        auto const last_loc = tor->byte_loc(loc.byte + tor->block_size(block) - 1U);
+        checked.unset_span(loc.piece, last_loc.piece + 1U);
+    }
+
     // add the 'checked pieces' bitfield
-    prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(helper.checked_pieces()));
+    prog.try_emplace(TR_KEY_pieces, bitfield_to_raw(checked));
 
     // add the blocks bitfield
-    prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(helper.blocks()));
+    prog.try_emplace(TR_KEY_blocks, bitfield_to_raw(blocks));
 
     map.insert_or_assign(TR_KEY_progress, std::move(prog));
 }
@@ -1103,7 +1116,7 @@ void save(tr_torrent* const tor, tr_torrent::ResumeHelper const& helper)
     {
         save_file_priorities(map, tor);
         save_dnd(map, tor);
-        save_progress(map, helper);
+        save_progress(map, tor, helper);
     }
 
     save_speed_limits(map, tor);

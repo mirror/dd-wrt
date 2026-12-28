@@ -506,6 +506,16 @@ void onTorrentCompletenessChanged(tr_torrent* tor, tr_completeness status, bool 
             [_fDefaults stringForKey:@"IncompleteDownloadFolder"].stringByExpandingTildeInPath.UTF8String);
         tr_variantDictAddBool(&settings, TR_KEY_incomplete_dir_enabled, [_fDefaults boolForKey:@"UseIncompleteDownloadFolder"]);
         tr_variantDictAddBool(&settings, TR_KEY_torrent_complete_verify_enabled, [_fDefaults boolForKey:@"VerifyDataOnCompletion"]);
+
+        // Write cache size in MiB. libtransmission's default (4 MiB) is too small when the
+        // download folder is on a network volume: partly-downloaded pieces get flushed early,
+        // written in small chunks, and then read back over the network to be hash-checked.
+        // Torrents with 8 MiB or larger pieces need room for dozens of pieces in progress.
+        // Hidden pref for tuning: `defaults write org.m0k.transmission CacheSizeMB -int N`
+        {
+            NSInteger cacheSizeMB = [_fDefaults objectForKey:@"CacheSizeMB"] != nil ? [_fDefaults integerForKey:@"CacheSizeMB"] : 256;
+            tr_variantDictAddInt(&settings, TR_KEY_cache_size_mib, MAX(cacheSizeMB, (NSInteger)0));
+        }
         tr_variantDictAddBool(&settings, TR_KEY_lpd_enabled, [_fDefaults boolForKey:@"LocalPeerDiscoveryGlobal"]);
         tr_variantDictAddInt(&settings, TR_KEY_message_level, TR_LOG_DEBUG);
         tr_variantDictAddInt(&settings, TR_KEY_peer_limit_global, [_fDefaults integerForKey:@"PeersTotal"]);
