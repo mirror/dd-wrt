@@ -240,10 +240,10 @@ static bool rteth_93xx_decode_tag(struct rteth_frag *frag, struct rteth_dsa_tag 
 	t->crc_error = frag->cpu_tag[1] & BIT(6);
 	/* A frame trapped for its unknown source address, as on a locked port,
 	 * sets NEW_SA and has no reason. One trapped because its source address
-	 * moved from another port sets L2_DYN_PMV.
+	 * moved from another port sets L2_STC_PMV or L2_DYN_PMV.
 	 */
 	t->l2_offloaded = !((t->reason >= 19 && t->reason <= 28) || t->reason == 55 ||
-			    (!t->reason && frag->cpu_tag[6] & (BIT(7) | BIT(4))));
+			    (!t->reason && frag->cpu_tag[6] & (BIT(7) | BIT(5) | BIT(4))));
 
 	if (t->reason != 63)
 		pr_debug("%s: Reason %d, port %d, queue %d\n", __func__, t->reason, t->port, t->queue);
@@ -574,28 +574,35 @@ static void rteth_reclaim_tx_ring(struct rteth_ctrl *ctrl, int r)
 	}
 }
 
-/* Returns whether frames are still outstanding on a running queue */
+/* Reclaim completed TX frames, wake stopped queues and report pending TX */
 static bool rteth_reclaim_tx_rings(struct rteth_ctrl *ctrl, bool skip_idle)
 {
 	bool outstanding = false;
 
 	for (int r = 0; r < RTETH_TX_RINGS; r++) {
+		struct rteth_tx_info *tx_info = &ctrl->tx_info[r];
 		struct netdev_queue *txq;
 
 		/* Cached-memory fast path, made stable by the lock below */
 		if (skip_idle &&
-		    READ_ONCE(ctrl->tx_info[r].send_count) ==
-		    READ_ONCE(ctrl->tx_info[r].clean_count))
+		    READ_ONCE(tx_info->send_count) ==
+		    READ_ONCE(tx_info->clean_count))
 			continue;
 
 		txq = netdev_get_tx_queue(ctrl->dev, r);
 
 		__netif_tx_lock(txq, smp_processor_id());
 
-		if (!netif_xmit_frozen_or_stopped(txq)) {
-			rteth_reclaim_tx_ring(ctrl, r);
-			if (ctrl->tx_info[r].send_count != ctrl->tx_info[r].clean_count)
-				outstanding = true;
+		rteth_reclaim_tx_ring(ctrl, r);
+		if (tx_info->send_count != tx_info->clean_count)
+			outstanding = true;
+
+		if (unlikely(netif_tx_queue_stopped(txq)) &&
+		    tx_info->send_count - tx_info->clean_count < RTETH_TX_RING_SIZE) {
+			spin_lock(&ctrl->tx_lock);
+			if (ctrl->reset_state == RTETH_RESET_IDLE)
+				netif_tx_wake_queue(txq);
+			spin_unlock(&ctrl->tx_lock);
 		}
 
 		__netif_tx_unlock(txq);
@@ -1235,10 +1242,9 @@ static int rteth_start_xmit(struct sk_buff *skb, struct net_device *dev)
 
 	regmap_write(ctrl->map, ctrl->cfg->dma_if_ctrl, val | RTETH_TX_TRIGGER(ctrl, ring));
 
-	dev->stats.tx_packets++;
-	dev->stats.tx_bytes += len - ETH_FCS_LEN;
-
 	spin_unlock(&ctrl->tx_lock);
+
+	dev_sw_netstats_tx_add(dev, 1, len - ETH_FCS_LEN);
 
 	return NETDEV_TX_OK;
 }
@@ -1401,11 +1407,18 @@ recycle:
 
 	spin_lock(&ctrl->rx_lock);
 	ctrl->cfg->update_counter(ctrl, rx_info->id, work_done);
-	dev->stats.rx_packets += rx_packets;
 	dev->stats.rx_dropped += rx_dropped;
 	dev->stats.rx_errors += rx_errors;
-	dev->stats.rx_bytes += rx_bytes;
 	spin_unlock(&ctrl->rx_lock);
+
+	if (rx_packets) {
+		struct pcpu_sw_netstats *tstats = this_cpu_ptr(dev->tstats);
+
+		u64_stats_update_begin(&tstats->syncp);
+		u64_stats_add(&tstats->rx_bytes, rx_bytes);
+		u64_stats_add(&tstats->rx_packets, rx_packets);
+		u64_stats_update_end(&tstats->syncp);
+	}
 
 	rx_info->skb = skb;
 	rx_info->more = more;
@@ -1878,6 +1891,7 @@ static int rteth_probe(struct platform_device *pdev)
 	dev->features = NETIF_F_RXCSUM;
 	dev->hw_features = NETIF_F_RXCSUM;
 	dev->netdev_ops = &rteth_netdev_ops;
+	dev->pcpu_stat_type = NETDEV_PCPU_STAT_TSTATS;
 
 	/* Obtain device IRQ number */
 	dev->irq = platform_get_irq(pdev, 0);
