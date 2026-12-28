@@ -32,6 +32,8 @@
 	__uqmi_command(nas_get_serving_system, get-serving-system, no, QMI_SERVICE_NAS), \
 	__uqmi_command(nas_set_network_preference, set-network-preference, required, CMD_TYPE_OPTION), \
 	__uqmi_command(nas_set_roaming, set-network-roaming, required, CMD_TYPE_OPTION), \
+	__uqmi_command(nas_set_usage_preference, set-usage-preference, required, CMD_TYPE_OPTION), \
+	__uqmi_command(nas_get_usage_preference, get-usage-preference, no, QMI_SERVICE_NAS), \
 	__uqmi_command(nas_get_system_info, get-system-info, no, QMI_SERVICE_NAS), \
 	__uqmi_command(nas_get_lte_cphy_ca_info, get-lte-cphy-ca-info, no, QMI_SERVICE_NAS), \
 	__uqmi_command(nas_get_cell_location_info, get-cell-location-info, no, QMI_SERVICE_NAS), \
@@ -44,6 +46,9 @@
 		"                                    Available modes: auto, gsm, wcdma\n" \
 		"  --set-network-roaming <mode>:     Set roaming preference:\n" \
 		"                                    Available modes: any, off, only\n" \
+		"  --set-usage-preference <mode>:    Set UE usage preference:\n" \
+		"                                    Available modes: voice-centric, data-centric\n" \
+		"  --get-usage-preference:           Get UE usage preference\n" \
 		"  --network-scan:                   Initiate network scan\n" \
 		"  --network-register:               Initiate network register\n" \
 		"  --set-plmn:                       Register at specified network\n" \

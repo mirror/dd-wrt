@@ -226,6 +226,23 @@ cmd_nas_set_roaming_prepare(struct qmi_dev *qmi, struct qmi_request *req, struct
 	return do_sel_network();
 }
 
+#define cmd_nas_set_usage_preference_cb no_cb
+static enum qmi_cmd_result
+cmd_nas_set_usage_preference_prepare(struct qmi_dev *qmi, struct qmi_request *req, struct qmi_msg *msg, char *arg)
+{
+	QmiNasUsagePreference pref;
+
+	if (!strcmp(arg, "voice-centric"))
+		pref = QMI_NAS_USAGE_PREFERENCE_VOICE_CENTRIC;
+	else if (!strcmp(arg, "data-centric"))
+		pref = QMI_NAS_USAGE_PREFERENCE_DATA_CENTRIC;
+	else
+		return uqmi_add_error("Invalid argument");
+
+	qmi_set(&sel_req, usage_preference, pref);
+	return do_sel_network();
+}
+
 #define cmd_nas_set_mcc_cb no_cb
 static enum qmi_cmd_result
 cmd_nas_set_mcc_prepare(struct qmi_dev *qmi, struct qmi_request *req, struct qmi_msg *msg, char *arg)
@@ -1121,6 +1138,31 @@ cmd_nas_get_plmn_cb(struct qmi_dev *qmi, struct qmi_request *req, struct qmi_msg
 
 static enum qmi_cmd_result
 cmd_nas_get_plmn_prepare(struct qmi_dev *qmi, struct qmi_request *req, struct qmi_msg *msg, char *arg)
+{
+	qmi_set_nas_get_system_selection_preference_request(msg);
+	return QMI_CMD_REQUEST;
+}
+
+static void
+cmd_nas_get_usage_preference_cb(struct qmi_dev *qmi, struct qmi_request *req, struct qmi_msg *msg)
+{
+	struct qmi_nas_get_system_selection_preference_response res;
+	const char *pref = "unknown";
+
+	qmi_parse_nas_get_system_selection_preference_response(msg, &res);
+
+	if (res.set.usage_preference) {
+		if (res.data.usage_preference == QMI_NAS_USAGE_PREFERENCE_VOICE_CENTRIC)
+			pref = "voice-centric";
+		else if (res.data.usage_preference == QMI_NAS_USAGE_PREFERENCE_DATA_CENTRIC)
+			pref = "data-centric";
+	}
+
+	blobmsg_add_string(&status, NULL, pref);
+}
+
+static enum qmi_cmd_result
+cmd_nas_get_usage_preference_prepare(struct qmi_dev *qmi, struct qmi_request *req, struct qmi_msg *msg, char *arg)
 {
 	qmi_set_nas_get_system_selection_preference_request(msg);
 	return QMI_CMD_REQUEST;
