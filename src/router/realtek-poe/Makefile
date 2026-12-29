@@ -12,4 +12,4 @@ install: all
 	install -m 0755 realtek-poe $(INSTALLDIR)/usr/sbin
 
 clean:
-	rm -f $(BROBJ) realtek-poe
+	rm -f $(POEOBJ) realtek-poe
