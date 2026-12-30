@@ -97,12 +97,12 @@ struct otto_l3_route {
 	bool l2_taken;			/* its gateway's L2 entry names another row */
 	u64 ingress_blocked;		/* ports its PIE rule leaves to the CPU, RTL83xx */
 	struct otto_l3_nexthop nh;
-	struct pie_rule pr;
+	int packet_cntr;		/* its PIE rules count in, RTL83xx, or -1 */
 	struct fib_info *fi;
 	bool hw_forward;
 	bool vid_lost;			/* its device has no VID to route in any more */
 	bool waits_for_dev;	/* trapped until its device has a switch port and a VID */
-	bool l2_wait;		/* trapped for want of the L2 entry of its gateway */
+	bool l2_wait;		/* trapped for want of an L2 entry or a switch MAC */
 	dscp_t dscp;
 	u8 fib_type;
 	struct otto_l3_route_attr attr;
@@ -228,12 +228,11 @@ struct otto_l3_ctrl {
 	struct delayed_work l2_wait_work;	/* looks for these entries */
 	atomic64_t ports_changed;
 	struct delayed_work isolation_work;	/* writes PIE routes again */
-	struct otto_l3pie_gate_rule gate_want[OTTO_L3_GATE_RULES]; /* for the tag gate */
-	struct otto_l3pie_gate_rule gate_have[OTTO_L3_GATE_RULES]; /* what it lets through now */
-	int gate_rules;		/* how many, or -1 when unknown */
-	u64 gate_tag_ports;	/* ports it traps the other tagged frames of */
-	u64 gate_any_ports;	/* ports it traps the other frames of */
+	struct otto_pie_set gate;	/* VLANs that Linux routes, see otto_l3pie_gate_sync() */
+	struct otto_pie_set gate_traps;	/* of the other frames */
+	struct otto_pie_set gate_shut;	/* of all while a rule is missing */
 	struct list_head routes_list;
+	struct otto_l3_route *pie_routes[PIE_ROUTE_ROWS];	/* the one in each row, RTL83xx */
 	DECLARE_HASHTABLE(gw_routes, 8);	/* routes by type, gateway and its device */
 	struct list_head rmac_devs;	/* devices router MACs follow */
 	DECLARE_BITMAP(route_use_bm, MAX_ROUTES);

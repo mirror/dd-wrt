@@ -8,6 +8,7 @@
 #include <linux/iopoll.h>
 #include <linux/lockdep.h>
 #include <linux/regmap.h>
+#include <linux/unaligned.h>
 #include <net/ipv6.h>
 
 #include "otto_pie.h"
@@ -67,7 +68,7 @@
 
 #define N_FIXED_FIELDS 12
 #define N_FIXED_FIELDS_RTL931X 14
-#define RTL931X_PIE_ENTRY_WORDS 22
+#define PIE_ENTRY_WORDS 22		/* of the widest row, on RTL931x */
 
 /* How each PIE block is set up and used, for debugfs */
 void otto_pie_tc_status(struct otto_dsa_priv *priv, struct otto_pie_tc_status *status)
@@ -90,36 +91,51 @@ int otto_pie_rule_rows(const struct pie_rule *pr)
 	return pr->n_rows == 2 ? 2 : 1;
 }
 
-/* Free the rows of a rule by writing empty ones. Unlike the clear command, for which
- * RTL838x turns off the lookup of the block, this leaves the other rules in use. The head
- * of a pair goes last: joined with an empty row it matches nothing. A failed write may or
- * may not have reached the table and is repeated once. A row that still cannot be cleared
- * stays marked as used.
- */
-int otto_pie_rule_clear(struct otto_dsa_priv *priv, int idx, int rows)
+/* Delete a range of Packet Inspection Engine rules */
+static int otto_pie_rule_del(struct otto_dsa_priv *priv, int index_from, int index_to)
 {
-	struct pie_rule none = {};
-	int ret = 0;
+	const struct otto_pie_cfg *cfg = priv->pie;
+	u32 blocks = 0, v;
+	int err;
 
-	guard(mutex)(&priv->pie_mutex);
+	pr_debug("%s: from %d to %d\n", __func__, index_from, index_to);
+	lockdep_assert_held(&priv->pie_mutex);
 
-	for (int i = idx + rows - 1; i >= idx; i--) {
-		int err = priv->pie->rule_write(priv, i, &none);
-
+	if (cfg->clr_lookup_off) {
+		/* Remember currently active blocks */
+		err = regmap_read(priv->map, cfg->blk_lookup_ctrl, &blocks);
 		if (err)
-			err = priv->pie->rule_write(priv, i, &none);
-		if (!err) {
-			clear_bit(i, priv->pie_use_bm);
-			continue;
-		}
+			goto out;
 
-		dev_err(priv->dev, "PIE rule %d not cleared: %d\n", i, err);
-		if (priv->pie->block_disable)
-			priv->pie->block_disable(priv, i / PIE_BLOCK_SIZE);
-		ret = err;
+		/* Leave other blocks under the control of the atomic notifier. */
+		blocks &= GENMASK(index_to / PIE_BLOCK_SIZE, index_from / PIE_BLOCK_SIZE);
+		err = regmap_clear_bits(priv->map, cfg->blk_lookup_ctrl, blocks);
+		if (err)
+			goto out;
 	}
 
-	return ret;
+	/* Write from-to and execute bit into control register */
+	v = (index_from << 1) | (index_to << cfg->clr_to_shift) | BIT(0);
+	err = regmap_write(priv->map, cfg->clr_ctrl, v);
+	if (err)
+		goto out;
+
+	err = regmap_read_poll_timeout(priv->map, cfg->clr_ctrl, v, !(v & BIT(0)), 10, 100000);
+	if (err)
+		goto out;
+
+	/* Re-enable the blocks that were on */
+	if (cfg->clr_lookup_off)
+		err = regmap_set_bits(priv->map, cfg->blk_lookup_ctrl, blocks);
+
+out:
+	if (err) {
+		/* The command may still be pending: do not reuse any affected ID. */
+		bitmap_set(priv->pie_use_bm, index_from, index_to - index_from + 1);
+		dev_err(priv->dev, "PIE rule deletion failed: %d\n", err);
+	}
+
+	return err;
 }
 
 bool otto_pie_rule_needs_pair(const struct pie_rule *pr)
@@ -187,22 +203,450 @@ static void otto_pie_rule_split(const struct pie_rule *pr, struct pie_rule *head
 	};
 }
 
-/* The number of the first of the n templates a block selects in reg that covers a row */
-static int otto_pie_rule_template(struct otto_dsa_priv *priv, const struct pie_rule *pr, u32 reg,
-				  int n, int bits, bool (*verify)(const struct pie_rule *pr, int t))
-{
-	u32 t_select;
-	int err;
+/* The fields of a template, 16 bits each. The chips number them differently, which only
+ * matters for the registers of a user template.
+ */
+enum otto_pie_field {
+	PIE_FIELD_SPM0,		/* Source port mask, ports 0-15 */
+	PIE_FIELD_SPM1,
+	PIE_FIELD_SPM2,
+	PIE_FIELD_SPM3,
+	PIE_FIELD_DMAC0,	/* Bits 0-15 */
+	PIE_FIELD_DMAC1,
+	PIE_FIELD_DMAC2,
+	PIE_FIELD_SMAC0,
+	PIE_FIELD_SMAC1,
+	PIE_FIELD_SMAC2,
+	PIE_FIELD_ETHERTYPE,
+	PIE_FIELD_OTAG,
+	PIE_FIELD_ITAG,
+	PIE_FIELD_SIP0,		/* IPv4, IPv6 or ARP sender, bits 0-15 */
+	PIE_FIELD_SIP1,
+	PIE_FIELD_SIP2,		/* IPv6 only from here */
+	PIE_FIELD_SIP3,
+	PIE_FIELD_SIP4,
+	PIE_FIELD_SIP5,
+	PIE_FIELD_SIP6,
+	PIE_FIELD_SIP7,
+	PIE_FIELD_DIP0,		/* The same, for ARP the target */
+	PIE_FIELD_DIP1,
+	PIE_FIELD_DIP2,
+	PIE_FIELD_DIP3,
+	PIE_FIELD_DIP4,
+	PIE_FIELD_DIP5,
+	PIE_FIELD_DIP6,
+	PIE_FIELD_DIP7,
+	PIE_FIELD_IP_TOS_PROTO,
+	PIE_FIELD_L4_SPORT,
+	PIE_FIELD_L4_DPORT,
+	PIE_FIELD_ICMP_IGMP,
+	PIE_FIELD_TCP_INFO,
+	PIE_FIELD_DSAP_SSAP,
+	PIE_FIELD_RANGE_CHK,
+	PIE_FIELD_META_DATA,
+	PIE_FIELD_SLP,		/* Source logical port */
+};
 
-	err = regmap_read(priv->map, reg, &t_select);
+/* Whether template t has every field that the rule matches */
+static bool otto_pie_verify_template(const struct otto_pie_cfg *cfg, const struct pie_rule *pr,
+				     unsigned int t)
+{
+	u64 need = 0;
+
+	if (pr->is_ipv6) {
+		if (!ipv6_addr_any(&pr->sip6_m))
+			need |= BIT_ULL(PIE_FIELD_SIP2);
+		if (!ipv6_addr_any(&pr->dip6_m))
+			need |= BIT_ULL(PIE_FIELD_DIP2);
+	} else {
+		if (pr->sip_m)
+			need |= BIT_ULL(PIE_FIELD_SIP0);
+		if (pr->dip_m)
+			need |= BIT_ULL(PIE_FIELD_DIP0);
+	}
+	if (!is_zero_ether_addr(pr->smac_m))
+		need |= BIT_ULL(PIE_FIELD_SMAC0);
+	if (!is_zero_ether_addr(pr->dmac_m))
+		need |= BIT_ULL(PIE_FIELD_DMAC0);
+	if (pr->ethertype_m)
+		need |= BIT_ULL(PIE_FIELD_ETHERTYPE);
+	if (pr->otag_m)
+		need |= BIT_ULL(PIE_FIELD_OTAG);
+	if (pr->itag_m)
+		need |= BIT_ULL(PIE_FIELD_ITAG);
+	if (pr->tos_proto_m)
+		need |= BIT_ULL(PIE_FIELD_IP_TOS_PROTO);
+	if (pr->tcp_info_m)
+		need |= BIT_ULL(PIE_FIELD_TCP_INFO);
+	if (pr->sport_m)
+		need |= BIT_ULL(PIE_FIELD_L4_SPORT);
+	if (pr->dport_m)
+		need |= BIT_ULL(PIE_FIELD_L4_DPORT);
+	if (pr->icmp_igmp_m)
+		need |= BIT_ULL(cfg->icmp_in_sport ? PIE_FIELD_L4_SPORT : PIE_FIELD_ICMP_IGMP);
+	if (pr->dsap_ssap_m)
+		need |= BIT_ULL(PIE_FIELD_DSAP_SSAP);
+	if (pr->field_range_check_m)
+		need |= BIT_ULL(PIE_FIELD_RANGE_CHK);
+	for (int i = 0; i < 4; i++)
+		if ((pr->spm_m >> (16 * i)) & 0xffff)
+			need |= BIT_ULL(PIE_FIELD_SPM0 + i);
+
+	for (int i = 0; i < cfg->n_fields; i++)
+		need &= ~BIT_ULL(cfg->templates[t * cfg->n_fields + i]);
+
+	return !need;
+}
+
+/* The number of the first of the templates of a block that covers a row */
+static int otto_pie_rule_template(struct otto_dsa_priv *priv, const struct pie_rule *pr, int block)
+{
+	if (priv->pie_failed_blocks & BIT(block))
+		return -EBUSY;
+
+	for (int i = 0; i < priv->pie->block_n_templates; i++)
+		if (otto_pie_verify_template(priv->pie, pr, priv->pie_templates[block][i]))
+			return i;
+
+	return -EOPNOTSUPP;
+}
+
+/* The fields of the template that a row uses */
+static const u8 *otto_pie_row_fields(struct otto_dsa_priv *priv, int idx, int tid)
+{
+	return priv->pie->templates +
+	       priv->pie_templates[idx / PIE_BLOCK_SIZE][tid] * priv->pie->n_fields;
+}
+
+/* The 16 bits that a rule has for a field of a template, and their mask */
+static void otto_pie_field_get(const struct otto_pie_cfg *cfg, const struct pie_rule *pr,
+			       enum otto_pie_field field, u16 *data, u16 *mask)
+{
+	int i;
+
+	*data = 0;
+	*mask = 0;
+
+	switch (field) {
+	case PIE_FIELD_SPM0 ... PIE_FIELD_SPM3:
+		i = field - PIE_FIELD_SPM0;
+		*data = pr->spm >> (16 * i);
+		*mask = pr->spm_m >> (16 * i);
+		break;
+	case PIE_FIELD_DMAC0 ... PIE_FIELD_DMAC2:
+		i = 2 * (PIE_FIELD_DMAC2 - field);
+		*data = get_unaligned_be16(pr->dmac + i);
+		*mask = get_unaligned_be16(pr->dmac_m + i);
+		break;
+	case PIE_FIELD_SMAC0 ... PIE_FIELD_SMAC2:
+		i = 2 * (PIE_FIELD_SMAC2 - field);
+		*data = get_unaligned_be16(pr->smac + i);
+		*mask = get_unaligned_be16(pr->smac_m + i);
+		break;
+	case PIE_FIELD_ETHERTYPE:
+		*data = pr->ethertype;
+		*mask = pr->ethertype_m;
+		break;
+	case PIE_FIELD_OTAG:
+		*data = pr->otag;
+		*mask = pr->otag_m;
+		break;
+	case PIE_FIELD_ITAG:
+		*data = pr->itag;
+		*mask = pr->itag_m;
+		break;
+	case PIE_FIELD_SIP0 ... PIE_FIELD_SIP7:
+		i = field - PIE_FIELD_SIP0;
+		if (pr->is_ipv6 || i > 1) {
+			*data = ntohs(pr->sip6.s6_addr16[7 - i]);
+			*mask = ntohs(pr->sip6_m.s6_addr16[7 - i]);
+		} else {
+			*data = pr->sip >> (16 * i);
+			*mask = pr->sip_m >> (16 * i);
+		}
+		break;
+	case PIE_FIELD_DIP0 ... PIE_FIELD_DIP7:
+		i = field - PIE_FIELD_DIP0;
+		if (pr->is_ipv6 || i > 1) {
+			*data = ntohs(pr->dip6.s6_addr16[7 - i]);
+			*mask = ntohs(pr->dip6_m.s6_addr16[7 - i]);
+		} else {
+			*data = pr->dip >> (16 * i);
+			*mask = pr->dip_m >> (16 * i);
+		}
+		break;
+	case PIE_FIELD_IP_TOS_PROTO:
+		*data = pr->tos_proto;
+		*mask = pr->tos_proto_m;
+		break;
+	case PIE_FIELD_L4_SPORT:
+		if (cfg->icmp_in_sport && pr->icmp_igmp_m) {
+			*data = pr->icmp_igmp;
+			*mask = pr->icmp_igmp_m;
+		} else {
+			*data = pr->sport;
+			*mask = pr->sport_m;
+		}
+		break;
+	case PIE_FIELD_L4_DPORT:
+		*data = pr->dport;
+		*mask = pr->dport_m;
+		break;
+	case PIE_FIELD_ICMP_IGMP:
+		*data = cfg->icmp_swab ? swab16(pr->icmp_igmp) : pr->icmp_igmp;
+		*mask = cfg->icmp_swab ? swab16(pr->icmp_igmp_m) : pr->icmp_igmp_m;
+		break;
+	case PIE_FIELD_TCP_INFO:
+		*data = pr->tcp_info;
+		*mask = pr->tcp_info_m;
+		break;
+	case PIE_FIELD_DSAP_SSAP:
+		*data = pr->dsap_ssap;
+		*mask = pr->dsap_ssap_m;
+		break;
+	case PIE_FIELD_RANGE_CHK:
+		*data = pr->field_range_check;
+		*mask = pr->field_range_check_m;
+		break;
+	case PIE_FIELD_META_DATA:
+	case PIE_FIELD_SLP:
+		break;	/* no rule matches these */
+	}
+}
+
+/* A row is one long number, and r[] starts with its highest word */
+static void otto_pie_row_put(const struct otto_pie_cfg *cfg, u32 r[], int bit, u16 val)
+{
+	int w = cfg->entry_words - 1 - bit / 32;
+
+	r[w] |= (u32)val << (bit % 32);
+	if (bit % 32 > 16)
+		r[w - 1] |= val >> (32 - bit % 32);
+}
+
+static void otto_pie_write_templated(const struct otto_pie_cfg *cfg, u32 r[],
+				     const struct pie_rule *pr, const u8 *fields)
+{
+	for (int i = 0; i < cfg->n_fields; i++) {
+		u16 data, mask;
+
+		otto_pie_field_get(cfg, pr, fields[i], &data, &mask);
+		otto_pie_row_put(cfg, r, cfg->data_bit + 16 * i, data);
+		otto_pie_row_put(cfg, r, cfg->mask_bit + 16 * i, mask);
+	}
+}
+
+/* The reverse of otto_pie_field_get(), for the fields that the templates of RTL83xx have. A row
+ * does not tell IPv4 from IPv6 here, so the lowest 32 bits of an address go into both.
+ */
+static void otto_pie_field_set(const struct otto_pie_cfg *cfg, struct pie_rule *pr,
+			       enum otto_pie_field field, u16 data, u16 mask)
+{
+	int i;
+
+	switch (field) {
+	case PIE_FIELD_SPM0 ... PIE_FIELD_SPM3:
+		i = field - PIE_FIELD_SPM0;
+		pr->spm |= (u64)data << (16 * i);
+		pr->spm_m |= (u64)mask << (16 * i);
+		break;
+	case PIE_FIELD_DMAC0 ... PIE_FIELD_DMAC2:
+		i = 2 * (PIE_FIELD_DMAC2 - field);
+		put_unaligned_be16(data, pr->dmac + i);
+		put_unaligned_be16(mask, pr->dmac_m + i);
+		break;
+	case PIE_FIELD_SMAC0 ... PIE_FIELD_SMAC2:
+		i = 2 * (PIE_FIELD_SMAC2 - field);
+		put_unaligned_be16(data, pr->smac + i);
+		put_unaligned_be16(mask, pr->smac_m + i);
+		break;
+	case PIE_FIELD_ETHERTYPE:
+		pr->ethertype = data;
+		pr->ethertype_m = mask;
+		break;
+	case PIE_FIELD_OTAG:
+		pr->otag = data;
+		pr->otag_m = mask;
+		break;
+	case PIE_FIELD_ITAG:
+		pr->itag = data;
+		pr->itag_m = mask;
+		break;
+	case PIE_FIELD_SIP0 ... PIE_FIELD_SIP7:
+		i = field - PIE_FIELD_SIP0;
+		if (i < 2) {
+			pr->sip = (pr->sip & ~(0xffffU << (16 * i))) | (u32)data << (16 * i);
+			pr->sip_m = (pr->sip_m & ~(0xffffU << (16 * i))) | (u32)mask << (16 * i);
+		}
+		pr->sip6.s6_addr16[7 - i] = htons(data);
+		pr->sip6_m.s6_addr16[7 - i] = htons(mask);
+		break;
+	case PIE_FIELD_DIP0 ... PIE_FIELD_DIP7:
+		i = field - PIE_FIELD_DIP0;
+		if (i < 2) {
+			pr->dip = (pr->dip & ~(0xffffU << (16 * i))) | (u32)data << (16 * i);
+			pr->dip_m = (pr->dip_m & ~(0xffffU << (16 * i))) | (u32)mask << (16 * i);
+		}
+		pr->dip6.s6_addr16[7 - i] = htons(data);
+		pr->dip6_m.s6_addr16[7 - i] = htons(mask);
+		break;
+	case PIE_FIELD_IP_TOS_PROTO:
+		pr->tos_proto = data;
+		pr->tos_proto_m = mask;
+		break;
+	case PIE_FIELD_L4_SPORT:
+		pr->sport = data;
+		pr->sport_m = mask;
+		break;
+	case PIE_FIELD_L4_DPORT:
+		pr->dport = data;
+		pr->dport_m = mask;
+		break;
+	case PIE_FIELD_ICMP_IGMP:
+		pr->icmp_igmp = cfg->icmp_swab ? swab16(data) : data;
+		pr->icmp_igmp_m = cfg->icmp_swab ? swab16(mask) : mask;
+		break;
+	case PIE_FIELD_RANGE_CHK:
+		pr->field_range_check = data;
+		pr->field_range_check_m = mask;
+		break;
+	default:
+		break;	/* only RTL83xx reads rows, and its templates have no other fields */
+	}
+}
+
+static u16 otto_pie_row_get(const struct otto_pie_cfg *cfg, const u32 r[], int bit)
+{
+	int w = cfg->entry_words - 1 - bit / 32;
+	u32 val = r[w] >> (bit % 32);
+
+	if (bit % 32 > 16)
+		val |= r[w - 1] << (32 - bit % 32);
+
+	return val;
+}
+
+static void otto_pie_read_templated(const struct otto_pie_cfg *cfg, const u32 r[],
+				    struct pie_rule *pr, const u8 *fields)
+{
+	for (int i = 0; i < cfg->n_fields; i++)
+		otto_pie_field_set(cfg, pr, fields[i],
+				   otto_pie_row_get(cfg, r, cfg->data_bit + 16 * i),
+				   otto_pie_row_get(cfg, r, cfg->mask_bit + 16 * i));
+}
+
+/* Write a rule to a row, or empty it for one that is not valid. After an error either can be
+ * in the table.
+ */
+static int otto_pie_row_write(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
+{
+	const struct otto_pie_cfg *cfg = priv->pie;
+	u32 r[PIE_ENTRY_WORDS] = {};
+	int tbl, err;
+
+	lockdep_assert_held(&priv->pie_mutex);
+
+	if (pr && pr->valid) {
+		cfg->write_fixed_fields(r, pr);
+		otto_pie_write_templated(cfg, r, pr, otto_pie_row_fields(priv, idx, pr->tid));
+		err = cfg->write_action(r, pr);
+		if (err)
+			return err;
+	}
+
+	tbl = otto_table_acquire(cfg->table);
+	if (tbl < 0)
+		return tbl;
+
+	err = __otto_table_write_bytes(tbl, idx, r, cfg->entry_words * sizeof(*r));
+	otto_table_release(tbl);
+
+	return err;
+}
+
+static int otto_pie_row_read(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
+{
+	const struct otto_pie_cfg *cfg = priv->pie;
+	u32 r[PIE_ENTRY_WORDS];
+	int tbl, err;
+
+	memset(pr, 0, sizeof(*pr));
+
+	tbl = otto_table_acquire(cfg->table);
+	if (tbl < 0)
+		return tbl;
+
+	err = __otto_table_read_bytes(tbl, idx, r, 0, cfg->entry_words * sizeof(*r));
+	otto_table_release(tbl);
 	if (err)
 		return err;
 
-	for (int j = 0; j < n; j++)
-		if (verify(pr, (t_select >> (j * bits)) & GENMASK(bits - 1, 0)))
-			return j;
+	cfg->read_fixed_fields(r, pr);
+	if (!pr->valid)
+		return 0;
+	if (pr->tid >= cfg->block_n_templates)
+		return -EIO;
 
-	return -EOPNOTSUPP;
+	otto_pie_read_templated(cfg, r, pr, otto_pie_row_fields(priv, idx, pr->tid));
+	/* Some templates hold IPv4 and IPv6 rules alike */
+	pr->is_ipv6 = pr->frame_type == 3 && pr->frame_type_m == 0x3;
+
+	return cfg->read_action(r, pr);
+}
+
+/* TC forgets a rule that could not be cleared, so nobody withdraws it later.
+ * Keep the whole block disabled until reprobe: a delayed write must not become
+ * active when another rule enables lookup.
+ */
+static void otto_pie_block_disable(struct otto_dsa_priv *priv, int block)
+{
+	u32 reg = priv->pie->blk_lookup_ctrl;
+	u32 lookup;
+	int err;
+
+	lockdep_assert_held(&priv->pie_mutex);
+
+	priv->pie_failed_blocks |= BIT(block);
+	bitmap_set(priv->pie_use_bm, block * PIE_BLOCK_SIZE, PIE_BLOCK_SIZE);
+	err = regmap_write_bits(priv->map, reg, BIT(block), 0);
+	if (!err)
+		err = regmap_read(priv->map, reg, &lookup);
+	if (err || (lookup & BIT(block)))
+		dev_crit(priv->dev, "PIE block %d could not be disabled after failed rollback; reset required\n",
+			 block);
+	else
+		dev_err(priv->dev, "PIE block %d disabled after failed rollback; its TC rules are inactive until reprobe\n",
+			block);
+}
+
+/* Free the rows of a rule by writing empty ones. Unlike the clear command, for which
+ * RTL838x turns off the lookup of the block, this leaves the other rules in use. The head
+ * of a pair goes last: joined with an empty row it matches nothing. A failed write may or
+ * may not have reached the table and is repeated once. A row that still cannot be cleared
+ * stays marked as used, and its block goes out of service.
+ */
+int otto_pie_rule_clear(struct otto_dsa_priv *priv, int idx, int rows)
+{
+	int ret = 0;
+
+	guard(mutex)(&priv->pie_mutex);
+
+	for (int i = idx + rows - 1; i >= idx; i--) {
+		int err = otto_pie_row_write(priv, i, NULL);
+
+		if (err)
+			err = otto_pie_row_write(priv, i, NULL);
+		if (!err) {
+			clear_bit(i, priv->pie_use_bm);
+			continue;
+		}
+
+		dev_err(priv->dev, "PIE rule %d not cleared: %d\n", i, err);
+		otto_pie_block_disable(priv, i / PIE_BLOCK_SIZE);
+		ret = err;
+	}
+
+	return ret;
 }
 
 /* Whether the block of row idx has the templates for a rule, a pair starts at an even row */
@@ -223,6 +667,33 @@ bool otto_pie_rule_fits(struct otto_dsa_priv *priv, const struct pie_rule *pr, i
 	       priv->pie->rule_template(priv, &tail, block) >= 0;
 }
 
+/* After an error the caller empties the row */
+static int otto_pie_row_install(struct otto_dsa_priv *priv, struct pie_rule *pr, int idx)
+{
+	const struct otto_pie_cfg *cfg = priv->pie;
+	int block = idx / PIE_BLOCK_SIZE;
+	int err;
+
+	guard(mutex)(&priv->pie_mutex);
+
+	err = cfg->rule_template(priv, pr, block);
+	if (err < 0)
+		return err;
+
+	pr->valid = true;
+	pr->tid = err;
+	pr->tid_m = 0x3;
+	pr->id = idx;
+
+	err = otto_pie_row_write(priv, idx, pr);
+
+	/* The FIB notifier turns the lookup of the blocks for L3 on and off */
+	if (err || (cfg->regions[OTTO_PIE_HOLD].n && idx >= cfg->regions[OTTO_PIE_HOLD].first))
+		return err;
+
+	return regmap_set_bits(priv->map, cfg->blk_lookup_ctrl, BIT(block));
+}
+
 /* Write a rule to row idx, and to the next one if it is a pair. The caller holds the rows in
  * pie_use_bm and clears them after an error, which leaves @pr as it was. The head goes first:
  * joined with an empty row it matches nothing, the companion alone would hide the rules behind it.
@@ -236,9 +707,9 @@ int otto_pie_rule_install(struct otto_dsa_priv *priv, struct pie_rule *pr, int i
 	if (pair)
 		otto_pie_rule_split(pr, &head, &tail);
 
-	err = priv->pie->rule_install(priv, &head, idx);
+	err = otto_pie_row_install(priv, &head, idx);
 	if (!err && pair)
-		err = priv->pie->rule_install(priv, &tail, idx + 1);
+		err = otto_pie_row_install(priv, &tail, idx + 1);
 	if (err)
 		return err;
 
@@ -301,50 +772,228 @@ static int otto_pie_user_template_check(struct otto_dsa_priv *priv, u32 reg, con
 	return 0;
 }
 
-int otto_pie_83xx_l3_rule_read(struct otto_dsa_priv *priv, int row, struct pie_rule *pr)
+/* Select the templates of a block, and note them for its rules */
+static int otto_pie_block_templates_write(struct otto_dsa_priv *priv, int block, const u8 *t)
 {
-	if (row < 0 || row >= PIE_L3_RULES)
-		return -EINVAL;
+	const struct otto_pie_cfg *cfg = priv->pie;
+	u32 v = 0;
+	int err;
 
-	return priv->pie->rule_read(priv, priv->pie->l3_first + row, pr);
+	for (int i = 0; i < cfg->block_n_templates; i++)
+		v |= t[i] << (i * cfg->tmplte_bits);
+
+	err = regmap_write(priv->map, cfg->blk_tmplte_ctrl + 4 * block, v);
+	if (!err)
+		memcpy(priv->pie_templates[block], t, cfg->block_n_templates);
+
+	return err;
 }
 
-/* L3 keeps its rules in an order of its own, the longest prefix first, so it writes each
- * one in place, in the entries from l3_first on that the family's init keeps for it.
- * A rule matches the IPv4 or IPv6 destination; one that is not valid empties its entry.
- */
-int otto_pie_83xx_l3_rule_write(struct otto_dsa_priv *priv, int row, struct pie_rule *pr)
+static int otto_pie_block_templates_init(struct otto_dsa_priv *priv)
 {
-	int idx = priv->pie->l3_first + row;
+	const struct otto_pie_cfg *cfg = priv->pie;
+	int err = 0;
 
-	if (row < 0 || row >= PIE_L3_RULES)
-		return -EINVAL;
+	for (int i = 0; i < cfg->n_blocks && !err; i++)
+		err = otto_pie_block_templates_write(priv, i, cfg->block_templates +
+						     i * cfg->block_n_templates);
 
-	if (!pr->valid) {
-		guard(mutex)(&priv->pie_mutex);
-		return priv->pie->rule_write(priv, idx, pr);
-	}
-
-	return priv->pie->rule_install(priv, pr, idx);
+	return err;
 }
 
-/* The tag gate precedes any temporary traps and L3 routes, so that it comes
- * before any route rule. Its rules match the source port and the VID of the
- * tag (template 0), and one that is not valid empties its entry.
- */
-int otto_pie_83xx_gate_rule_write(struct otto_dsa_priv *priv, int i, struct pie_rule *pr)
+/* Keep the rows of the regions from tc */
+static void otto_pie_regions_reserve(struct otto_dsa_priv *priv)
 {
-	int idx = priv->pie->l3_first - priv->pie->hold_rules - priv->pie->gate_rules + i;
+	const struct otto_pie_cfg *cfg = priv->pie;
 
-	if (i < 0 || i >= priv->pie->gate_rules)
+	for (int i = 0; i < OTTO_PIE_REGIONS; i++)
+		bitmap_set(priv->pie_use_bm, cfg->regions[i].first, cfg->regions[i].n);
+}
+
+int otto_pie_region_read(struct otto_dsa_priv *priv, enum otto_pie_region region, int i,
+			 struct pie_rule *pr)
+{
+	if (i < 0 || i >= priv->pie->regions[region].n)
 		return -EINVAL;
 
-	if (!pr->valid) {
-		guard(mutex)(&priv->pie_mutex);
-		return priv->pie->rule_write(priv, idx, pr);
+	return otto_pie_row_read(priv, priv->pie->regions[region].first + i, pr);
+}
+
+/* Write row @i of a region. A rule that is not valid empties it, and so does an error. */
+int otto_pie_region_write(struct otto_dsa_priv *priv, enum otto_pie_region region, int i,
+			  struct pie_rule *pr)
+{
+	int idx = priv->pie->regions[region].first + i;
+	int err = 0;
+
+	if (i < 0 || i >= priv->pie->regions[region].n)
+		return -EINVAL;
+
+	if (pr->valid) {
+		err = otto_pie_row_install(priv, pr, idx);
+		if (!err)
+			return 0;
 	}
 
-	return priv->pie->rule_install(priv, pr, idx);
+	guard(mutex)(&priv->pie_mutex);
+
+	return otto_pie_row_write(priv, idx, NULL) ?: err;
+}
+
+int otto_pie_set_init(struct otto_dsa_priv *priv, struct otto_pie_set *set,
+		      enum otto_pie_region region,
+		      void (*fill)(struct otto_dsa_priv *priv, const struct otto_pie_set_rule *r,
+				   struct pie_rule *pr))
+{
+	int max = priv->pie->regions[region].n;
+
+	set->have = devm_kcalloc(priv->dev, 2 * max, sizeof(*set->have), GFP_KERNEL);
+	if (!set->have)
+		return -ENOMEM;
+
+	set->want = set->have + max;
+	set->region = region;
+	set->fill = fill;
+	set->max = max;
+
+	return 0;
+}
+
+static struct otto_pie_set_rule *otto_pie_set_find(struct otto_pie_set *set, u32 key)
+{
+	for (int i = 0; i < set->n; i++)
+		if (set->want[i].key == key)
+			return &set->want[i];
+
+	return NULL;
+}
+
+/* Have the rule for @key in the set, for @ports and those it is wanted for already */
+int otto_pie_set_want(struct otto_pie_set *set, u32 key, u16 val, u64 ports)
+{
+	struct otto_pie_set_rule *w = otto_pie_set_find(set, key);
+
+	/* No ports, no rule: it must not take a row */
+	if (!ports)
+		return 0;
+
+	if (!w) {
+		if (set->n == set->max)
+			return -ENOSPC;
+		w = &set->want[set->n++];
+		*w = (struct otto_pie_set_rule){ .key = key };
+	}
+	w->val = val;
+	w->ports |= ports;
+
+	return 0;
+}
+
+/* Have row @have do what @r says, for @ports */
+static int otto_pie_set_put(struct otto_dsa_priv *priv, struct otto_pie_set *set,
+			    struct otto_pie_set_rule *have, const struct otto_pie_set_rule *r,
+			    u64 ports)
+{
+	struct pie_rule pr = {};
+	int err;
+
+	if (have->ports == ports && (!ports || (have->key == r->key && have->val == r->val)))
+		return 0;
+
+	/* A row that cannot be cleared keeps its key, so there are never two for the same one */
+	if (ports) {
+		have->key = r->key;
+		have->val = r->val;
+		pr.valid = true;
+		/* An SPM of 0 under the mask: the ingress port is none of the others */
+		pr.spm_m = GENMASK_ULL(priv->r->cpu_port, 0) & ~ports;
+		set->fill(priv, have, &pr);
+	}
+	err = otto_pie_region_write(priv, set->region, have - set->have, &pr);
+	have->ports = err ? U64_MAX : ports;
+
+	return err;
+}
+
+/* Give the rules that are wanted and have no row yet a free one, or with @old that of an old rule */
+static int otto_pie_set_place(struct otto_dsa_priv *priv, struct otto_pie_set *set, bool old)
+{
+	struct otto_pie_set_rule *end = set->have + set->max, *w, *row;
+	int err, ret = 0;
+
+	for (w = set->want; w < set->want + set->n; w++) {
+		if (w->match)
+			continue;
+
+		for (row = set->have; row < end; row++)
+			if (!row->match && (old || !row->ports))
+				break;
+		if (row == end)
+			return ret ?: -ENOSPC;
+
+		w->match = row;
+		row->match = w;
+		err = otto_pie_set_put(priv, set, row, w, w->ports);
+		ret = ret ?: err;
+	}
+
+	return ret;
+}
+
+/* First half of otto_pie_set_sync(), for a caller with something to do before the other one: all
+ * rules that are wanted are there, for the ports they had as well, and so are the old ones. A
+ * rule stays in its row, so that no other one coming or going lets a frame of it pass. Without
+ * enough rows for the old and the new ones it returns -ENOSPC, the other half writes the rest.
+ */
+int otto_pie_set_grow(struct otto_dsa_priv *priv, struct otto_pie_set *set)
+{
+	struct otto_pie_set_rule *end = set->have + set->max, *have, *w;
+	int err, ret = 0;
+
+	for (w = set->want; w < set->want + set->n; w++)
+		w->match = NULL;
+
+	for (have = set->have; have < end; have++) {
+		w = have->ports ? otto_pie_set_find(set, have->key) : NULL;
+		have->match = w;
+		if (!w)
+			continue;
+
+		w->match = have;
+		err = otto_pie_set_put(priv, set, have, w, have->ports == U64_MAX ? w->ports :
+				       w->ports | have->ports);
+		ret = ret ?: err;
+	}
+
+	err = otto_pie_set_place(priv, set, false);
+
+	return ret ?: err;
+}
+
+/* The other half: take away the old rules, and from the others the ports they had */
+int otto_pie_set_shrink(struct otto_dsa_priv *priv, struct otto_pie_set *set)
+{
+	int err, ret = otto_pie_set_place(priv, set, true);
+	static const struct otto_pie_set_rule none;
+	const struct otto_pie_set_rule *w;
+
+	for (int i = 0; i < set->max; i++) {
+		w = set->have[i].match ?: &none;
+		err = otto_pie_set_put(priv, set, &set->have[i], w, w->ports);
+		ret = ret ?: err;
+	}
+
+	return ret;
+}
+
+/* Write what has changed. Each write leaves a frame treated as before or after, unless it fails.
+ * That is written again with the next call, or by the second half already.
+ */
+int otto_pie_set_sync(struct otto_dsa_priv *priv, struct otto_pie_set *set)
+{
+	otto_pie_set_grow(priv, set);
+
+	return otto_pie_set_shrink(priv, set);
 }
 
 static int otto_pie_83xx_lookup_update(struct otto_dsa_priv *priv, u32 reg, u32 mask, u32 want)
@@ -367,12 +1016,13 @@ static int otto_pie_83xx_lookup_update(struct otto_dsa_priv *priv, u32 reg, u32 
  * update selects the preinstalled IPv4 and IPv6 traps. Reassert the
  * prefix enables too, in case an earlier error forced a CPU fallback.
  */
-static int otto_pie_83xx_l3_lookup(struct otto_dsa_priv *priv, u8 families, u32 reg,
-				   unsigned int first)
+int otto_pie_83xx_l3_lookup(struct otto_dsa_priv *priv, u8 families)
 {
+	int first = priv->pie->regions[OTTO_PIE_HOLD].first / PIE_BLOCK_SIZE;
 	u32 routes = GENMASK(PIE_L3_RULES / PIE_BLOCK_SIZE - 1, 0) << (first + 2);
 	u32 mask = routes | (3U << first);
 	u32 want = routes | ((families & 3U) << first);
+	u32 reg = priv->pie->blk_lookup_ctrl;
 	int err, fallback;
 
 	err = otto_pie_83xx_lookup_update(priv, reg, mask, want);
@@ -391,61 +1041,10 @@ static int otto_pie_83xx_l3_lookup(struct otto_dsa_priv *priv, u8 families, u32 
 
 /* RTL838X */
 
-/* Ingress tc uses 0..3, the tag gate 4..5 and the temporary traps 6..7. */
+/* Ingress tc uses 0..3, the rest is for the regions */
 #define RTL838X_GATE_FIRST	4
 #define RTL838X_HOLD_FIRST	(RTL838X_GATE_FIRST + 2)
 #define RTL838X_PREFIX_FIRST	(RTL838X_HOLD_FIRST + 2)
-
-/* see_dal_maple_acl_log2PhyTmplteField and src/app/diag_v2/src/diag_acl.c */
-/* Definition of the RTL838X-specific template field IDs as used in the PIE */
-enum rtl838x_template_field_id {
-	RTL838X_TEMPLATE_FIELD_SPMMASK = 0,
-	RTL838X_TEMPLATE_FIELD_SPM0 = 1,	/* Source portmask ports 0-15 */
-	RTL838X_TEMPLATE_FIELD_SPM1 = 2,	/* Source portmask ports 16-28 */
-	RTL838X_TEMPLATE_FIELD_RANGE_CHK = 3,
-	RTL838X_TEMPLATE_FIELD_DMAC0 = 4,	/* Destination MAC [15:0] */
-	RTL838X_TEMPLATE_FIELD_DMAC1 = 5,	/* Destination MAC [31:16] */
-	RTL838X_TEMPLATE_FIELD_DMAC2 = 6,	/* Destination MAC [47:32] */
-	RTL838X_TEMPLATE_FIELD_SMAC0 = 7,	/* Source MAC [15:0] */
-	RTL838X_TEMPLATE_FIELD_SMAC1 = 8,	/* Source MAC [31:16] */
-	RTL838X_TEMPLATE_FIELD_SMAC2 = 9,	/* Source MAC [47:32] */
-	RTL838X_TEMPLATE_FIELD_ETHERTYPE = 10,	/* Ethernet typ */
-	RTL838X_TEMPLATE_FIELD_OTAG = 11,	/* Outer VLAN tag */
-	RTL838X_TEMPLATE_FIELD_ITAG = 12,	/* Inner VLAN tag */
-	RTL838X_TEMPLATE_FIELD_SIP0 = 13,	/* IPv4 or IPv6 source IP[15:0] or ARP/RARP */
-					/* source protocol address in header */
-	RTL838X_TEMPLATE_FIELD_SIP1 = 14,	/* IPv4 or IPv6 source IP[31:16] or ARP/RARP */
-	RTL838X_TEMPLATE_FIELD_DIP0 = 15,	/* IPv4 or IPv6 destination IP[15:0] */
-	RTL838X_TEMPLATE_FIELD_DIP1 = 16,	/* IPv4 or IPv6 destination IP[31:16] */
-	RTL838X_TEMPLATE_FIELD_IP_TOS_PROTO = 17, /* IPv4 TOS/IPv6 traffic class and */
-					  /* IPv4 proto/IPv6 next header fields */
-	RTL838X_TEMPLATE_FIELD_L34_HEADER = 18,	/* packet with extra tag and IPv6 with auth, dest, */
-					/* frag, route, hop-by-hop option header, */
-					/* IGMP type, TCP flag */
-	RTL838X_TEMPLATE_FIELD_L4_SPORT = 19,	/* TCP/UDP source port */
-	RTL838X_TEMPLATE_FIELD_L4_DPORT = 20,	/* TCP/UDP destination port */
-	RTL838X_TEMPLATE_FIELD_ICMP_IGMP = 21,
-	RTL838X_TEMPLATE_FIELD_IP_RANGE = 22,
-	RTL838X_TEMPLATE_FIELD_FIELD_SELECTOR_VALID = 23, /* Field selector mask */
-	RTL838X_TEMPLATE_FIELD_FIELD_SELECTOR_0 = 24,
-	RTL838X_TEMPLATE_FIELD_FIELD_SELECTOR_1 = 25,
-	RTL838X_TEMPLATE_FIELD_FIELD_SELECTOR_2 = 26,
-	RTL838X_TEMPLATE_FIELD_FIELD_SELECTOR_3 = 27,
-	RTL838X_TEMPLATE_FIELD_SIP2 = 28,	/* IPv6 source IP[47:32] */
-	RTL838X_TEMPLATE_FIELD_SIP3 = 29,	/* IPv6 source IP[63:48] */
-	RTL838X_TEMPLATE_FIELD_SIP4 = 30,	/* IPv6 source IP[79:64] */
-	RTL838X_TEMPLATE_FIELD_SIP5 = 31,	/* IPv6 source IP[95:80] */
-	RTL838X_TEMPLATE_FIELD_SIP6 = 32,	/* IPv6 source IP[111:96] */
-	RTL838X_TEMPLATE_FIELD_SIP7 = 33,	/* IPv6 source IP[127:112] */
-	RTL838X_TEMPLATE_FIELD_DIP2 = 34,	/* IPv6 destination IP[47:32] */
-	RTL838X_TEMPLATE_FIELD_DIP3 = 35,	/* IPv6 destination IP[63:48] */
-	RTL838X_TEMPLATE_FIELD_DIP4 = 36,	/* IPv6 destination IP[79:64] */
-	RTL838X_TEMPLATE_FIELD_DIP5 = 37,	/* IPv6 destination IP[95:80] */
-	RTL838X_TEMPLATE_FIELD_DIP6 = 38,	/* IPv6 destination IP[111:96] */
-	RTL838X_TEMPLATE_FIELD_DIP7 = 39,	/* IPv6 destination IP[127:112] */
-	RTL838X_TEMPLATE_FIELD_FWD_VID = 40,	/* Forwarding VLAN-ID */
-	RTL838X_TEMPLATE_FIELD_FLOW_LABEL = 41,
-};
 
 /* The RTL838X SoCs use 5 fixed templates with definitions for which data fields are to
  * be copied from the Ethernet Frame header into the 12 User-definable fields of the Packet
@@ -454,414 +1053,41 @@ enum rtl838x_template_field_id {
  * in RTL838X_ACL_TMPLTE_CTRL control registers; otto_pie_838x_init() sets up template 5.
  * TODO: See all src/app/diag_v2/src/diag_pie.c
  */
-#define RTL838X_N_TEMPLATES 6
-static enum rtl838x_template_field_id rtl838x_templates[RTL838X_N_TEMPLATES][N_FIXED_FIELDS] = {
+static const u8 rtl838x_templates[][N_FIXED_FIELDS] = {
 	{
-	  RTL838X_TEMPLATE_FIELD_SPM0, RTL838X_TEMPLATE_FIELD_SPM1, RTL838X_TEMPLATE_FIELD_OTAG,
-	  RTL838X_TEMPLATE_FIELD_SMAC0, RTL838X_TEMPLATE_FIELD_SMAC1, RTL838X_TEMPLATE_FIELD_SMAC2,
-	  RTL838X_TEMPLATE_FIELD_DMAC0, RTL838X_TEMPLATE_FIELD_DMAC1, RTL838X_TEMPLATE_FIELD_DMAC2,
-	  RTL838X_TEMPLATE_FIELD_ETHERTYPE, RTL838X_TEMPLATE_FIELD_ITAG, RTL838X_TEMPLATE_FIELD_RANGE_CHK
+		PIE_FIELD_SPM0, PIE_FIELD_SPM1, PIE_FIELD_OTAG, PIE_FIELD_SMAC0,
+		PIE_FIELD_SMAC1, PIE_FIELD_SMAC2, PIE_FIELD_DMAC0, PIE_FIELD_DMAC1,
+		PIE_FIELD_DMAC2, PIE_FIELD_ETHERTYPE, PIE_FIELD_ITAG, PIE_FIELD_RANGE_CHK,
 	}, {
-	  RTL838X_TEMPLATE_FIELD_SIP0, RTL838X_TEMPLATE_FIELD_SIP1, RTL838X_TEMPLATE_FIELD_DIP0,
-	  RTL838X_TEMPLATE_FIELD_DIP1, RTL838X_TEMPLATE_FIELD_IP_TOS_PROTO, RTL838X_TEMPLATE_FIELD_L4_SPORT,
-	  RTL838X_TEMPLATE_FIELD_L4_DPORT, RTL838X_TEMPLATE_FIELD_ICMP_IGMP, RTL838X_TEMPLATE_FIELD_ITAG,
-	  RTL838X_TEMPLATE_FIELD_RANGE_CHK, RTL838X_TEMPLATE_FIELD_SPM0, RTL838X_TEMPLATE_FIELD_SPM1
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_DIP0, PIE_FIELD_DIP1,
+		PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT, PIE_FIELD_ICMP_IGMP,
+		PIE_FIELD_ITAG, PIE_FIELD_RANGE_CHK, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
 	}, {
-	  RTL838X_TEMPLATE_FIELD_DMAC0, RTL838X_TEMPLATE_FIELD_DMAC1, RTL838X_TEMPLATE_FIELD_DMAC2,
-	  RTL838X_TEMPLATE_FIELD_ITAG, RTL838X_TEMPLATE_FIELD_ETHERTYPE, RTL838X_TEMPLATE_FIELD_IP_TOS_PROTO,
-	  RTL838X_TEMPLATE_FIELD_L4_DPORT, RTL838X_TEMPLATE_FIELD_L4_SPORT, RTL838X_TEMPLATE_FIELD_SIP0,
-	  RTL838X_TEMPLATE_FIELD_SIP1, RTL838X_TEMPLATE_FIELD_DIP0, RTL838X_TEMPLATE_FIELD_DIP1
+		PIE_FIELD_DMAC0, PIE_FIELD_DMAC1, PIE_FIELD_DMAC2, PIE_FIELD_ITAG,
+		PIE_FIELD_ETHERTYPE, PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_L4_DPORT, PIE_FIELD_L4_SPORT,
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_DIP0, PIE_FIELD_DIP1,
 	}, {
-	  RTL838X_TEMPLATE_FIELD_DIP0, RTL838X_TEMPLATE_FIELD_DIP1, RTL838X_TEMPLATE_FIELD_DIP2,
-	  RTL838X_TEMPLATE_FIELD_DIP3, RTL838X_TEMPLATE_FIELD_DIP4, RTL838X_TEMPLATE_FIELD_DIP5,
-	  RTL838X_TEMPLATE_FIELD_DIP6, RTL838X_TEMPLATE_FIELD_DIP7, RTL838X_TEMPLATE_FIELD_L4_DPORT,
-	  RTL838X_TEMPLATE_FIELD_L4_SPORT, RTL838X_TEMPLATE_FIELD_ICMP_IGMP, RTL838X_TEMPLATE_FIELD_IP_TOS_PROTO
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_DIP2, PIE_FIELD_DIP3,
+		PIE_FIELD_DIP4, PIE_FIELD_DIP5, PIE_FIELD_DIP6, PIE_FIELD_DIP7,
+		PIE_FIELD_L4_DPORT, PIE_FIELD_L4_SPORT, PIE_FIELD_ICMP_IGMP, PIE_FIELD_IP_TOS_PROTO,
 	}, {
-	  RTL838X_TEMPLATE_FIELD_SIP0, RTL838X_TEMPLATE_FIELD_SIP1, RTL838X_TEMPLATE_FIELD_SIP2,
-	  RTL838X_TEMPLATE_FIELD_SIP3, RTL838X_TEMPLATE_FIELD_SIP4, RTL838X_TEMPLATE_FIELD_SIP5,
-	  RTL838X_TEMPLATE_FIELD_SIP6, RTL838X_TEMPLATE_FIELD_SIP7, RTL838X_TEMPLATE_FIELD_ITAG,
-	  RTL838X_TEMPLATE_FIELD_RANGE_CHK, RTL838X_TEMPLATE_FIELD_SPM0, RTL838X_TEMPLATE_FIELD_SPM1
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_SIP2, PIE_FIELD_SIP3,
+		PIE_FIELD_SIP4, PIE_FIELD_SIP5, PIE_FIELD_SIP6, PIE_FIELD_SIP7,
+		PIE_FIELD_ITAG, PIE_FIELD_RANGE_CHK, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
 	}, {
-	  /* User template 5: template 3 with the source port mask in place of the L4 ports.
-	   * Every field sits where the hardware allows it (SDK dal_maple_acl.c).
-	   */
-	  RTL838X_TEMPLATE_FIELD_DIP0, RTL838X_TEMPLATE_FIELD_DIP1, RTL838X_TEMPLATE_FIELD_DIP2,
-	  RTL838X_TEMPLATE_FIELD_DIP3, RTL838X_TEMPLATE_FIELD_DIP4, RTL838X_TEMPLATE_FIELD_DIP5,
-	  RTL838X_TEMPLATE_FIELD_DIP6, RTL838X_TEMPLATE_FIELD_DIP7, RTL838X_TEMPLATE_FIELD_SPM0,
-	  RTL838X_TEMPLATE_FIELD_SPM1, RTL838X_TEMPLATE_FIELD_ICMP_IGMP,
-	  RTL838X_TEMPLATE_FIELD_IP_TOS_PROTO
+		/* User template 5: template 3 with the source port mask in place of the L4 ports.
+		 * Every field sits where the hardware allows it (SDK dal_maple_acl.c).
+		 */
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_DIP2, PIE_FIELD_DIP3,
+		PIE_FIELD_DIP4, PIE_FIELD_DIP5, PIE_FIELD_DIP6, PIE_FIELD_DIP7,
+		PIE_FIELD_SPM0, PIE_FIELD_SPM1, PIE_FIELD_ICMP_IGMP, PIE_FIELD_IP_TOS_PROTO,
 	},
 };
 
-int otto_pie_838x_l3_lookup(struct otto_dsa_priv *priv, u8 families)
-{
-	return otto_pie_83xx_l3_lookup(priv, families, RTL838X_ACL_BLK_LOOKUP_CTRL,
-				       RTL838X_HOLD_FIRST);
-}
-
-static void otto_pie_838x_lookup_enable(struct otto_dsa_priv *priv, int index)
-{
-	regmap_set_bits(priv->map, RTL838X_ACL_BLK_LOOKUP_CTRL, BIT(index / PIE_BLOCK_SIZE));
-}
-
-static int otto_pie_838x_rule_del(struct otto_dsa_priv *priv, int index_from, int index_to)
-{
-	int block_from = index_from / PIE_BLOCK_SIZE;
-	int block_to = index_to / PIE_BLOCK_SIZE;
-	u32 v = (index_from << 1) | (index_to << 12) | BIT(0);
-	u32 block_state;
-	int err;
-
-	pr_debug("%s: from %d to %d\n", __func__, index_from, index_to);
-	lockdep_assert_held(&priv->pie_mutex);
-
-	/* Remember currently active blocks */
-	err = regmap_read(priv->map, RTL838X_ACL_BLK_LOOKUP_CTRL, &block_state);
-	if (err)
-		goto out;
-
-	/* Leave other blocks under the control of the atomic notifier. */
-	block_state &= GENMASK(block_to, block_from);
-	err = regmap_clear_bits(priv->map, RTL838X_ACL_BLK_LOOKUP_CTRL, block_state);
-	if (err)
-		goto out;
-
-	/* Write from-to and execute bit into control register */
-	err = regmap_write(priv->map, RTL838X_ACL_CLR_CTRL, v);
-	if (err)
-		goto out;
-
-	err = regmap_read_poll_timeout(priv->map, RTL838X_ACL_CLR_CTRL, v,
-				       !(v & BIT(0)), 10, 100000);
-	if (err)
-		goto out;
-
-	err = regmap_set_bits(priv->map, RTL838X_ACL_BLK_LOOKUP_CTRL, block_state);
-out:
-	if (err) {
-		/* The command may still be pending: do not reuse any affected ID. */
-		bitmap_set(priv->pie_use_bm, index_from, index_to - index_from + 1);
-		dev_err(priv->dev, "PIE rule deletion failed: %d\n", err);
-	}
-	return err;
-}
-
-/* Reads the intermediate representation of the templated match-fields of the
- * PIE rule in the pie_rule structure and fills in the raw data fields in the
- * raw register space r[].
- * The register space configuration size is identical for the RTL8380/90 and RTL9300,
- * however the RTL9310 has 2 more registers / fields and the physical field-ids
- * are specific to every platform.
- */
-static void otto_pie_838x_write_templated(u32 r[], struct pie_rule *pr, enum rtl838x_template_field_id t[])
-{
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		enum rtl838x_template_field_id field_type = t[i];
-		u16 data = 0, data_m = 0;
-		int word;
-
-		switch (field_type) {
-		case RTL838X_TEMPLATE_FIELD_SPM0:
-			data = pr->spm;
-			data_m = pr->spm_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_SPM1:
-			data = pr->spm >> 16;
-			data_m = pr->spm_m >> 16;
-			break;
-		case RTL838X_TEMPLATE_FIELD_OTAG:
-			data = pr->otag;
-			data_m = pr->otag_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_SMAC0:
-			data = pr->smac[4];
-			data = (data << 8) | pr->smac[5];
-			data_m = pr->smac_m[4];
-			data_m = (data_m << 8) | pr->smac_m[5];
-			break;
-		case RTL838X_TEMPLATE_FIELD_SMAC1:
-			data = pr->smac[2];
-			data = (data << 8) | pr->smac[3];
-			data_m = pr->smac_m[2];
-			data_m = (data_m << 8) | pr->smac_m[3];
-			break;
-		case RTL838X_TEMPLATE_FIELD_SMAC2:
-			data = pr->smac[0];
-			data = (data << 8) | pr->smac[1];
-			data_m = pr->smac_m[0];
-			data_m = (data_m << 8) | pr->smac_m[1];
-			break;
-		case RTL838X_TEMPLATE_FIELD_DMAC0:
-			data = pr->dmac[4];
-			data = (data << 8) | pr->dmac[5];
-			data_m = pr->dmac_m[4];
-			data_m = (data_m << 8) | pr->dmac_m[5];
-			break;
-		case RTL838X_TEMPLATE_FIELD_DMAC1:
-			data = pr->dmac[2];
-			data = (data << 8) | pr->dmac[3];
-			data_m = pr->dmac_m[2];
-			data_m = (data_m << 8) | pr->dmac_m[3];
-			break;
-		case RTL838X_TEMPLATE_FIELD_DMAC2:
-			data = pr->dmac[0];
-			data = (data << 8) | pr->dmac[1];
-			data_m = pr->dmac_m[0];
-			data_m = (data_m << 8) | pr->dmac_m[1];
-			break;
-		case RTL838X_TEMPLATE_FIELD_ETHERTYPE:
-			data = pr->ethertype;
-			data_m = pr->ethertype_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_ITAG:
-			data = pr->itag;
-			data_m = pr->itag_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_RANGE_CHK:
-			data = pr->field_range_check;
-			data_m = pr->field_range_check_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_SIP0:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->sip6.s6_addr16[7]);
-				data_m = ntohs(pr->sip6_m.s6_addr16[7]);
-			} else {
-				data = pr->sip;
-				data_m = pr->sip_m;
-			}
-			break;
-		case RTL838X_TEMPLATE_FIELD_SIP1:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->sip6.s6_addr16[6]);
-				data_m = ntohs(pr->sip6_m.s6_addr16[6]);
-			} else {
-				data = pr->sip >> 16;
-				data_m = pr->sip_m >> 16;
-			}
-			break;
-		case RTL838X_TEMPLATE_FIELD_SIP2:
-		case RTL838X_TEMPLATE_FIELD_SIP3:
-		case RTL838X_TEMPLATE_FIELD_SIP4:
-		case RTL838X_TEMPLATE_FIELD_SIP5:
-		case RTL838X_TEMPLATE_FIELD_SIP6:
-		case RTL838X_TEMPLATE_FIELD_SIP7:
-			word = 5 - (field_type - RTL838X_TEMPLATE_FIELD_SIP2);
-			data = ntohs(pr->sip6.s6_addr16[word]);
-			data_m = ntohs(pr->sip6_m.s6_addr16[word]);
-			break;
-		case RTL838X_TEMPLATE_FIELD_DIP0:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->dip6.s6_addr16[7]);
-				data_m = ntohs(pr->dip6_m.s6_addr16[7]);
-			} else {
-				data = pr->dip;
-				data_m = pr->dip_m;
-			}
-			break;
-		case RTL838X_TEMPLATE_FIELD_DIP1:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->dip6.s6_addr16[6]);
-				data_m = ntohs(pr->dip6_m.s6_addr16[6]);
-			} else {
-				data = pr->dip >> 16;
-				data_m = pr->dip_m >> 16;
-			}
-			break;
-		case RTL838X_TEMPLATE_FIELD_DIP2:
-		case RTL838X_TEMPLATE_FIELD_DIP3:
-		case RTL838X_TEMPLATE_FIELD_DIP4:
-		case RTL838X_TEMPLATE_FIELD_DIP5:
-		case RTL838X_TEMPLATE_FIELD_DIP6:
-		case RTL838X_TEMPLATE_FIELD_DIP7:
-			word = 5 - (field_type - RTL838X_TEMPLATE_FIELD_DIP2);
-			data = ntohs(pr->dip6.s6_addr16[word]);
-			data_m = ntohs(pr->dip6_m.s6_addr16[word]);
-			break;
-		case RTL838X_TEMPLATE_FIELD_IP_TOS_PROTO:
-			data = pr->tos_proto;
-			data_m = pr->tos_proto_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_L4_SPORT:
-			data = pr->sport;
-			data_m = pr->sport_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_L4_DPORT:
-			data = pr->dport;
-			data_m = pr->dport_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_ICMP_IGMP:
-			data = pr->icmp_igmp;
-			data_m = pr->icmp_igmp_m;
-			break;
-		default:
-			pr_debug("%s: unknown field %d\n", __func__, field_type);
-			continue;
-		}
-		if (!(i % 2)) {
-			r[5 - i / 2] = data;
-			r[12 - i / 2] = data_m;
-		} else {
-			r[5 - i / 2] |= ((u32)data) << 16;
-			r[12 - i / 2] |= ((u32)data_m) << 16;
-		}
-	}
-}
-
-/* Creates the intermediate representation of the templated match-fields of the
- * PIE rule in the pie_rule structure by reading the raw data fields in the
- * raw register space r[].
- * The register space configuration size is identical for the RTL8380/90 and RTL9300,
- * however the RTL9310 has 2 more registers / fields and the physical field-ids
- */
-static void otto_pie_838x_read_templated(u32 r[], struct pie_rule *pr, enum rtl838x_template_field_id t[])
-{
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		enum rtl838x_template_field_id field_type = t[i];
-		u16 data, data_m;
-
-		field_type = t[i];
-		if (!(i % 2)) {
-			data = r[5 - i / 2];
-			data_m = r[12 - i / 2];
-		} else {
-			data = r[5 - i / 2] >> 16;
-			data_m = r[12 - i / 2] >> 16;
-		}
-
-		switch (field_type) {
-		case RTL838X_TEMPLATE_FIELD_SPM0:
-		case RTL838X_TEMPLATE_FIELD_SPM1: {
-			int shift = 16 * (field_type - RTL838X_TEMPLATE_FIELD_SPM0);
-
-			pr->spm |= (u64)data << shift;
-			pr->spm_m |= (u64)data_m << shift;
-			break;
-		}
-		case RTL838X_TEMPLATE_FIELD_OTAG:
-			pr->otag = data;
-			pr->otag_m = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_SMAC0:
-			pr->smac[4] = data >> 8;
-			pr->smac[5] = data;
-			pr->smac_m[4] = data_m >> 8;
-			pr->smac_m[5] = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_SMAC1:
-			pr->smac[2] = data >> 8;
-			pr->smac[3] = data;
-			pr->smac_m[2] = data_m >> 8;
-			pr->smac_m[3] = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_SMAC2:
-			pr->smac[0] = data >> 8;
-			pr->smac[1] = data;
-			pr->smac_m[0] = data_m >> 8;
-			pr->smac_m[1] = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_DMAC0:
-			pr->dmac[4] = data >> 8;
-			pr->dmac[5] = data;
-			pr->dmac_m[4] = data_m >> 8;
-			pr->dmac_m[5] = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_DMAC1:
-			pr->dmac[2] = data >> 8;
-			pr->dmac[3] = data;
-			pr->dmac_m[2] = data_m >> 8;
-			pr->dmac_m[3] = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_DMAC2:
-			pr->dmac[0] = data >> 8;
-			pr->dmac[1] = data;
-			pr->dmac_m[0] = data_m >> 8;
-			pr->dmac_m[1] = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_ETHERTYPE:
-			pr->ethertype = data;
-			pr->ethertype_m = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_ITAG:
-			pr->itag = data;
-			pr->itag_m = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_RANGE_CHK:
-			pr->field_range_check = data;
-			pr->field_range_check_m = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_SIP0:
-			pr->sip = (pr->sip & 0xffff0000) | data;
-			pr->sip_m = (pr->sip_m & 0xffff0000) | data_m;
-			pr->sip6.s6_addr16[7] = htons(data);
-			pr->sip6_m.s6_addr16[7] = htons(data_m);
-			break;
-
-		case RTL838X_TEMPLATE_FIELD_SIP1:
-			pr->sip = (pr->sip & 0xffff) | ((u32)data << 16);
-			pr->sip_m = (pr->sip_m & 0xffff) | ((u32)data_m << 16);
-			pr->sip6.s6_addr16[6] = htons(data);
-			pr->sip6_m.s6_addr16[6] = htons(data_m);
-			break;
-
-		case RTL838X_TEMPLATE_FIELD_SIP2:
-		case RTL838X_TEMPLATE_FIELD_SIP3:
-		case RTL838X_TEMPLATE_FIELD_SIP4:
-		case RTL838X_TEMPLATE_FIELD_SIP5:
-		case RTL838X_TEMPLATE_FIELD_SIP6:
-		case RTL838X_TEMPLATE_FIELD_SIP7: {
-			int w = 5 - (field_type - RTL838X_TEMPLATE_FIELD_SIP2);
-
-			pr->sip6.s6_addr16[w] = htons(data);
-			pr->sip6_m.s6_addr16[w] = htons(data_m);
-			break;
-		}
-		case RTL838X_TEMPLATE_FIELD_DIP0:
-			pr->dip = (pr->dip & 0xffff0000) | data;
-			pr->dip_m = (pr->dip_m & 0xffff0000) | data_m;
-			pr->dip6.s6_addr16[7] = htons(data);
-			pr->dip6_m.s6_addr16[7] = htons(data_m);
-			break;
-
-		case RTL838X_TEMPLATE_FIELD_DIP1:
-			pr->dip = (pr->dip & 0xffff) | ((u32)data << 16);
-			pr->dip_m = (pr->dip_m & 0xffff) | ((u32)data_m << 16);
-			pr->dip6.s6_addr16[6] = htons(data);
-			pr->dip6_m.s6_addr16[6] = htons(data_m);
-			break;
-
-		case RTL838X_TEMPLATE_FIELD_DIP2:
-		case RTL838X_TEMPLATE_FIELD_DIP3:
-		case RTL838X_TEMPLATE_FIELD_DIP4:
-		case RTL838X_TEMPLATE_FIELD_DIP5:
-		case RTL838X_TEMPLATE_FIELD_DIP6:
-		case RTL838X_TEMPLATE_FIELD_DIP7: {
-			int w = 5 - (field_type - RTL838X_TEMPLATE_FIELD_DIP2);
-
-			pr->dip6.s6_addr16[w] = htons(data);
-			pr->dip6_m.s6_addr16[w] = htons(data_m);
-			break;
-		}
-		case RTL838X_TEMPLATE_FIELD_IP_TOS_PROTO:
-			pr->tos_proto = data;
-			pr->tos_proto_m = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_L4_SPORT:
-			pr->sport = data;
-			pr->sport_m = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_L4_DPORT:
-			pr->dport = data;
-			pr->dport_m = data_m;
-			break;
-		case RTL838X_TEMPLATE_FIELD_ICMP_IGMP:
-			pr->icmp_igmp = data;
-			pr->icmp_igmp_m = data_m;
-			break;
-		default:
-			pr_debug("%s: unknown field %d\n", __func__, field_type);
-		}
-	}
-}
+/* What the SoC calls the fields of user template 5 (SDK _dal_maple_acl_log2PhyTmplteField) */
+static const u8 rtl838x_user_template[N_FIXED_FIELDS] = {
+	15, 16, 34, 35, 36, 37, 38, 39, 1, 2, 21, 17,
+};
 
 static void otto_pie_838x_read_fixed_fields(u32 r[], struct pie_rule *pr)
 {
@@ -976,7 +1202,10 @@ static int otto_pie_838x_write_action(u32 r[],  struct pie_rule *pr)
 {
 	u16 *aif = (u16 *)&r[17];
 	u16 data;
-	int fields_used = 0;
+
+	/* There is room for the data of four actions */
+	if (hweight32(r[17] & GENMASK(13, 0)) > 4)
+		return -EOPNOTSUPP;
 
 	aif--;
 
@@ -987,7 +1216,6 @@ static int otto_pie_838x_write_action(u32 r[],  struct pie_rule *pr)
 	 * the additional data of the action (like e.g. the port number a packet is
 	 * forwarded to)
 	 */
-	/* TODO: count bits in selectors to limit to a maximum number of actions */
 	if (pr->fwd_sel) { /* Forwarding action */
 		data = pr->fwd_act << 13;
 		data |= pr->fwd_data;
@@ -995,96 +1223,62 @@ static int otto_pie_838x_write_action(u32 r[],  struct pie_rule *pr)
 		data |= pr->bypass_ibc_sc ? BIT(11) : 0;
 		data |= pr->bypass_igr_stp ? BIT(10) : 0;
 		*aif-- = data;
-		fields_used++;
 	}
 
 	if (pr->ovid_sel) { /* Outer VID action */
 		data = (pr->ovid_act & 0x3) << 12;
 		data |= pr->ovid_data;
 		*aif-- = data;
-		fields_used++;
 	}
 
 	if (pr->ivid_sel) { /* Inner VID action */
 		data = (pr->ivid_act & 0x3) << 12;
 		data |= pr->ivid_data;
 		*aif-- = data;
-		fields_used++;
 	}
 
 	if (pr->flt_sel) { /* Filter action */
 		*aif-- = pr->flt_data;
-		fields_used++;
 	}
 
 	if (pr->log_sel) { /* Log action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->log_data;
-		fields_used++;
 	}
 
 	if (pr->rmk_sel) { /* Remark action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->rmk_data;
-		fields_used++;
 	}
 
 	if (pr->meter_sel) { /* Meter action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->meter_data;
-		fields_used++;
 	}
 
 	if (pr->tagst_sel) { /* Egress Tag Status action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->tagst_data;
-		fields_used++;
 	}
 
 	if (pr->mir_sel) { /* Mirror action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->mir_data;
-		fields_used++;
 	}
 
 	if (pr->nopri_sel) { /* Normal Priority action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->nopri_data;
-		fields_used++;
 	}
 
 	if (pr->cpupri_sel) { /* CPU Priority action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->cpupri_data;
-		fields_used++;
 	}
 
 	if (pr->otpid_sel) { /* OTPID action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->otpid_data;
-		fields_used++;
 	}
 
 	if (pr->itpid_sel) { /* ITPID action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->itpid_data;
-		fields_used++;
 	}
 
 	if (pr->shaper_sel) { /* Traffic shaper action */
-		if (fields_used >= 4)
-			return -1;
 		*aif-- = pr->shaper_data;
-		fields_used++;
 	}
 
 	return 0;
@@ -1152,209 +1346,12 @@ static int otto_pie_838x_read_action(u32 r[], struct pie_rule *pr)
 	return 0;
 }
 
-static void otto_pie_838x_rule_dump_raw(u32 r[])
-{
-	pr_debug("Raw IACL table entry:\n");
-	pr_debug("Match  : %08x %08x %08x %08x %08x %08x\n", r[0], r[1], r[2], r[3], r[4], r[5]);
-	pr_debug("Fixed  : %08x\n", r[6]);
-	pr_debug("Match M: %08x %08x %08x %08x %08x %08x\n", r[7], r[8], r[9], r[10], r[11], r[12]);
-	pr_debug("Fixed M: %08x\n", r[13]);
-	pr_debug("AIF    : %08x %08x %08x\n", r[14], r[15], r[16]);
-	pr_debug("Sel    : %08x\n", r[17]);
-}
-
-static int otto_pie_838x_rule_read(struct otto_dsa_priv *priv, int idx, struct  pie_rule *pr)
-{
-	int tbl, err, block = idx / PIE_BLOCK_SIZE;
-	u32 r[18], t_select;
-
-	memset(pr, 0, sizeof(*pr));
-
-	tbl = otto_table_acquire(RTL8380_TBL_IACL);
-	if (tbl < 0)
-		return tbl;
-
-	err = regmap_read(priv->map, RTL838X_ACL_BLK_TMPLTE_CTRL(block), &t_select);
-	if (!err)
-		err = __otto_table_read(tbl, idx, &r);
-	otto_table_release(tbl);
-	if (err)
-		return err;
-
-	otto_pie_838x_read_fixed_fields(r, pr);
-	if (!pr->valid)
-		return 0;
-
-	pr_debug("%s: template_selectors %08x, tid: %d\n", __func__, t_select, pr->tid);
-	otto_pie_838x_rule_dump_raw(r);
-
-	otto_pie_838x_read_templated(r, pr, rtl838x_templates[(t_select >> (pr->tid * 3)) & 0x7]);
-	/* Templates 3 and 5 hold IPv4 and IPv6 rules alike */
-	pr->is_ipv6 = pr->frame_type == 3 && pr->frame_type_m == 0x3;
-
-	return otto_pie_838x_read_action(r, pr);
-}
-
-static int otto_pie_838x_rule_write(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
-{
-	int tbl = otto_table_acquire(RTL8380_TBL_IACL);
-	u32 r[18];
-	int err;
-	int block = idx / PIE_BLOCK_SIZE;
-	u32 t_select;
-
-	regmap_read(priv->map, RTL838X_ACL_BLK_TMPLTE_CTRL(block), &t_select);
-
-	pr_debug("%s: %d, t_select: %08x\n", __func__, idx, t_select);
-
-	for (int i = 0; i < 18; i++)
-		r[i] = 0;
-
-	if (!pr->valid) {
-		err = __otto_table_write(tbl, idx, &r);
-		otto_table_release(tbl);
-		return err;
-	}
-
-	otto_pie_838x_write_fixed_fields(r, pr);
-
-	pr_debug("%s: template %d\n", __func__, (t_select >> (pr->tid * 3)) & 0x7);
-	otto_pie_838x_write_templated(r, pr, rtl838x_templates[(t_select >> (pr->tid * 3)) & 0x7]);
-
-	err = otto_pie_838x_write_action(r, pr);
-	if (err) {
-		pr_err("Rule actions too complex\n");
-		goto errout;
-	}
-
-	err = __otto_table_write(tbl, idx, &r);
-	otto_table_release(tbl);
-
-	return err;
-
-errout:
-	/* Leave no half-built rule behind: commit an empty entry. The write
-	 * used to go out with the data registers untouched, which committed
-	 * whatever the previous table access had left in them.
-	 */
-	memset(r, 0, sizeof(r));
-	__otto_table_write(tbl, idx, &r);
-	otto_table_release(tbl);
-
-	return err;
-}
-
-static bool otto_pie_838x_templ_has(int t, enum rtl838x_template_field_id field_type)
-{
-	enum rtl838x_template_field_id ft;
-
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		ft = rtl838x_templates[t][i];
-		if (field_type == ft)
-			return true;
-	}
-
-	return false;
-}
-
-static bool otto_pie_838x_verify_template(const struct pie_rule *pr, int t)
-{
-	if (!pr->is_ipv6 && pr->sip_m && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_SIP0))
-		return false;
-
-	if (!pr->is_ipv6 && pr->dip_m && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_DIP0))
-		return false;
-
-	if (pr->is_ipv6) {
-		if ((pr->sip6_m.s6_addr32[0] ||
-		     pr->sip6_m.s6_addr32[1] ||
-		     pr->sip6_m.s6_addr32[2] ||
-		     pr->sip6_m.s6_addr32[3]) &&
-		    !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_SIP2))
-			return false;
-		if ((pr->dip6_m.s6_addr32[0] ||
-		     pr->dip6_m.s6_addr32[1] ||
-		     pr->dip6_m.s6_addr32[2] ||
-		     pr->dip6_m.s6_addr32[3]) &&
-		    !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_DIP2))
-			return false;
-	}
-
-	if (ether_addr_to_u64(pr->smac_m) && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_SMAC0))
-		return false;
-
-	if (ether_addr_to_u64(pr->dmac_m) && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_DMAC0))
-		return false;
-
-	if (pr->itag_m && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_ITAG))
-		return false;
-
-	if (pr->sport_m && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_L4_SPORT))
-		return false;
-
-	if (pr->dport_m && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_L4_DPORT))
-		return false;
-
-	if (pr->icmp_igmp_m && !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_ICMP_IGMP))
-		return false;
-
-	for (int w = 0; w < 2; w++)
-		if (((pr->spm_m >> (16 * w)) & 0xffff) &&
-		    !otto_pie_838x_templ_has(t, RTL838X_TEMPLATE_FIELD_SPM0 + w))
-			return false;
-
-	/* TODO: Check more */
-
-	return true;
-}
-
-static int otto_pie_838x_rule_template(struct otto_dsa_priv *priv, const struct pie_rule *pr,
-				       int block)
-{
-	return otto_pie_rule_template(priv, pr, RTL838X_ACL_BLK_TMPLTE_CTRL(block), 3, 3,
-				      otto_pie_838x_verify_template);
-}
-
-/* Writes a rule to entry @idx, which the caller holds in pie_use_bm and keeps
- * whatever comes of it, so that no other rule takes the entry. A failed write
- * empties the entry again.
- */
-static int otto_pie_838x_rule_install(struct otto_dsa_priv *priv, struct pie_rule *pr, int idx)
-{
-	int block = idx / PIE_BLOCK_SIZE;
-	int j, err;
-
-	j = otto_pie_838x_rule_template(priv, pr, block);
-	if (j < 0)
-		return j;
-
-	guard(mutex)(&priv->pie_mutex);
-
-	pr->valid = true;
-	pr->tid = j;
-	pr->tid_m = 0x3;
-	pr->id = idx;
-
-	if (block < RTL838X_HOLD_FIRST)
-		otto_pie_838x_lookup_enable(priv, idx);
-	err = otto_pie_838x_rule_write(priv, idx, pr);
-	if (err) {
-		struct pie_rule none = {};
-
-		otto_pie_838x_rule_write(priv, idx, &none);
-	}
-
-	return err;
-}
-
 /* Initializes the Packet Inspection Engine:
  * powers it up, enables default matching templates for all blocks
  * and clears all rules possibly installed by u-boot
  */
 static int otto_pie_838x_init(struct otto_dsa_priv *priv)
 {
-	u8 fields[N_FIXED_FIELDS];
-	u32 template_selectors;
 	int err;
 
 	mutex_init(&priv->pie_mutex);
@@ -1373,61 +1370,74 @@ static int otto_pie_838x_init(struct otto_dsa_priv *priv)
 	regmap_write(priv->map, RTL838X_METER_GLB_CTRL, 1);
 
 	/* Delete all present rules */
-	err = otto_pie_838x_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
+	err = otto_pie_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
 	if (err)
 		return err;
 
 	/* Routing bypasses source port filter */
 	regmap_write_bits(priv->map, RTL838X_DMY_REG27, 1, 1);
 
-	for (int i = 0; i < N_FIXED_FIELDS; i++)
-		fields[i] = rtl838x_templates[PIE_USER_TEMPLATE][i];
 	err = otto_pie_user_template_write(priv, RTL838X_ACL_TMPLTE_CTRL(PIE_USER_TEMPLATE),
-					   fields);
+					   rtl838x_user_template);
 	if (err) {
 		dev_err(priv->dev, "PIE user template %d not set up\n", PIE_USER_TEMPLATE);
 		return err;
 	}
 
-	/* Keep the gate, temporary traps and routes out of the tc allocator. */
-	bitmap_set(priv->pie_use_bm, RTL838X_GATE_FIRST * PIE_BLOCK_SIZE,
-		   (priv->pie->n_blocks - RTL838X_GATE_FIRST) * PIE_BLOCK_SIZE);
+	otto_pie_regions_reserve(priv);
 
-	for (int i = 0; i < priv->pie->n_blocks; i++) {
-		if (i >= RTL838X_HOLD_FIRST)
-			template_selectors = PIE_USER_TEMPLATE | (PIE_USER_TEMPLATE << 3) |
-					     (PIE_USER_TEMPLATE << 6);
-		else if (i >= RTL838X_GATE_FIRST)
-			template_selectors = 0;
-		else if (i & 1)
-			template_selectors = (3 << 3) | (4 << 6);
-		else
-			template_selectors = (1 << 3) | (2 << 6);
-
-		err = regmap_write(priv->map, RTL838X_ACL_BLK_TMPLTE_CTRL(i), template_selectors);
-		if (err)
-			return err;
-	}
+	err = otto_pie_block_templates_init(priv);
+	if (err)
+		return err;
 
 	/* A set bit joins a block with the next one: the four of tc, and the others in pairs */
 	return regmap_write(priv->map, RTL838X_ACL_BLK_GROUP_CTRL, 0b10101010111);
 }
 
+static const u8 rtl838x_block_templates[][3] = {
+	/* tc, all four have template 0 */
+	{ 0, 1, 2 },
+	{ 0, 3, 4 },
+	{ 0, 1, 2 },
+	{ 0, 3, 4 },
+	[RTL838X_GATE_FIRST ... RTL838X_HOLD_FIRST - 1] = { 0, 0, 0 },
+	[RTL838X_HOLD_FIRST ... 11] = { PIE_USER_TEMPLATE, PIE_USER_TEMPLATE, PIE_USER_TEMPLATE },
+};
+
 const struct otto_pie_cfg otto_pie_838x_cfg = {
 	.cls_flower = true,
 	.spm_tells_lag_members = true,
-	.gate_rules = 2 * PIE_BLOCK_SIZE,	/* a logical block */
-	.hold_rules = 2 * PIE_BLOCK_SIZE,
-	.l3_first = RTL838X_PREFIX_FIRST * PIE_BLOCK_SIZE,
+	.regions = {
+		[OTTO_PIE_GATE_SHUT] = { PIE_ROW(RTL838X_GATE_FIRST, 0), 1 },
+		[OTTO_PIE_GATE] = { PIE_ROW(RTL838X_GATE_FIRST, 1), 253 },
+		[OTTO_PIE_GATE_TRAP] = { PIE_ROW(RTL838X_GATE_FIRST, 254), 2 },
+		[OTTO_PIE_HOLD] = { PIE_ROW(RTL838X_HOLD_FIRST, 0), 2 * PIE_BLOCK_SIZE },
+		[OTTO_PIE_ROUTE] = { PIE_ROW(RTL838X_PREFIX_FIRST, 0), PIE_L3_RULES },
+	},
 	.group_blocks = RTL838X_GATE_FIRST,
-	.n_blocks = 12,
+	.n_blocks = ARRAY_SIZE(rtl838x_block_templates),
 	.tc_blocks = RTL838X_GATE_FIRST,
+	.templates = rtl838x_templates[0],
+	.n_fields = ARRAY_SIZE(rtl838x_templates[0]),
+	.blk_tmplte_ctrl = RTL838X_ACL_BLK_TMPLTE_CTRL(0),
+	.block_templates = rtl838x_block_templates[0],
+	.block_n_templates = ARRAY_SIZE(rtl838x_block_templates[0]),
+	.tmplte_bits = 3,
+	.table = RTL8380_TBL_IACL,
+	.entry_words = 18,
+	.data_bit = 384,
+	.mask_bit = 160,
+	.blk_lookup_ctrl = RTL838X_ACL_BLK_LOOKUP_CTRL,
+	.clr_ctrl = RTL838X_ACL_CLR_CTRL,
+	.clr_to_shift = 12,
+	.clr_lookup_off = true,
 
 	.init = otto_pie_838x_init,
-	.rule_install = otto_pie_838x_rule_install,
-	.rule_read = otto_pie_838x_rule_read,
-	.rule_template = otto_pie_838x_rule_template,
-	.rule_write = otto_pie_838x_rule_write,
+	.rule_template = otto_pie_rule_template,
+	.read_action = otto_pie_838x_read_action,
+	.read_fixed_fields = otto_pie_838x_read_fixed_fields,
+	.write_action = otto_pie_838x_write_action,
+	.write_fixed_fields = otto_pie_838x_write_fixed_fields,
 };
 
 /* RTL839X */
@@ -1438,477 +1448,46 @@ const struct otto_pie_cfg otto_pie_838x_cfg = {
  * The CPU tag decoder treats the traps as L3, just like the prefix rules.
  */
 #define RTL839X_HOLD_FIRST	(RTL839X_PIE_L3_FIRST / PIE_BLOCK_SIZE)
+#define RTL839X_GATE_FIRST	(RTL839X_HOLD_FIRST - 1)
 #define RTL839X_PREFIX_FIRST	(RTL839X_HOLD_FIRST + 2)
 #define RTL839X_PIE_CUTLINE	(RTL839X_PREFIX_FIRST + PIE_L3_RULES / PIE_BLOCK_SIZE)
 
-/* Definition of the RTL839X-specific template field IDs as used in the PIE */
-enum rtl839x_template_field_id {
-	RTL839X_TEMPLATE_FIELD_SPMMASK = 0,
-	RTL839X_TEMPLATE_FIELD_SPM0 = 1,		/* Source portmask ports 0-15 */
-	RTL839X_TEMPLATE_FIELD_SPM1 = 2,		/* Source portmask ports 16-31 */
-	RTL839X_TEMPLATE_FIELD_SPM2 = 3,		/* Source portmask ports 32-47 */
-	RTL839X_TEMPLATE_FIELD_SPM3 = 4,		/* Source portmask ports 48-56 */
-	RTL839X_TEMPLATE_FIELD_DMAC0 = 5,		/* Destination MAC [15:0] */
-	RTL839X_TEMPLATE_FIELD_DMAC1 = 6,		/* Destination MAC [31:16] */
-	RTL839X_TEMPLATE_FIELD_DMAC2 = 7,		/* Destination MAC [47:32] */
-	RTL839X_TEMPLATE_FIELD_SMAC0 = 8,		/* Source MAC [15:0] */
-	RTL839X_TEMPLATE_FIELD_SMAC1 = 9,		/* Source MAC [31:16] */
-	RTL839X_TEMPLATE_FIELD_SMAC2 = 10,		/* Source MAC [47:32] */
-	RTL839X_TEMPLATE_FIELD_ETHERTYPE = 11,		/* Ethernet frame type field */
-	/* Field-ID 12 is not used */
-	RTL839X_TEMPLATE_FIELD_OTAG = 13,
-	RTL839X_TEMPLATE_FIELD_ITAG = 14,
-	RTL839X_TEMPLATE_FIELD_SIP0 = 15,
-	RTL839X_TEMPLATE_FIELD_SIP1 = 16,
-	RTL839X_TEMPLATE_FIELD_DIP0 = 17,
-	RTL839X_TEMPLATE_FIELD_DIP1 = 18,
-	RTL839X_TEMPLATE_FIELD_IP_TOS_PROTO = 19,
-	RTL839X_TEMPLATE_FIELD_IP_FLAG = 20,
-	RTL839X_TEMPLATE_FIELD_L4_SPORT = 21,
-	RTL839X_TEMPLATE_FIELD_L4_DPORT = 22,
-	RTL839X_TEMPLATE_FIELD_L34_HEADER = 23,
-	RTL839X_TEMPLATE_FIELD_ICMP_IGMP = 24,
-	RTL839X_TEMPLATE_FIELD_VID_RANG0 = 25,
-	RTL839X_TEMPLATE_FIELD_VID_RANG1 = 26,
-	RTL839X_TEMPLATE_FIELD_L4_PORT_RANG = 27,
-	RTL839X_TEMPLATE_FIELD_FIELD_SELECTOR_VALID = 28,
-	RTL839X_TEMPLATE_FIELD_FIELD_SELECTOR_0 = 29,
-	RTL839X_TEMPLATE_FIELD_FIELD_SELECTOR_1 = 30,
-	RTL839X_TEMPLATE_FIELD_FIELD_SELECTOR_2 = 31,
-	RTL839X_TEMPLATE_FIELD_FIELD_SELECTOR_3 = 32,
-	RTL839X_TEMPLATE_FIELD_FIELD_SELECTOR_4 = 33,
-	RTL839X_TEMPLATE_FIELD_FIELD_SELECTOR_5 = 34,
-	RTL839X_TEMPLATE_FIELD_SIP2 = 35,
-	RTL839X_TEMPLATE_FIELD_SIP3 = 36,
-	RTL839X_TEMPLATE_FIELD_SIP4 = 37,
-	RTL839X_TEMPLATE_FIELD_SIP5 = 38,
-	RTL839X_TEMPLATE_FIELD_SIP6 = 39,
-	RTL839X_TEMPLATE_FIELD_SIP7 = 40,
-	RTL839X_TEMPLATE_FIELD_OLABEL = 41,
-	RTL839X_TEMPLATE_FIELD_ILABEL = 42,
-	RTL839X_TEMPLATE_FIELD_OILABEL = 43,
-	RTL839X_TEMPLATE_FIELD_DPMMASK = 44,
-	RTL839X_TEMPLATE_FIELD_DPM0 = 45,
-	RTL839X_TEMPLATE_FIELD_DPM1 = 46,
-	RTL839X_TEMPLATE_FIELD_DPM2 = 47,
-	RTL839X_TEMPLATE_FIELD_DPM3 = 48,
-	RTL839X_TEMPLATE_FIELD_L2DPM0 = 49,
-	RTL839X_TEMPLATE_FIELD_L2DPM1 = 50,
-	RTL839X_TEMPLATE_FIELD_L2DPM2 = 51,
-	RTL839X_TEMPLATE_FIELD_L2DPM3 = 52,
-	RTL839X_TEMPLATE_FIELD_IVLAN = 53,
-	RTL839X_TEMPLATE_FIELD_OVLAN = 54,
-	RTL839X_TEMPLATE_FIELD_FWD_VID = 55,
-	RTL839X_TEMPLATE_FIELD_DIP2 = 56,
-	RTL839X_TEMPLATE_FIELD_DIP3 = 57,
-	RTL839X_TEMPLATE_FIELD_DIP4 = 58,
-	RTL839X_TEMPLATE_FIELD_DIP5 = 59,
-	RTL839X_TEMPLATE_FIELD_DIP6 = 60,
-	RTL839X_TEMPLATE_FIELD_DIP7 = 61,
-};
-
 /* Templates 0-4 are predefined in the SoC; otto_pie_839x_init() sets up user template 5 */
-#define RTL839X_N_TEMPLATES 6
-static enum rtl839x_template_field_id rtl839x_templates[RTL839X_N_TEMPLATES][N_FIXED_FIELDS] = {
+static const u8 rtl839x_templates[][N_FIXED_FIELDS] = {
 	{
-	  RTL839X_TEMPLATE_FIELD_SPM0, RTL839X_TEMPLATE_FIELD_SPM1, RTL839X_TEMPLATE_FIELD_ITAG,
-	  RTL839X_TEMPLATE_FIELD_SMAC0, RTL839X_TEMPLATE_FIELD_SMAC1, RTL839X_TEMPLATE_FIELD_SMAC2,
-	  RTL839X_TEMPLATE_FIELD_DMAC0, RTL839X_TEMPLATE_FIELD_DMAC1, RTL839X_TEMPLATE_FIELD_DMAC2,
-	  RTL839X_TEMPLATE_FIELD_ETHERTYPE, RTL839X_TEMPLATE_FIELD_SPM2, RTL839X_TEMPLATE_FIELD_SPM3
+		PIE_FIELD_SPM0, PIE_FIELD_SPM1, PIE_FIELD_ITAG, PIE_FIELD_SMAC0,
+		PIE_FIELD_SMAC1, PIE_FIELD_SMAC2, PIE_FIELD_DMAC0, PIE_FIELD_DMAC1,
+		PIE_FIELD_DMAC2, PIE_FIELD_ETHERTYPE, PIE_FIELD_SPM2, PIE_FIELD_SPM3,
 	}, {
-	  RTL839X_TEMPLATE_FIELD_SIP0, RTL839X_TEMPLATE_FIELD_SIP1, RTL839X_TEMPLATE_FIELD_DIP0,
-	  RTL839X_TEMPLATE_FIELD_DIP1, RTL839X_TEMPLATE_FIELD_IP_TOS_PROTO, RTL839X_TEMPLATE_FIELD_L4_SPORT,
-	  RTL839X_TEMPLATE_FIELD_L4_DPORT, RTL839X_TEMPLATE_FIELD_ICMP_IGMP, RTL839X_TEMPLATE_FIELD_SPM0,
-	  RTL839X_TEMPLATE_FIELD_SPM1, RTL839X_TEMPLATE_FIELD_SPM2, RTL839X_TEMPLATE_FIELD_SPM3
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_DIP0, PIE_FIELD_DIP1,
+		PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT, PIE_FIELD_ICMP_IGMP,
+		PIE_FIELD_SPM0, PIE_FIELD_SPM1, PIE_FIELD_SPM2, PIE_FIELD_SPM3,
 	}, {
-	  RTL839X_TEMPLATE_FIELD_DMAC0, RTL839X_TEMPLATE_FIELD_DMAC1, RTL839X_TEMPLATE_FIELD_DMAC2,
-	  RTL839X_TEMPLATE_FIELD_ITAG, RTL839X_TEMPLATE_FIELD_ETHERTYPE, RTL839X_TEMPLATE_FIELD_IP_TOS_PROTO,
-	  RTL839X_TEMPLATE_FIELD_L4_DPORT, RTL839X_TEMPLATE_FIELD_L4_SPORT, RTL839X_TEMPLATE_FIELD_SIP0,
-	  RTL839X_TEMPLATE_FIELD_SIP1, RTL839X_TEMPLATE_FIELD_DIP0, RTL839X_TEMPLATE_FIELD_DIP1
+		PIE_FIELD_DMAC0, PIE_FIELD_DMAC1, PIE_FIELD_DMAC2, PIE_FIELD_ITAG,
+		PIE_FIELD_ETHERTYPE, PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_L4_DPORT, PIE_FIELD_L4_SPORT,
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_DIP0, PIE_FIELD_DIP1,
 	}, {
-	  RTL839X_TEMPLATE_FIELD_DIP0, RTL839X_TEMPLATE_FIELD_DIP1, RTL839X_TEMPLATE_FIELD_DIP2,
-	  RTL839X_TEMPLATE_FIELD_DIP3, RTL839X_TEMPLATE_FIELD_DIP4, RTL839X_TEMPLATE_FIELD_DIP5,
-	  RTL839X_TEMPLATE_FIELD_DIP6, RTL839X_TEMPLATE_FIELD_DIP7, RTL839X_TEMPLATE_FIELD_L4_DPORT,
-	  RTL839X_TEMPLATE_FIELD_L4_SPORT, RTL839X_TEMPLATE_FIELD_ICMP_IGMP, RTL839X_TEMPLATE_FIELD_IP_TOS_PROTO
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_DIP2, PIE_FIELD_DIP3,
+		PIE_FIELD_DIP4, PIE_FIELD_DIP5, PIE_FIELD_DIP6, PIE_FIELD_DIP7,
+		PIE_FIELD_L4_DPORT, PIE_FIELD_L4_SPORT, PIE_FIELD_ICMP_IGMP, PIE_FIELD_IP_TOS_PROTO,
 	}, {
-	  RTL839X_TEMPLATE_FIELD_SIP0, RTL839X_TEMPLATE_FIELD_SIP1, RTL839X_TEMPLATE_FIELD_SIP2,
-	  RTL839X_TEMPLATE_FIELD_SIP3, RTL839X_TEMPLATE_FIELD_SIP4, RTL839X_TEMPLATE_FIELD_SIP5,
-	  RTL839X_TEMPLATE_FIELD_SIP6, RTL839X_TEMPLATE_FIELD_SIP7, RTL839X_TEMPLATE_FIELD_SPM0,
-	  RTL839X_TEMPLATE_FIELD_SPM1, RTL839X_TEMPLATE_FIELD_SPM2, RTL839X_TEMPLATE_FIELD_SPM3
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_SIP2, PIE_FIELD_SIP3,
+		PIE_FIELD_SIP4, PIE_FIELD_SIP5, PIE_FIELD_SIP6, PIE_FIELD_SIP7,
+		PIE_FIELD_SPM0, PIE_FIELD_SPM1, PIE_FIELD_SPM2, PIE_FIELD_SPM3,
 	}, {
-	  /* User template 5: an IPv4 or IPv6 destination and the source port mask. Every field
-	   * sits where the hardware allows it (SDK dal_cypress_acl.c).
-	   */
-	  RTL839X_TEMPLATE_FIELD_DIP0, RTL839X_TEMPLATE_FIELD_DIP1, RTL839X_TEMPLATE_FIELD_DIP2,
-	  RTL839X_TEMPLATE_FIELD_DIP3, RTL839X_TEMPLATE_FIELD_DIP4, RTL839X_TEMPLATE_FIELD_DIP5,
-	  RTL839X_TEMPLATE_FIELD_DIP6, RTL839X_TEMPLATE_FIELD_DIP7, RTL839X_TEMPLATE_FIELD_SPM0,
-	  RTL839X_TEMPLATE_FIELD_SPM1, RTL839X_TEMPLATE_FIELD_SPM2, RTL839X_TEMPLATE_FIELD_SPM3
+		/* User template 5: an IPv4 or IPv6 destination and the source port mask. Every field
+		 * sits where the hardware allows it (SDK dal_cypress_acl.c).
+		 */
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_DIP2, PIE_FIELD_DIP3,
+		PIE_FIELD_DIP4, PIE_FIELD_DIP5, PIE_FIELD_DIP6, PIE_FIELD_DIP7,
+		PIE_FIELD_SPM0, PIE_FIELD_SPM1, PIE_FIELD_SPM2, PIE_FIELD_SPM3,
 	},
 };
 
-int otto_pie_839x_l3_lookup(struct otto_dsa_priv *priv, u8 families)
-{
-	return otto_pie_83xx_l3_lookup(priv, families, RTL839X_ACL_BLK_LOOKUP_CTRL,
-				       RTL839X_HOLD_FIRST);
-}
-
-static void otto_pie_839x_lookup_enable(struct otto_dsa_priv *priv, int index)
-{
-	int block = index / PIE_BLOCK_SIZE;
-
-	regmap_write_bits(priv->map, RTL839X_ACL_BLK_LOOKUP_CTRL, BIT(block), BIT(block));
-}
-
-/* Delete a range of Packet Inspection Engine rules */
-static int otto_pie_839x_rule_del(struct otto_dsa_priv *priv, int index_from, int index_to)
-{
-	u32 v = (index_from << 1) | (index_to << 13) | BIT(0);
-	int err;
-
-	pr_debug("%s: from %d to %d\n", __func__, index_from, index_to);
-	lockdep_assert_held(&priv->pie_mutex);
-
-	/* Write from-to and execute bit into control register */
-	err = regmap_write(priv->map, RTL839X_ACL_CLR_CTRL, v);
-	if (err)
-		goto out;
-
-	err = regmap_read_poll_timeout(priv->map, RTL839X_ACL_CLR_CTRL, v,
-				       !(v & BIT(0)), 10, 100000);
-
-out:
-	if (err) {
-		/* The command may still be pending: do not reuse any affected ID. */
-		bitmap_set(priv->pie_use_bm, index_from, index_to - index_from + 1);
-		dev_err(priv->dev, "PIE rule deletion failed: %d\n", err);
-	}
-
-	return err;
-}
-
-/* Reads the intermediate representation of the templated match-fields of the
- * PIE rule in the pie_rule structure and fills in the raw data fields in the
- * raw register space r[].
- * The register space configuration size is identical for the RTL8380/90 and RTL9300,
- * however the RTL9310 has 2 more registers / fields and the physical field-ids are different
- * on all SoCs
- * On the RTL8390 the template mask registers are not word-aligned!
- */
-static void otto_pie_839x_write_templated(u32 r[], struct pie_rule *pr, enum rtl839x_template_field_id t[])
-{
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		enum rtl839x_template_field_id field_type = t[i];
-		u16 data = 0, data_m = 0;
-		int word;
-
-		switch (field_type) {
-		case RTL839X_TEMPLATE_FIELD_SPM0:
-			data = pr->spm;
-			data_m = pr->spm_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SPM1:
-			data = pr->spm >> 16;
-			data_m = pr->spm_m >> 16;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SPM2:
-			data = pr->spm >> 32;
-			data_m = pr->spm_m >> 32;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SPM3:
-			data = pr->spm >> 48;
-			data_m = pr->spm_m >> 48;
-			break;
-		case RTL839X_TEMPLATE_FIELD_OTAG:
-			data = pr->otag;
-			data_m = pr->otag_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SMAC0:
-			data = pr->smac[4];
-			data = (data << 8) | pr->smac[5];
-			data_m = pr->smac_m[4];
-			data_m = (data_m << 8) | pr->smac_m[5];
-			break;
-		case RTL839X_TEMPLATE_FIELD_SMAC1:
-			data = pr->smac[2];
-			data = (data << 8) | pr->smac[3];
-			data_m = pr->smac_m[2];
-			data_m = (data_m << 8) | pr->smac_m[3];
-			break;
-		case RTL839X_TEMPLATE_FIELD_SMAC2:
-			data = pr->smac[0];
-			data = (data << 8) | pr->smac[1];
-			data_m = pr->smac_m[0];
-			data_m = (data_m << 8) | pr->smac_m[1];
-			break;
-		case RTL839X_TEMPLATE_FIELD_DMAC0:
-			data = pr->dmac[4];
-			data = (data << 8) | pr->dmac[5];
-			data_m = pr->dmac_m[4];
-			data_m = (data_m << 8) | pr->dmac_m[5];
-			break;
-		case RTL839X_TEMPLATE_FIELD_DMAC1:
-			data = pr->dmac[2];
-			data = (data << 8) | pr->dmac[3];
-			data_m = pr->dmac_m[2];
-			data_m = (data_m << 8) | pr->dmac_m[3];
-			break;
-		case RTL839X_TEMPLATE_FIELD_DMAC2:
-			data = pr->dmac[0];
-			data = (data << 8) | pr->dmac[1];
-			data_m = pr->dmac_m[0];
-			data_m = (data_m << 8) | pr->dmac_m[1];
-			break;
-		case RTL839X_TEMPLATE_FIELD_ETHERTYPE:
-			data = pr->ethertype;
-			data_m = pr->ethertype_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_ITAG:
-			data = pr->itag;
-			data_m = pr->itag_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SIP0:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->sip6.s6_addr16[7]);
-				data_m = ntohs(pr->sip6_m.s6_addr16[7]);
-			} else {
-				data = pr->sip;
-				data_m = pr->sip_m;
-			}
-			break;
-		case RTL839X_TEMPLATE_FIELD_SIP1:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->sip6.s6_addr16[6]);
-				data_m = ntohs(pr->sip6_m.s6_addr16[6]);
-			} else {
-				data = pr->sip >> 16;
-				data_m = pr->sip_m >> 16;
-			}
-			break;
-		case RTL839X_TEMPLATE_FIELD_SIP2:
-		case RTL839X_TEMPLATE_FIELD_SIP3:
-		case RTL839X_TEMPLATE_FIELD_SIP4:
-		case RTL839X_TEMPLATE_FIELD_SIP5:
-		case RTL839X_TEMPLATE_FIELD_SIP6:
-		case RTL839X_TEMPLATE_FIELD_SIP7:
-			word = 5 - (field_type - RTL839X_TEMPLATE_FIELD_SIP2);
-			data = ntohs(pr->sip6.s6_addr16[word]);
-			data_m = ntohs(pr->sip6_m.s6_addr16[word]);
-			break;
-		case RTL839X_TEMPLATE_FIELD_DIP0:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->dip6.s6_addr16[7]);
-				data_m = ntohs(pr->dip6_m.s6_addr16[7]);
-			} else {
-				data = pr->dip;
-				data_m = pr->dip_m;
-			}
-			break;
-		case RTL839X_TEMPLATE_FIELD_DIP1:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->dip6.s6_addr16[6]);
-				data_m = ntohs(pr->dip6_m.s6_addr16[6]);
-			} else {
-				data = pr->dip >> 16;
-				data_m = pr->dip_m >> 16;
-			}
-			break;
-		case RTL839X_TEMPLATE_FIELD_DIP2:
-		case RTL839X_TEMPLATE_FIELD_DIP3:
-		case RTL839X_TEMPLATE_FIELD_DIP4:
-		case RTL839X_TEMPLATE_FIELD_DIP5:
-		case RTL839X_TEMPLATE_FIELD_DIP6:
-		case RTL839X_TEMPLATE_FIELD_DIP7:
-			word = 5 - (field_type - RTL839X_TEMPLATE_FIELD_DIP2);
-			data = ntohs(pr->dip6.s6_addr16[word]);
-			data_m = ntohs(pr->dip6_m.s6_addr16[word]);
-			break;
-		case RTL839X_TEMPLATE_FIELD_IP_TOS_PROTO:
-			data = pr->tos_proto;
-			data_m = pr->tos_proto_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_L4_SPORT:
-			data = pr->sport;
-			data_m = pr->sport_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_L4_DPORT:
-			data = pr->dport;
-			data_m = pr->dport_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_ICMP_IGMP:
-			/* The RTL839x holds the type in the low byte */
-			data = swab16(pr->icmp_igmp);
-			data_m = swab16(pr->icmp_igmp_m);
-			break;
-		default:
-			pr_debug("%s: unknown field %d\n", __func__, field_type);
-		}
-
-		/* On the RTL8390, the mask fields are not word aligned! */
-		if (!(i % 2)) {
-			r[5 - i / 2] = data;
-			r[12 - i / 2] |= ((u32)data_m << 8);
-		} else {
-			r[5 - i / 2] |= ((u32)data) << 16;
-			r[12 - i / 2] |= ((u32)data_m) << 24;
-			r[11 - i / 2] |= ((u32)data_m) >> 8;
-		}
-	}
-}
-
-/* Creates the intermediate representation of the templated match-fields of the
- * PIE rule in the pie_rule structure by reading the raw data fields in the
- * raw register space r[].
- * The register space configuration size is identical for the RTL8380/90 and RTL9300,
- * however the RTL9310 has 2 more registers / fields and the physical field-ids
- * On the RTL8390 the template mask registers are not word-aligned!
- */
-static void otto_pie_839x_read_templated(u32 r[], struct pie_rule *pr, enum rtl839x_template_field_id t[])
-{
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		enum rtl839x_template_field_id field_type = t[i];
-		u16 data, data_m;
-
-		if (!(i % 2)) {
-			data = r[5 - i / 2];
-			data_m = r[12 - i / 2] >> 8;
-		} else {
-			data = r[5 - i / 2] >> 16;
-			data_m = (r[12 - i / 2] >> 24) | (r[11 - i / 2] << 8);
-		}
-
-		switch (field_type) {
-		case RTL839X_TEMPLATE_FIELD_SPM0:
-		case RTL839X_TEMPLATE_FIELD_SPM1:
-		case RTL839X_TEMPLATE_FIELD_SPM2:
-		case RTL839X_TEMPLATE_FIELD_SPM3: {
-			int shift = 16 * (field_type - RTL839X_TEMPLATE_FIELD_SPM0);
-
-			pr->spm |= (u64)data << shift;
-			pr->spm_m |= (u64)data_m << shift;
-			break;
-		}
-		case RTL839X_TEMPLATE_FIELD_OTAG:
-			pr->otag = data;
-			pr->otag_m = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SMAC0:
-			pr->smac[4] = data >> 8;
-			pr->smac[5] = data;
-			pr->smac_m[4] = data_m >> 8;
-			pr->smac_m[5] = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SMAC1:
-			pr->smac[2] = data >> 8;
-			pr->smac[3] = data;
-			pr->smac_m[2] = data_m >> 8;
-			pr->smac_m[3] = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SMAC2:
-			pr->smac[0] = data >> 8;
-			pr->smac[1] = data;
-			pr->smac_m[0] = data_m >> 8;
-			pr->smac_m[1] = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_DMAC0:
-			pr->dmac[4] = data >> 8;
-			pr->dmac[5] = data;
-			pr->dmac_m[4] = data_m >> 8;
-			pr->dmac_m[5] = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_DMAC1:
-			pr->dmac[2] = data >> 8;
-			pr->dmac[3] = data;
-			pr->dmac_m[2] = data_m >> 8;
-			pr->dmac_m[3] = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_DMAC2:
-			pr->dmac[0] = data >> 8;
-			pr->dmac[1] = data;
-			pr->dmac_m[0] = data_m >> 8;
-			pr->dmac_m[1] = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_ETHERTYPE:
-			pr->ethertype = data;
-			pr->ethertype_m = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_ITAG:
-			pr->itag = data;
-			pr->itag_m = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_SIP0:
-			pr->sip = (pr->sip & 0xffff0000) | data;
-			pr->sip_m = (pr->sip_m & 0xffff0000) | data_m;
-			pr->sip6.s6_addr16[7] = htons(data);
-			pr->sip6_m.s6_addr16[7] = htons(data_m);
-			break;
-
-		case RTL839X_TEMPLATE_FIELD_SIP1:
-			pr->sip = (pr->sip & 0xffff) | ((u32)data << 16);
-			pr->sip_m = (pr->sip_m & 0xffff) | ((u32)data_m << 16);
-			pr->sip6.s6_addr16[6] = htons(data);
-			pr->sip6_m.s6_addr16[6] = htons(data_m);
-			break;
-
-		case RTL839X_TEMPLATE_FIELD_SIP2:
-		case RTL839X_TEMPLATE_FIELD_SIP3:
-		case RTL839X_TEMPLATE_FIELD_SIP4:
-		case RTL839X_TEMPLATE_FIELD_SIP5:
-		case RTL839X_TEMPLATE_FIELD_SIP6:
-		case RTL839X_TEMPLATE_FIELD_SIP7: {
-			int w = 5 - (field_type - RTL839X_TEMPLATE_FIELD_SIP2);
-
-			pr->sip6.s6_addr16[w] = htons(data);
-			pr->sip6_m.s6_addr16[w] = htons(data_m);
-			break;
-		}
-
-		case RTL839X_TEMPLATE_FIELD_DIP0:
-			pr->dip = (pr->dip & 0xffff0000) | data;
-			pr->dip_m = (pr->dip_m & 0xffff0000) | data_m;
-			pr->dip6.s6_addr16[7] = htons(data);
-			pr->dip6_m.s6_addr16[7] = htons(data_m);
-			break;
-
-		case RTL839X_TEMPLATE_FIELD_DIP1:
-			pr->dip = (pr->dip & 0xffff) | ((u32)data << 16);
-			pr->dip_m = (pr->dip_m & 0xffff) | ((u32)data_m << 16);
-			pr->dip6.s6_addr16[6] = htons(data);
-			pr->dip6_m.s6_addr16[6] = htons(data_m);
-			break;
-
-		case RTL839X_TEMPLATE_FIELD_DIP2:
-		case RTL839X_TEMPLATE_FIELD_DIP3:
-		case RTL839X_TEMPLATE_FIELD_DIP4:
-		case RTL839X_TEMPLATE_FIELD_DIP5:
-		case RTL839X_TEMPLATE_FIELD_DIP6:
-		case RTL839X_TEMPLATE_FIELD_DIP7: {
-			int w = 5 - (field_type - RTL839X_TEMPLATE_FIELD_DIP2);
-
-			pr->dip6.s6_addr16[w] = htons(data);
-			pr->dip6_m.s6_addr16[w] = htons(data_m);
-			break;
-		}
-		case RTL839X_TEMPLATE_FIELD_IP_TOS_PROTO:
-			pr->tos_proto = data;
-			pr->tos_proto_m = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_L4_SPORT:
-			pr->sport = data;
-			pr->sport_m = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_L4_DPORT:
-			pr->dport = data;
-			pr->dport_m = data_m;
-			break;
-		case RTL839X_TEMPLATE_FIELD_ICMP_IGMP:
-			pr->icmp_igmp = swab16(data);
-			pr->icmp_igmp_m = swab16(data_m);
-			break;
-		default:
-			pr_debug("%s: unknown field %d\n", __func__, field_type);
-		}
-	}
-}
+/* What the SoC calls the fields of user template 5 */
+static const u8 rtl839x_user_template[N_FIXED_FIELDS] = {
+	17, 18, 56, 57, 58, 59, 60, 61, 1, 2, 3, 4,
+};
 
 static void otto_pie_839x_read_fixed_fields(u32 r[], struct pie_rule *pr)
 {
@@ -1982,7 +1561,7 @@ static void otto_pie_839x_write_fixed_fields(u32 r[],  struct pie_rule *pr)
 	r[13] |= pr->cond_and2 ? BIT(12) : 0;
 }
 
-static void otto_pie_839x_write_action(u32 r[],  struct pie_rule *pr)
+static int otto_pie_839x_write_action(u32 r[],  struct pie_rule *pr)
 {
 	if (pr->drop) {
 		r[13] |= 0x9;	/* Set ACT_MASK_FWD & FWD_ACT = DROP */
@@ -2004,19 +1583,21 @@ static void otto_pie_839x_write_action(u32 r[],  struct pie_rule *pr)
 	r[14] |= pr->log_octets ? BIT(17) : 0;
 	r[14] |= ((u32)(pr->log_data & 0x7ff)) << 6;
 	r[14] |= (pr->mir_data & 0x3) << 3;
-	r[14] |= ((u32)(pr->meter_data >> 7)) & 0x7;
-	r[15] |= (u32)(pr->meter_data) << 26;
-	r[15] |= ((u32)(pr->ivid_act) << 23) & 0x3;
-	r[15] |= ((u32)(pr->ivid_data) << 9) & 0xfff;
-	r[15] |= ((u32)(pr->ovid_act) << 6) & 0x3;
-	r[15] |= ((u32)(pr->ovid_data) >> 4) & 0xff;
-	r[16] |= ((u32)(pr->ovid_data) & 0xf) << 28;
-	r[16] |= ((u32)(pr->nopri_data) & 0x7) << 20;
-	r[16] |= ((u32)(pr->mpls_act) & 0x7) << 20;
-	r[16] |= ((u32)(pr->mpls_lib_idx) & 0x7) << 20;
+	r[14] |= (pr->meter_data >> 6) & 0x7;
+	r[15] |= (u32)(pr->meter_data & 0x3f) << 26;
+	r[15] |= (u32)(pr->ivid_act & 0x3) << 23;
+	r[15] |= (u32)(pr->ivid_data & 0xfff) << 9;
+	r[15] |= (u32)(pr->ovid_act & 0x3) << 6;
+	r[15] |= (pr->ovid_data >> 8) & 0xf;
+	r[16] |= (u32)(pr->ovid_data & 0xff) << 24;
+	r[16] |= (u32)(pr->nopri_data & 0x7) << 20;
+	r[16] |= (u32)(pr->mpls_act & 0x1) << 19;
+	r[16] |= (u32)(pr->mpls_lib_idx & 0x1ff) << 10;
 	r[16] |= pr->bypass_all ? BIT(9) : 0;
 	r[16] |= pr->bypass_igr_stp ? BIT(8) : 0;
 	r[16] |= pr->bypass_ibc_sc ? BIT(7) : 0;
+
+	return 0;
 }
 
 static int otto_pie_839x_read_action(u32 r[], struct pie_rule *pr)
@@ -2052,210 +1633,9 @@ static int otto_pie_839x_read_action(u32 r[], struct pie_rule *pr)
 	return 0;
 }
 
-static void otto_pie_839x_rule_dump_raw(u32 r[])
-{
-	pr_debug("Raw IACL table entry:\n");
-	pr_debug("Match  : %08x %08x %08x %08x %08x %08x\n", r[0], r[1], r[2], r[3], r[4], r[5]);
-	pr_debug("Fixed  : %06x\n", r[6] >> 8);
-	pr_debug("Match M: %08x %08x %08x %08x %08x %08x\n",
-		 (r[6] << 24) | (r[7] >> 8), (r[7] << 24) | (r[8] >> 8), (r[8] << 24) | (r[9] >> 8),
-		 (r[9] << 24) | (r[10] >> 8), (r[10] << 24) | (r[11] >> 8),
-		 (r[11] << 24) | (r[12] >> 8));
-	pr_debug("R[13]:   %08x\n", r[13]);
-	pr_debug("Fixed M: %06x\n", ((r[12] << 16) | (r[13] >> 16)) & 0xffffff);
-	pr_debug("Valid / not / and1 / and2 : %1x\n", (r[13] >> 12) & 0xf);
-	pr_debug("r 13-16: %08x %08x %08x %08x\n", r[13], r[14], r[15], r[16]);
-}
-
-void otto_pie_839x_rule_dump(struct  pie_rule *pr)
-{
-	pr_debug("Drop: %d, fwd: %d, ovid: %d, ivid: %d, flt: %d, log: %d, rmk: %d, meter: %d tagst: %d, mir: %d, nopri: %d, cpupri: %d, otpid: %d, itpid: %d, shape: %d\n",
-		 pr->drop, pr->fwd_sel, pr->ovid_sel, pr->ivid_sel, pr->flt_sel, pr->log_sel, pr->rmk_sel, pr->log_sel, pr->tagst_sel, pr->mir_sel, pr->nopri_sel,
-		 pr->cpupri_sel, pr->otpid_sel, pr->itpid_sel, pr->shaper_sel);
-	if (pr->fwd_sel)
-		pr_debug("FWD: %08x\n", pr->fwd_data);
-	pr_debug("TID: %x, %x\n", pr->tid, pr->tid_m);
-}
-
-static int otto_pie_839x_rule_read(struct otto_dsa_priv *priv, int idx, struct  pie_rule *pr)
-{
-	int tbl, err, block = idx / PIE_BLOCK_SIZE;
-	u32 r[17], t_select, tmpl;
-
-	memset(pr, 0, sizeof(*pr));
-
-	tbl = otto_table_acquire(RTL8390_TBL_IACL);
-	if (tbl < 0)
-		return tbl;
-
-	err = regmap_read(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(block), &t_select);
-	if (!err)
-		err = __otto_table_read(tbl, idx, &r);
-	otto_table_release(tbl);
-	if (err)
-		return err;
-
-	otto_pie_839x_read_fixed_fields(r, pr);
-	if (!pr->valid)
-		return 0;
-
-	pr_debug("%s: template_selectors %08x, tid: %d\n", __func__, t_select, pr->tid);
-	otto_pie_839x_rule_dump_raw(r);
-
-	tmpl = (t_select >> (pr->tid * 3)) & 0x7;
-	if (tmpl >= ARRAY_SIZE(rtl839x_templates))
-		return -EIO;
-
-	otto_pie_839x_read_templated(r, pr, rtl839x_templates[tmpl]);
-	/* User template 5 holds IPv4 and IPv6 destinations alike */
-	pr->is_ipv6 = pr->frame_type == 3 && pr->frame_type_m == 0x3;
-
-	return otto_pie_839x_read_action(r, pr);
-}
-
-static int otto_pie_839x_rule_write(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
-{
-	int tbl = otto_table_acquire(RTL8390_TBL_IACL);
-	u32 r[17];
-	int block = idx / PIE_BLOCK_SIZE;
-	u32 t_select;
-	int err;
-
-	regmap_read(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(block), &t_select);
-
-	if (tbl < 0)
-		return tbl;
-
-	pr_debug("%s: %d, t_select: %08x\n", __func__, idx, t_select);
-
-	for (int i = 0; i < 17; i++)
-		r[i] = 0;
-
-	if (!pr->valid) {
-		err = __otto_table_write(tbl, idx, &r);
-		otto_table_release(tbl);
-		return err;
-	}
-	otto_pie_839x_write_fixed_fields(r, pr);
-
-	pr_debug("%s: template %d\n", __func__, (t_select >> (pr->tid * 3)) & 0x7);
-	otto_pie_839x_write_templated(r, pr, rtl839x_templates[(t_select >> (pr->tid * 3)) & 0x7]);
-
-	otto_pie_839x_write_action(r, pr);
-
-	err = __otto_table_write(tbl, idx, &r);
-	otto_table_release(tbl);
-
-	return err;
-}
-
-static bool otto_pie_839x_templ_has(int t, enum rtl839x_template_field_id field_type)
-{
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		enum rtl839x_template_field_id ft = rtl839x_templates[t][i];
-
-		if (field_type == ft)
-			return true;
-	}
-
-	return false;
-}
-
-static bool otto_pie_839x_verify_template(const struct pie_rule *pr, int t)
-{
-	if (!pr->is_ipv6 && pr->sip_m && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_SIP0))
-		return false;
-
-	if (!pr->is_ipv6 && pr->dip_m && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_DIP0))
-		return false;
-
-	if (pr->is_ipv6) {
-		if ((pr->sip6_m.s6_addr32[0] ||
-		     pr->sip6_m.s6_addr32[1] ||
-		     pr->sip6_m.s6_addr32[2] ||
-		     pr->sip6_m.s6_addr32[3]) &&
-		    !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_SIP2))
-			return false;
-		if ((pr->dip6_m.s6_addr32[0] ||
-		     pr->dip6_m.s6_addr32[1] ||
-		     pr->dip6_m.s6_addr32[2] ||
-		     pr->dip6_m.s6_addr32[3]) &&
-		    !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_DIP2))
-			return false;
-	}
-
-	if (ether_addr_to_u64(pr->smac_m) && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_SMAC0))
-		return false;
-
-	if (ether_addr_to_u64(pr->dmac_m) && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_DMAC0))
-		return false;
-
-	if (pr->itag_m && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_ITAG))
-		return false;
-
-	if (pr->sport_m && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_L4_SPORT))
-		return false;
-
-	if (pr->dport_m && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_L4_DPORT))
-		return false;
-
-	if (pr->icmp_igmp_m && !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_ICMP_IGMP))
-		return false;
-
-	for (int w = 0; w < 4; w++)
-		if (((pr->spm_m >> (16 * w)) & 0xffff) &&
-		    !otto_pie_839x_templ_has(t, RTL839X_TEMPLATE_FIELD_SPM0 + w))
-			return false;
-
-	/* TODO: Check more */
-
-	return true;
-}
-
-static int otto_pie_839x_rule_template(struct otto_dsa_priv *priv, const struct pie_rule *pr,
-				       int block)
-{
-	return otto_pie_rule_template(priv, pr, RTL839X_ACL_BLK_TMPLTE_CTRL(block), 2, 3,
-				      otto_pie_839x_verify_template);
-}
-
-/* Writes a rule to entry @idx, which the caller holds in pie_use_bm and keeps
- * whatever comes of it, so that no other rule takes the entry. A failed write
- * empties the entry again.
- */
-static int otto_pie_839x_rule_install(struct otto_dsa_priv *priv, struct pie_rule *pr, int idx)
-{
-	int block = idx / PIE_BLOCK_SIZE;
-	int j, err;
-
-	j = otto_pie_839x_rule_template(priv, pr, block);
-	if (j < 0)
-		return j;
-
-	guard(mutex)(&priv->pie_mutex);
-
-	pr->valid = true;
-	pr->tid = j;
-	pr->tid_m = 0x3;
-	pr->id = idx;
-
-	/* The FIB notifier owns the enable bits of all routing blocks. */
-	if (idx < RTL839X_PIE_L3_FIRST || idx >= RTL839X_PIE_CUTLINE * PIE_BLOCK_SIZE)
-		otto_pie_839x_lookup_enable(priv, idx);
-	err = otto_pie_839x_rule_write(priv, idx, pr);
-	if (err) {
-		struct pie_rule none = {};
-
-		otto_pie_839x_rule_write(priv, idx, &none);
-	}
-
-	return err;
-}
-
 static int otto_pie_839x_init(struct otto_dsa_priv *priv)
 {
-	u8 fields[N_FIXED_FIELDS];
-	u32 template_selectors;
+	u32 cutline;
 	int err;
 
 	mutex_init(&priv->pie_mutex);
@@ -2269,8 +1649,8 @@ static int otto_pie_839x_init(struct otto_dsa_priv *priv)
 	/* Confirm the boundary before assigning any blocks. */
 	err = regmap_write_bits(priv->map, RTL839X_ACL_CTRL, 0x1f, RTL839X_PIE_CUTLINE);
 	if (!err)
-		err = regmap_read(priv->map, RTL839X_ACL_CTRL, &template_selectors);
-	if (err || (template_selectors & 0x1f) != RTL839X_PIE_CUTLINE)
+		err = regmap_read(priv->map, RTL839X_ACL_CTRL, &cutline);
+	if (err || (cutline & 0x1f) != RTL839X_PIE_CUTLINE)
 		return err ?: -EIO;
 	/* Field 2 of template 0 is the inner tag, not the outer one (SDK dal_cypress_acl.c) */
 	regmap_clear_bits(priv->map, RTL839X_ACL_CTRL, RTL839X_ACL_CTRL_TMPLTE_IOTAG_SEL);
@@ -2279,170 +1659,107 @@ static int otto_pie_839x_init(struct otto_dsa_priv *priv)
 	regmap_write(priv->map, RTL839X_METER_GLB_CTRL, 1);
 
 	/* Delete all present rules */
-	err = otto_pie_839x_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
+	err = otto_pie_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
 	if (err)
 		return err;
 
-	for (int i = 0; i < N_FIXED_FIELDS; i++)
-		fields[i] = rtl839x_templates[PIE_USER_TEMPLATE][i];
 	err = otto_pie_user_template_write(priv, RTL839X_ACL_TMPLTE_CTRL(PIE_USER_TEMPLATE),
-					   fields);
+					   rtl839x_user_template);
 	if (err) {
 		dev_err(priv->dev, "PIE user template %d not set up\n", PIE_USER_TEMPLATE);
 		return err;
 	}
 
-	/* Never allocate the tag gate, temporary guards or prefix rows to tc. */
 	BUILD_BUG_ON(RTL839X_PIE_L3_FIRST % PIE_BLOCK_SIZE || PIE_L3_RULES % PIE_BLOCK_SIZE);
-	bitmap_set(priv->pie_use_bm, RTL839X_PIE_L3_FIRST - PIE_BLOCK_SIZE,
-		   PIE_L3_RULES + 3 * PIE_BLOCK_SIZE);
+	otto_pie_regions_reserve(priv);
 
-	/* Keep the ingress tc templates and tag gate in their original positions. */
-	template_selectors = 2 | (3 << 3);
-	for (int i = 0; i < RTL839X_HOLD_FIRST - 1; i++)
-		regmap_write(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(i), template_selectors);
-	regmap_write(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(RTL839X_HOLD_FIRST - 1), 0);
-
-	/* The holds and the route rules use identical match fields. */
-	template_selectors = PIE_USER_TEMPLATE | (PIE_USER_TEMPLATE << 3);
-	for (int i = RTL839X_HOLD_FIRST; i < RTL839X_PIE_CUTLINE; i++) {
-		err = regmap_write(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(i), template_selectors);
-		if (err)
-			return err;
-	}
-
-	/* Remaining egress blocks using templates 0 and 1. */
-	template_selectors = 0 | (1 << 3);
-	for (int i = RTL839X_PIE_CUTLINE; i < 12; i++)
-		regmap_write(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	/* Enable predefined templates 2, 3 for blocks 12-14 */
-	template_selectors = 2 | (3 << 3);
-	for (int i = 12; i < 15; i++)
-		regmap_write(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	/* Enable predefined templates 1, 4 for blocks 15-17 */
-	template_selectors = 2 | (3 << 3);
-	for (int i = 15; i < 18; i++)
-		regmap_write(priv->map, RTL839X_ACL_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	return 0;
+	return otto_pie_block_templates_init(priv);
 }
+
+static const u8 rtl839x_block_templates[][2] = {
+	/* tc, then the tag gate */
+	[0 ... RTL839X_GATE_FIRST - 1] = { 2, 3 },
+	[RTL839X_GATE_FIRST] = { 0, 0 },
+	/* The holds and the route rules use identical match fields. */
+	[RTL839X_HOLD_FIRST ... RTL839X_PIE_CUTLINE - 1] = { PIE_USER_TEMPLATE, PIE_USER_TEMPLATE },
+	/* Egress */
+	[RTL839X_PIE_CUTLINE ... 11] = { 0, 1 },
+	[12 ... 17] = { 2, 3 },
+};
 
 const struct otto_pie_cfg otto_pie_839x_cfg = {
 	.cls_flower = true,
-	.gate_rules = PIE_BLOCK_SIZE,
-	.hold_rules = 2 * PIE_BLOCK_SIZE,
-	.l3_first = RTL839X_PREFIX_FIRST * PIE_BLOCK_SIZE,
+	.l4_type_from_l4 = true,
+	.regions = {
+		[OTTO_PIE_GATE_SHUT] = { PIE_ROW(RTL839X_GATE_FIRST, 0), 1 },
+		[OTTO_PIE_GATE] = { PIE_ROW(RTL839X_GATE_FIRST, 1), 125 },
+		[OTTO_PIE_GATE_TRAP] = { PIE_ROW(RTL839X_GATE_FIRST, 126), 2 },
+		[OTTO_PIE_HOLD] = { PIE_ROW(RTL839X_HOLD_FIRST, 0), 2 * PIE_BLOCK_SIZE },
+		[OTTO_PIE_ROUTE] = { PIE_ROW(RTL839X_PREFIX_FIRST, 0), PIE_L3_RULES },
+	},
 	.group_blocks = 1,
-	.n_blocks = 18,
-	.tc_blocks = RTL839X_HOLD_FIRST - 1,
+	.n_blocks = ARRAY_SIZE(rtl839x_block_templates),
+	.tc_blocks = RTL839X_GATE_FIRST,
+	.templates = rtl839x_templates[0],
+	.n_fields = ARRAY_SIZE(rtl839x_templates[0]),
+	.blk_tmplte_ctrl = RTL839X_ACL_BLK_TMPLTE_CTRL(0),
+	.block_templates = rtl839x_block_templates[0],
+	.block_n_templates = ARRAY_SIZE(rtl839x_block_templates[0]),
+	.tmplte_bits = 3,
+	.table = RTL8390_TBL_IACL,
+	.entry_words = 17,
+	.data_bit = 352,
+	.mask_bit = 136,
+	.icmp_swab = true,
+	.blk_lookup_ctrl = RTL839X_ACL_BLK_LOOKUP_CTRL,
+	.clr_ctrl = RTL839X_ACL_CLR_CTRL,
+	.clr_to_shift = 13,
 
 	.init = otto_pie_839x_init,
-	.rule_install = otto_pie_839x_rule_install,
-	.rule_read = otto_pie_839x_rule_read,
-	.rule_template = otto_pie_839x_rule_template,
-	.rule_write = otto_pie_839x_rule_write,
+	.rule_template = otto_pie_rule_template,
+	.read_action = otto_pie_839x_read_action,
+	.read_fixed_fields = otto_pie_839x_read_fixed_fields,
+	.write_action = otto_pie_839x_write_action,
+	.write_fixed_fields = otto_pie_839x_write_fixed_fields,
 };
 
 /* RTL930X */
 
-/* Definition of the RTL930X-specific template field IDs as used in the PIE */
-enum rtl930x_template_field_id {
-	RTL930X_TEMPLATE_FIELD_SPM0 = 0,		/* Source portmask ports 0-15 */
-	RTL930X_TEMPLATE_FIELD_SPM1 = 1,		/* Source portmask ports 16-31 */
-	RTL930X_TEMPLATE_FIELD_DMAC0 = 2,		/* Destination MAC [15:0] */
-	RTL930X_TEMPLATE_FIELD_DMAC1 = 3,		/* Destination MAC [31:16] */
-	RTL930X_TEMPLATE_FIELD_DMAC2 = 4,		/* Destination MAC [47:32] */
-	RTL930X_TEMPLATE_FIELD_SMAC0 = 5,		/* Source MAC [15:0] */
-	RTL930X_TEMPLATE_FIELD_SMAC1 = 6,		/* Source MAC [31:16] */
-	RTL930X_TEMPLATE_FIELD_SMAC2 = 7,		/* Source MAC [47:32] */
-	RTL930X_TEMPLATE_FIELD_ETHERTYPE = 8,		/* Ethernet frame type field */
-	RTL930X_TEMPLATE_FIELD_OTAG = 9,
-	RTL930X_TEMPLATE_FIELD_ITAG = 10,
-	RTL930X_TEMPLATE_FIELD_SIP0 = 11,
-	RTL930X_TEMPLATE_FIELD_SIP1 = 12,
-	RTL930X_TEMPLATE_FIELD_DIP0 = 13,
-	RTL930X_TEMPLATE_FIELD_DIP1 = 14,
-	RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO = 15,
-	RTL930X_TEMPLATE_FIELD_L4_SPORT = 16,
-	RTL930X_TEMPLATE_FIELD_L4_DPORT = 17,
-	RTL930X_TEMPLATE_FIELD_L34_HEADER = 18,
-	RTL930X_TEMPLATE_FIELD_TCP_INFO = 19,
-	RTL930X_TEMPLATE_FIELD_FIELD_SELECTOR_VALID = 20,
-	RTL930X_TEMPLATE_FIELD_FIELD_SELECTOR_0 = 21,
-	RTL930X_TEMPLATE_FIELD_FIELD_SELECTOR_1 = 22,
-	RTL930X_TEMPLATE_FIELD_FIELD_SELECTOR_2 = 23,
-	RTL930X_TEMPLATE_FIELD_FIELD_SELECTOR_3 = 24,
-	RTL930X_TEMPLATE_FIELD_FIELD_SELECTOR_4 = 25,
-	RTL930X_TEMPLATE_FIELD_FIELD_SELECTOR_5 = 26,
-	RTL930X_TEMPLATE_FIELD_SIP2 = 27,
-	RTL930X_TEMPLATE_FIELD_SIP3 = 28,
-	RTL930X_TEMPLATE_FIELD_SIP4 = 29,
-	RTL930X_TEMPLATE_FIELD_SIP5 = 30,
-	RTL930X_TEMPLATE_FIELD_SIP6 = 31,
-	RTL930X_TEMPLATE_FIELD_SIP7 = 32,
-	RTL930X_TEMPLATE_FIELD_DIP2 = 33,
-	RTL930X_TEMPLATE_FIELD_DIP3 = 34,
-	RTL930X_TEMPLATE_FIELD_DIP4 = 35,
-	RTL930X_TEMPLATE_FIELD_DIP5 = 36,
-	RTL930X_TEMPLATE_FIELD_DIP6 = 37,
-	RTL930X_TEMPLATE_FIELD_DIP7 = 38,
-	RTL930X_TEMPLATE_FIELD_PKT_INFO = 39,
-	RTL930X_TEMPLATE_FIELD_FLOW_LABEL = 40,
-	RTL930X_TEMPLATE_FIELD_DSAP_SSAP = 41,
-	RTL930X_TEMPLATE_FIELD_SNAP_OUI = 42,
-	RTL930X_TEMPLATE_FIELD_FWD_VID = 43,
-	RTL930X_TEMPLATE_FIELD_RANGE_CHK = 44,
-	RTL930X_TEMPLATE_FIELD_VLAN_GMSK = 45,		/* VLAN Group Mask/IP range check */
-	RTL930X_TEMPLATE_FIELD_DLP = 46,
-	RTL930X_TEMPLATE_FIELD_META_DATA = 47,
-	RTL930X_TEMPLATE_FIELD_SRC_FWD_VID = 48,
-	RTL930X_TEMPLATE_FIELD_SLP = 49,
+/* Templates 0-4 are predefined in the SoC; otto_pie_930x_init() sets up user template 5.
+ * Their VLAN field can be another tag, depending on RTL930X_PIE_CTRL: we use the inner one.
+ */
+static const u8 rtl930x_templates[][N_FIXED_FIELDS] = {
+	{
+		PIE_FIELD_DMAC0, PIE_FIELD_DMAC1, PIE_FIELD_DMAC2, PIE_FIELD_SMAC0,
+		PIE_FIELD_SMAC1, PIE_FIELD_SMAC2, PIE_FIELD_ITAG, PIE_FIELD_IP_TOS_PROTO,
+		PIE_FIELD_DSAP_SSAP, PIE_FIELD_ETHERTYPE, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
+	}, {
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_DIP0, PIE_FIELD_DIP1,
+		PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_TCP_INFO, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT,
+		PIE_FIELD_ITAG, PIE_FIELD_RANGE_CHK, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
+	}, {
+		PIE_FIELD_DMAC0, PIE_FIELD_DMAC1, PIE_FIELD_DMAC2, PIE_FIELD_ITAG,
+		PIE_FIELD_ETHERTYPE, PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_SIP0, PIE_FIELD_SIP1,
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT,
+	}, {
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_DIP2, PIE_FIELD_DIP3,
+		PIE_FIELD_DIP4, PIE_FIELD_DIP5, PIE_FIELD_DIP6, PIE_FIELD_DIP7,
+		PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_TCP_INFO, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT,
+	}, {
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_SIP2, PIE_FIELD_SIP3,
+		PIE_FIELD_SIP4, PIE_FIELD_SIP5, PIE_FIELD_SIP6, PIE_FIELD_SIP7,
+		PIE_FIELD_ITAG, PIE_FIELD_RANGE_CHK, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
+	}, {
+		/* User template 5: an IPv6 source, the protocol and the ports */
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_SIP2, PIE_FIELD_SIP3,
+		PIE_FIELD_SIP4, PIE_FIELD_SIP5, PIE_FIELD_SIP6, PIE_FIELD_SIP7,
+		PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_TCP_INFO, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT,
+	},
 };
 
-/* The meaning of RTL930X_TEMPLATE_FIELD_VLAN depends on phase and the configuration in
- * RTL930X_PIE_CTRL. We use always the same definition and map to the inner VLAN tag:
- */
-#define RTL930X_TEMPLATE_FIELD_VLAN RTL930X_TEMPLATE_FIELD_ITAG
-
-/* Templates 0-4 are predefined in the SoC; otto_pie_930x_init() sets up user template 5 */
-#define RTL930X_N_TEMPLATES 6
-static enum rtl930x_template_field_id rtl930x_templates[RTL930X_N_TEMPLATES][N_FIXED_FIELDS] = {
-	{
-	  RTL930X_TEMPLATE_FIELD_DMAC0, RTL930X_TEMPLATE_FIELD_DMAC1, RTL930X_TEMPLATE_FIELD_DMAC2,
-	  RTL930X_TEMPLATE_FIELD_SMAC0, RTL930X_TEMPLATE_FIELD_SMAC1, RTL930X_TEMPLATE_FIELD_SMAC2,
-	  RTL930X_TEMPLATE_FIELD_VLAN, RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO, RTL930X_TEMPLATE_FIELD_DSAP_SSAP,
-	  RTL930X_TEMPLATE_FIELD_ETHERTYPE, RTL930X_TEMPLATE_FIELD_SPM0, RTL930X_TEMPLATE_FIELD_SPM1
-	}, {
-	  RTL930X_TEMPLATE_FIELD_SIP0, RTL930X_TEMPLATE_FIELD_SIP1, RTL930X_TEMPLATE_FIELD_DIP0,
-	  RTL930X_TEMPLATE_FIELD_DIP1, RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO, RTL930X_TEMPLATE_FIELD_TCP_INFO,
-	  RTL930X_TEMPLATE_FIELD_L4_SPORT, RTL930X_TEMPLATE_FIELD_L4_DPORT, RTL930X_TEMPLATE_FIELD_VLAN,
-	  RTL930X_TEMPLATE_FIELD_RANGE_CHK, RTL930X_TEMPLATE_FIELD_SPM0, RTL930X_TEMPLATE_FIELD_SPM1
-	}, {
-	  RTL930X_TEMPLATE_FIELD_DMAC0, RTL930X_TEMPLATE_FIELD_DMAC1, RTL930X_TEMPLATE_FIELD_DMAC2,
-	  RTL930X_TEMPLATE_FIELD_VLAN, RTL930X_TEMPLATE_FIELD_ETHERTYPE, RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO,
-	  RTL930X_TEMPLATE_FIELD_SIP0, RTL930X_TEMPLATE_FIELD_SIP1, RTL930X_TEMPLATE_FIELD_DIP0,
-	  RTL930X_TEMPLATE_FIELD_DIP1, RTL930X_TEMPLATE_FIELD_L4_SPORT, RTL930X_TEMPLATE_FIELD_L4_DPORT
-	}, {
-	  RTL930X_TEMPLATE_FIELD_DIP0, RTL930X_TEMPLATE_FIELD_DIP1, RTL930X_TEMPLATE_FIELD_DIP2,
-	  RTL930X_TEMPLATE_FIELD_DIP3, RTL930X_TEMPLATE_FIELD_DIP4, RTL930X_TEMPLATE_FIELD_DIP5,
-	  RTL930X_TEMPLATE_FIELD_DIP6, RTL930X_TEMPLATE_FIELD_DIP7, RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO,
-	  RTL930X_TEMPLATE_FIELD_TCP_INFO, RTL930X_TEMPLATE_FIELD_L4_SPORT, RTL930X_TEMPLATE_FIELD_L4_DPORT
-	}, {
-	  RTL930X_TEMPLATE_FIELD_SIP0, RTL930X_TEMPLATE_FIELD_SIP1, RTL930X_TEMPLATE_FIELD_SIP2,
-	  RTL930X_TEMPLATE_FIELD_SIP3, RTL930X_TEMPLATE_FIELD_SIP4, RTL930X_TEMPLATE_FIELD_SIP5,
-	  RTL930X_TEMPLATE_FIELD_SIP6, RTL930X_TEMPLATE_FIELD_SIP7, RTL930X_TEMPLATE_FIELD_VLAN,
-	  RTL930X_TEMPLATE_FIELD_RANGE_CHK, RTL930X_TEMPLATE_FIELD_SPM0, RTL930X_TEMPLATE_FIELD_SPM1
-	},
-	{
-	  /* User template 5: an IPv6 source, the protocol and the ports */
-	  RTL930X_TEMPLATE_FIELD_SIP0, RTL930X_TEMPLATE_FIELD_SIP1, RTL930X_TEMPLATE_FIELD_SIP2,
-	  RTL930X_TEMPLATE_FIELD_SIP3, RTL930X_TEMPLATE_FIELD_SIP4, RTL930X_TEMPLATE_FIELD_SIP5,
-	  RTL930X_TEMPLATE_FIELD_SIP6, RTL930X_TEMPLATE_FIELD_SIP7,
-	  RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO, RTL930X_TEMPLATE_FIELD_TCP_INFO,
-	  RTL930X_TEMPLATE_FIELD_L4_SPORT, RTL930X_TEMPLATE_FIELD_L4_DPORT
-	},
+/* What the SoC calls the fields of user template 5 */
+static const u8 rtl930x_user_template[N_FIXED_FIELDS] = {
+	11, 12, 27, 28, 29, 30, 31, 32, 15, 19, 16, 17,
 };
 
 /* Template fields SIP2 to SIP7 share their IDs with the parser's field selectors
@@ -2467,184 +1784,6 @@ static int otto_pie_930x_setup_sip_selectors(struct otto_dsa_priv *priv)
 	}
 
 	return 0;
-}
-
-static int otto_pie_930x_lookup_enable(struct otto_dsa_priv *priv, int index)
-{
-	int block = index / PIE_BLOCK_SIZE;
-
-	if (priv->pie_failed_blocks & BIT(block))
-		return -EIO;
-
-	return regmap_write_bits(priv->map, RTL930X_PIE_BLK_LOOKUP_CTRL, BIT(block), BIT(block));
-}
-
-/* Reads the intermediate representation of the templated match-fields of the
- * PIE rule in the pie_rule structure and fills in the raw data fields in the
- * raw register space r[].
- * The register space configuration size is identical for the RTL8380/90 and RTL9300,
- * however the RTL9310 has 2 more registers / fields and the physical field-ids are different
- * on all SoCs
- * On the RTL9300 the mask fields are not word-aligend!
- */
-static void otto_pie_930x_write_templated(u32 r[], struct pie_rule *pr, enum rtl930x_template_field_id t[])
-{
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		enum rtl930x_template_field_id field_type = t[i];
-		u16 data = 0, data_m = 0;
-		int word;
-
-		switch (field_type) {
-		case RTL930X_TEMPLATE_FIELD_SPM0:
-			data = pr->spm;
-			data_m = pr->spm_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_SPM1:
-			data = pr->spm >> 16;
-			data_m = pr->spm_m >> 16;
-			break;
-		case RTL930X_TEMPLATE_FIELD_OTAG:
-			data = pr->otag;
-			data_m = pr->otag_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_SMAC0:
-			data = pr->smac[4];
-			data = (data << 8) | pr->smac[5];
-			data_m = pr->smac_m[4];
-			data_m = (data_m << 8) | pr->smac_m[5];
-			break;
-		case RTL930X_TEMPLATE_FIELD_SMAC1:
-			data = pr->smac[2];
-			data = (data << 8) | pr->smac[3];
-			data_m = pr->smac_m[2];
-			data_m = (data_m << 8) | pr->smac_m[3];
-			break;
-		case RTL930X_TEMPLATE_FIELD_SMAC2:
-			data = pr->smac[0];
-			data = (data << 8) | pr->smac[1];
-			data_m = pr->smac_m[0];
-			data_m = (data_m << 8) | pr->smac_m[1];
-			break;
-		case RTL930X_TEMPLATE_FIELD_DMAC0:
-			data = pr->dmac[4];
-			data = (data << 8) | pr->dmac[5];
-			data_m = pr->dmac_m[4];
-			data_m = (data_m << 8) | pr->dmac_m[5];
-			break;
-		case RTL930X_TEMPLATE_FIELD_DMAC1:
-			data = pr->dmac[2];
-			data = (data << 8) | pr->dmac[3];
-			data_m = pr->dmac_m[2];
-			data_m = (data_m << 8) | pr->dmac_m[3];
-			break;
-		case RTL930X_TEMPLATE_FIELD_DMAC2:
-			data = pr->dmac[0];
-			data = (data << 8) | pr->dmac[1];
-			data_m = pr->dmac_m[0];
-			data_m = (data_m << 8) | pr->dmac_m[1];
-			break;
-		case RTL930X_TEMPLATE_FIELD_ETHERTYPE:
-			data = pr->ethertype;
-			data_m = pr->ethertype_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_ITAG:
-			data = pr->itag;
-			data_m = pr->itag_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_SIP0:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->sip6.s6_addr16[7]);
-				data_m = ntohs(pr->sip6_m.s6_addr16[7]);
-			} else {
-				data = pr->sip;
-				data_m = pr->sip_m;
-			}
-			break;
-		case RTL930X_TEMPLATE_FIELD_SIP1:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->sip6.s6_addr16[6]);
-				data_m = ntohs(pr->sip6_m.s6_addr16[6]);
-			} else {
-				data = pr->sip >> 16;
-				data_m = pr->sip_m >> 16;
-			}
-			break;
-		case RTL930X_TEMPLATE_FIELD_SIP2:
-		case RTL930X_TEMPLATE_FIELD_SIP3:
-		case RTL930X_TEMPLATE_FIELD_SIP4:
-		case RTL930X_TEMPLATE_FIELD_SIP5:
-		case RTL930X_TEMPLATE_FIELD_SIP6:
-		case RTL930X_TEMPLATE_FIELD_SIP7:
-			word = 5 - (field_type - RTL930X_TEMPLATE_FIELD_SIP2);
-			data = ntohs(pr->sip6.s6_addr16[word]);
-			data_m = ntohs(pr->sip6_m.s6_addr16[word]);
-			break;
-		case RTL930X_TEMPLATE_FIELD_DIP0:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->dip6.s6_addr16[7]);
-				data_m = ntohs(pr->dip6_m.s6_addr16[7]);
-			} else {
-				data = pr->dip;
-				data_m = pr->dip_m;
-			}
-			break;
-		case RTL930X_TEMPLATE_FIELD_DIP1:
-			if (pr->is_ipv6) {
-				data = ntohs(pr->dip6.s6_addr16[6]);
-				data_m = ntohs(pr->dip6_m.s6_addr16[6]);
-			} else {
-				data = pr->dip >> 16;
-				data_m = pr->dip_m >> 16;
-			}
-			break;
-		case RTL930X_TEMPLATE_FIELD_DIP2:
-		case RTL930X_TEMPLATE_FIELD_DIP3:
-		case RTL930X_TEMPLATE_FIELD_DIP4:
-		case RTL930X_TEMPLATE_FIELD_DIP5:
-		case RTL930X_TEMPLATE_FIELD_DIP6:
-		case RTL930X_TEMPLATE_FIELD_DIP7:
-			word = 5 - (field_type - RTL930X_TEMPLATE_FIELD_DIP2);
-			data = ntohs(pr->dip6.s6_addr16[word]);
-			data_m = ntohs(pr->dip6_m.s6_addr16[word]);
-			break;
-		case RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO:
-			data = pr->tos_proto;
-			data_m = pr->tos_proto_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_L4_SPORT:
-			/* Also the ICMP field of the RTL930x; an ICMP rule has no ports */
-			data = pr->icmp_igmp_m ? pr->icmp_igmp : pr->sport;
-			data_m = pr->icmp_igmp_m ? pr->icmp_igmp_m : pr->sport_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_L4_DPORT:
-			data = pr->dport;
-			data_m = pr->dport_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_DSAP_SSAP:
-			data = pr->dsap_ssap;
-			data_m = pr->dsap_ssap_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_TCP_INFO:
-			data = pr->tcp_info;
-			data_m = pr->tcp_info_m;
-			break;
-		case RTL930X_TEMPLATE_FIELD_RANGE_CHK:
-			pr_debug("RTL930X_TEMPLATE_FIELD_RANGE_CHK: not configured\n");
-			break;
-		default:
-			pr_debug("%s: unknown field %d\n", __func__, field_type);
-		}
-
-		/* On the RTL9300, the mask fields are not word aligned! */
-		if (!(i % 2)) {
-			r[5 - i / 2] = data;
-			r[12 - i / 2] |= ((u32)data_m << 8);
-		} else {
-			r[5 - i / 2] |= ((u32)data) << 16;
-			r[12 - i / 2] |= ((u32)data_m) << 24;
-			r[11 - i / 2] |= ((u32)data_m) >> 8;
-		}
-	}
 }
 
 static void otto_pie_930x_write_fixed_fields(u32 r[],  struct pie_rule *pr)
@@ -2691,7 +1830,7 @@ static void otto_pie_930x_write_fixed_fields(u32 r[],  struct pie_rule *pr)
 	r[13] |= pr->cond_and2 ? BIT(12) : 0;
 }
 
-static void otto_pie_930x_write_action(u32 r[],  struct pie_rule *pr)
+static int otto_pie_930x_write_action(u32 r[],  struct pie_rule *pr)
 {
 	/* Either drop or forward */
 	if (pr->drop) {
@@ -2719,174 +1858,24 @@ static void otto_pie_930x_write_action(u32 r[],  struct pie_rule *pr)
 	r[14] |= pr->mir_sel ? BIT(29) : 0;
 	r[14] |= pr->log_sel ? BIT(28) : 0;
 
-	r[14] |= ((u32)(pr->fwd_data & 0x3fff)) << 3;
+	r[14] |= ((u32)(pr->fwd_data & 0x7ff)) << 3;
 	r[15] |= pr->log_octets ? BIT(31) : 0;
-	r[15] |= (u32)(pr->meter_data) << 23;
+	r[15] |= (u32)(pr->meter_data & 0xff) << 23;
 
 	r[15] |= ((u32)(pr->ivid_act) & 0x3) << 21;
 	r[15] |= ((u32)(pr->ivid_data) & 0xfff) << 9;
 	r[16] |= ((u32)(pr->ovid_act) & 0x3) << 30;
-	r[16] |= ((u32)(pr->ovid_data) & 0xfff) << 16;
+	r[16] |= ((u32)(pr->ovid_data) & 0xfff) << 18;
 	r[16] |= (pr->mir_data & 0x3) << 6;
 	r[17] |= ((u32)(pr->tagst_data) & 0xf) << 28;
 	r[17] |= ((u32)(pr->nopri_data) & 0x7) << 25;
 	r[17] |= pr->bypass_ibc_sc ? BIT(16) : 0;
-}
-
-void otto_pie_930x_rule_dump_raw(u32 r[])
-{
-	pr_debug("Raw IACL table entry:\n");
-	pr_debug("r 0 - 7: %08x %08x %08x %08x %08x %08x %08x %08x\n",
-		 r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
-	pr_debug("r 8 - 15: %08x %08x %08x %08x %08x %08x %08x %08x\n",
-		 r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15]);
-	pr_debug("r 16 - 18: %08x %08x %08x\n", r[16], r[17], r[18]);
-	pr_debug("Match  : %08x %08x %08x %08x %08x %08x\n", r[0], r[1], r[2], r[3], r[4], r[5]);
-	pr_debug("Fixed  : %06x\n", r[6] >> 8);
-	pr_debug("Match M: %08x %08x %08x %08x %08x %08x\n",
-		 (r[6] << 24) | (r[7] >> 8), (r[7] << 24) | (r[8] >> 8), (r[8] << 24) | (r[9] >> 8),
-		 (r[9] << 24) | (r[10] >> 8), (r[10] << 24) | (r[11] >> 8),
-		 (r[11] << 24) | (r[12] >> 8));
-	pr_debug("R[13]:   %08x\n", r[13]);
-	pr_debug("Fixed M: %06x\n", ((r[12] << 16) | (r[13] >> 16)) & 0xffffff);
-	pr_debug("Valid / not / and1 / and2 : %1x\n", (r[13] >> 12) & 0xf);
-	pr_debug("r 13-16: %08x %08x %08x %08x\n", r[13], r[14], r[15], r[16]);
-}
-
-static int otto_pie_930x_rule_write(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
-{
-	u32 r[19] = {};
-	int block = idx / PIE_BLOCK_SIZE;
-	int tbl, template, err;
-	u32 t_select;
-
-	if (idx < 0 || idx >= priv->pie->n_blocks * PIE_BLOCK_SIZE || pr->tid > 1)
-		return -EINVAL;
-
-	/* Invalidating a row must not depend on reading its template selector. */
-	if (pr->valid) {
-		err = regmap_read(priv->map, RTL930X_PIE_BLK_TMPLTE_CTRL(block), &t_select);
-		if (err)
-			return err;
-		template = (t_select >> (pr->tid * 4)) & 0xf;
-		if (template >= ARRAY_SIZE(rtl930x_templates))
-			return -EOPNOTSUPP;
-
-		pr_debug("%s: %d, t_select: %08x\n", __func__, idx, t_select);
-		otto_pie_930x_write_fixed_fields(r, pr);
-		otto_pie_930x_write_templated(r, pr, rtl930x_templates[template]);
-		otto_pie_930x_write_action(r, pr);
+	if (pr->phase == PHASE_VACL) {
+		r[17] |= pr->bypass_igr_stp ? BIT(17) : 0;
+		r[17] |= pr->bypass_all ? BIT(18) : 0;	/* the ingress filter of the VLAN */
 	}
 
-	tbl = otto_table_acquire(RTL9300_TBL_IACL);
-	if (tbl < 0)
-		return tbl;
-
-	err = __otto_table_write(tbl, idx, &r);
-	otto_table_release(tbl);
-
-	return err;
-}
-
-/* TC forgets a rule that could not be cleared, so nobody withdraws it later.
- * Keep the whole block disabled until reprobe: a delayed write must not become
- * active when another rule enables lookup.
- */
-static void otto_pie_930x_block_disable(struct otto_dsa_priv *priv, int block)
-{
-	u32 lookup;
-	int err;
-
-	lockdep_assert_held(&priv->pie_mutex);
-
-	priv->pie_failed_blocks |= BIT(block);
-	bitmap_set(priv->pie_use_bm, block * PIE_BLOCK_SIZE, PIE_BLOCK_SIZE);
-	err = regmap_write_bits(priv->map, RTL930X_PIE_BLK_LOOKUP_CTRL, BIT(block), 0);
-	if (!err)
-		err = regmap_read(priv->map, RTL930X_PIE_BLK_LOOKUP_CTRL, &lookup);
-	if (err || (lookup & BIT(block)))
-		dev_crit(priv->dev, "PIE block %d could not be disabled after failed rollback; reset required\n",
-			 block);
-	else
-		dev_err(priv->dev, "PIE block %d disabled after failed rollback; its TC rules are inactive until reprobe\n",
-			block);
-}
-
-static bool otto_pie_930x_templ_has(int t, enum rtl930x_template_field_id field_type)
-{
-	if (t < 0 || t >= ARRAY_SIZE(rtl930x_templates))
-		return false;
-
-	for (int i = 0; i < N_FIXED_FIELDS; i++) {
-		enum rtl930x_template_field_id ft = rtl930x_templates[t][i];
-
-		if (field_type == ft)
-			return true;
-	}
-
-	return false;
-}
-
-/* Verify that a template t holds every field that the rule pr matches
- * Note that this function is SoC specific since the values of e.g. RTL930X_TEMPLATE_FIELD_SIP0
- * depend on the SoC
- */
-static bool otto_pie_930x_verify_template(const struct pie_rule *pr, int t)
-{
-	if (t < 0 || t >= ARRAY_SIZE(rtl930x_templates))
-		return false;
-
-	if (!pr->is_ipv6 && pr->sip_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_SIP0))
-		return false;
-
-	if (!pr->is_ipv6 && pr->dip_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_DIP0))
-		return false;
-
-	if (pr->is_ipv6) {
-		if ((pr->sip6_m.s6_addr32[0] ||
-		     pr->sip6_m.s6_addr32[1] ||
-		     pr->sip6_m.s6_addr32[2] ||
-		     pr->sip6_m.s6_addr32[3]) &&
-		    !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_SIP2))
-			return false;
-		if ((pr->dip6_m.s6_addr32[0] ||
-		     pr->dip6_m.s6_addr32[1] ||
-		     pr->dip6_m.s6_addr32[2] ||
-		     pr->dip6_m.s6_addr32[3]) &&
-		    !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_DIP2))
-			return false;
-	}
-
-	if (ether_addr_to_u64(pr->smac_m) && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_SMAC0))
-		return false;
-
-	if (ether_addr_to_u64(pr->dmac_m) && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_DMAC0))
-		return false;
-
-	if (pr->ethertype_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_ETHERTYPE))
-		return false;
-
-	if (pr->itag_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_VLAN))
-		return false;
-
-	if (pr->sport_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_L4_SPORT))
-		return false;
-
-	if (pr->dport_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_L4_DPORT))
-		return false;
-
-	if (pr->icmp_igmp_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_L4_SPORT))
-		return false;
-
-	if (pr->tos_proto_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_IP_TOS_PROTO))
-		return false;
-
-	if (pr->tcp_info_m && !otto_pie_930x_templ_has(t, RTL930X_TEMPLATE_FIELD_TCP_INFO))
-		return false;
-
-	/* TODO: Check more */
-
-	return true;
+	return 0;
 }
 
 static bool otto_pie_930x_block_reserved(struct otto_dsa_priv *priv, int block)
@@ -2918,36 +1907,10 @@ static void otto_pie_930x_tc_block_status(struct otto_dsa_priv *priv, int block,
 static int otto_pie_930x_rule_template(struct otto_dsa_priv *priv, const struct pie_rule *pr,
 				       int block)
 {
-	if (otto_pie_930x_block_reserved(priv, block) || (priv->pie_failed_blocks & BIT(block)))
+	if (otto_pie_930x_block_reserved(priv, block))
 		return -EBUSY;
 
-	return otto_pie_rule_template(priv, pr, RTL930X_PIE_BLK_TMPLTE_CTRL(block), 2, 4,
-				      otto_pie_930x_verify_template);
-}
-
-/* See otto_pie_838x_rule_install(), but the caller empties the entry after an error */
-static int otto_pie_930x_rule_install(struct otto_dsa_priv *priv, struct pie_rule *pr, int idx)
-{
-	int tid = otto_pie_930x_rule_template(priv, pr, idx / PIE_BLOCK_SIZE);
-	int err;
-
-	if (tid < 0)
-		return tid;
-
-	guard(mutex)(&priv->pie_mutex);
-
-	pr->valid = true;
-	pr->tid = tid;
-	pr->tid_m = 0x1;
-	pr->id = idx;
-
-	err = otto_pie_930x_rule_write(priv, idx, pr);
-	if (!err)
-		err = otto_pie_930x_lookup_enable(priv, idx);
-	if (err)
-		dev_err(priv->dev, "TC rule programming failed: %d\n", err);
-
-	return err;
+	return otto_pie_rule_template(priv, pr, block);
 }
 
 /* Reserve PIE rows RTL930X_PIE_FLOW_FIRST to RTL930X_PIE_FLOW_END, and the
@@ -2989,36 +1952,8 @@ void otto_pie_930x_flow_release(struct otto_dsa_priv *priv)
 	WRITE_ONCE(priv->flow_pie_reserved, false);
 }
 
-/* Delete a range of Packet Inspection Engine rules */
-static int otto_pie_930x_rule_del(struct otto_dsa_priv *priv, int index_from, int index_to)
-{
-	u32 v = (index_from << 1) | (index_to << 12) | BIT(0);
-	int err;
-
-	pr_debug("%s: from %d to %d\n", __func__, index_from, index_to);
-	lockdep_assert_held(&priv->pie_mutex);
-
-	/* Write from-to and execute bit into control register */
-	err = regmap_write(priv->map, RTL930X_PIE_CLR_CTRL, v);
-	if (err)
-		goto out;
-
-	err = regmap_read_poll_timeout(priv->map, RTL930X_PIE_CLR_CTRL, v,
-				       !(v & BIT(0)), 10, 100000);
-
-out:
-	if (err) {
-		/* The command may still be pending: do not reuse any affected ID. */
-		bitmap_set(priv->pie_use_bm, index_from, index_to - index_from + 1);
-		dev_err(priv->dev, "PIE rule deletion failed: %d\n", err);
-	}
-	return err;
-}
-
 static int otto_pie_930x_init(struct otto_dsa_priv *priv)
 {
-	u8 fields[N_FIXED_FIELDS];
-	u32 template_selectors;
 	int err;
 
 	mutex_init(&priv->pie_mutex);
@@ -3034,7 +1969,7 @@ static int otto_pie_930x_init(struct otto_dsa_priv *priv)
 	regmap_write_bits(priv->map, RTL930X_METER_GLB_CTRL, 1, 1);
 
 	/* Delete all present rules, block size is 128 on all SoC families */
-	err = otto_pie_930x_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
+	err = otto_pie_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
 	if (err)
 		return err;
 
@@ -3048,34 +1983,16 @@ static int otto_pie_930x_init(struct otto_dsa_priv *priv)
 			return err;
 	}
 
-	/* Enable predefined templates 0, 1 for first quarter of all blocks */
-	template_selectors = 0 | (1 << 4);
-	for (int i = 0; i < priv->pie->n_blocks / 4; i++)
-		regmap_write(priv->map, RTL930X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
+	err = otto_pie_block_templates_init(priv);
+	if (err)
+		return err;
 
-	/* Enable predefined templates 2, 3 for second quarter of all blocks */
-	template_selectors = 2 | (3 << 4);
-	for (int i = priv->pie->n_blocks / 4; i < priv->pie->n_blocks / 2; i++)
-		regmap_write(priv->map, RTL930X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	/* Enable predefined templates 0, 1 for third half of all blocks */
-	template_selectors = 0 | (1 << 4);
-	for (int i = priv->pie->n_blocks / 2; i < priv->pie->n_blocks * 3 / 4; i++)
-		regmap_write(priv->map, RTL930X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	/* Enable predefined templates 2, 3 for fourth quater of all blocks */
-	template_selectors = 2 | (3 << 4);
-	for (int i = priv->pie->n_blocks * 3 / 4; i < priv->pie->n_blocks; i++)
-		regmap_write(priv->map, RTL930X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	for (int i = 0; i < N_FIXED_FIELDS; i++)
-		fields[i] = rtl930x_templates[PIE_USER_TEMPLATE][i];
 	err = otto_pie_user_template_write(priv, RTL930X_PIE_TMPLTE_CTRL(PIE_USER_TEMPLATE),
-					   fields);
+					   rtl930x_user_template);
 	if (!err)
 		err = otto_pie_user_template_check(priv,
 						   RTL930X_PIE_TMPLTE_CTRL(PIE_USER_TEMPLATE),
-						   fields);
+						   rtl930x_user_template);
 	if (!err)
 		err = otto_pie_930x_setup_sip_selectors(priv);
 	if (err) {
@@ -3089,311 +2006,84 @@ static int otto_pie_930x_init(struct otto_dsa_priv *priv)
 	 * hold templates 0/1, 2/4 and 3/5. Templates 3 and 5 share a block, so
 	 * that rows for an IPv6 destination and an IPv6 source can be joined.
 	 */
-	err = regmap_write(priv->map, RTL930X_PIE_BLK_TMPLTE_CTRL(1), 2 | (4 << 4));
+	err = otto_pie_block_templates_write(priv, 1, (const u8[]){ 2, 4 });
 	if (!err)
-		err = regmap_write(priv->map, RTL930X_PIE_BLK_TMPLTE_CTRL(2),
-				   3 | (PIE_USER_TEMPLATE << 4));
+		err = otto_pie_block_templates_write(priv, 2, (const u8[]){ 3, PIE_USER_TEMPLATE });
 	if (err)
 		dev_err(priv->dev, "PIE templates for blocks 1 and 2 not selected (%d)\n", err);
 
 	return 0;
 }
 
+static const u8 rtl930x_block_templates[][2] = {
+	[0 ... 3] = { 0, 1 },
+	[4 ... 7] = { 2, 3 },
+	[8 ... 11] = { 0, 1 },
+	[12 ... 15] = { 2, 3 },
+};
+
 const struct otto_pie_cfg otto_pie_930x_cfg = {
 	.cls_flower = true,
 	.flow_first = RTL930X_PIE_FLOW_FIRST,
 	.group_blocks = 8,
-	.n_blocks = 16,
+	.n_blocks = ARRAY_SIZE(rtl930x_block_templates),
 	.rule_id_is_log_counter = true,
 	.tc_blocks = 8,
+	.templates = rtl930x_templates[0],
+	.n_fields = ARRAY_SIZE(rtl930x_templates[0]),
+	.icmp_in_sport = true,
+	.blk_tmplte_ctrl = RTL930X_PIE_BLK_TMPLTE_CTRL(0),
+	.block_templates = rtl930x_block_templates[0],
+	.block_n_templates = ARRAY_SIZE(rtl930x_block_templates[0]),
+	.tmplte_bits = 4,
+	.table = RTL9300_TBL_IACL,
+	.entry_words = 19,
+	.data_bit = 416,
+	.mask_bit = 200,
+	.blk_lookup_ctrl = RTL930X_PIE_BLK_LOOKUP_CTRL,
+	.clr_ctrl = RTL930X_PIE_CLR_CTRL,
+	.clr_to_shift = 12,
 
-	.block_disable = otto_pie_930x_block_disable,
 	.init = otto_pie_930x_init,
-	.rule_install = otto_pie_930x_rule_install,
 	.rule_template = otto_pie_930x_rule_template,
-	.rule_write = otto_pie_930x_rule_write,
+	.write_action = otto_pie_930x_write_action,
+	.write_fixed_fields = otto_pie_930x_write_fixed_fields,
 	.tc_block_status = otto_pie_930x_tc_block_status,
 };
 
 /* RTL931X */
 
-/* Definition of the RTL931X-specific template field IDs as used in the PIE */
-enum rtl931x_template_field_id {
-	RTL931X_TEMPLATE_FIELD_SPM0 = 1,
-	RTL931X_TEMPLATE_FIELD_SPM1 = 2,
-	RTL931X_TEMPLATE_FIELD_SPM2 = 3,
-	RTL931X_TEMPLATE_FIELD_SPM3 = 4,
-	RTL931X_TEMPLATE_FIELD_DMAC0 = 9,
-	RTL931X_TEMPLATE_FIELD_DMAC1 = 10,
-	RTL931X_TEMPLATE_FIELD_DMAC2 = 11,
-	RTL931X_TEMPLATE_FIELD_SMAC0 = 12,
-	RTL931X_TEMPLATE_FIELD_SMAC1 = 13,
-	RTL931X_TEMPLATE_FIELD_SMAC2 = 14,
-	RTL931X_TEMPLATE_FIELD_ETHERTYPE = 15,
-	RTL931X_TEMPLATE_FIELD_OTAG = 16,
-	RTL931X_TEMPLATE_FIELD_ITAG = 17,
-	RTL931X_TEMPLATE_FIELD_SIP0 = 18,
-	RTL931X_TEMPLATE_FIELD_SIP1 = 19,
-	RTL931X_TEMPLATE_FIELD_DIP0 = 20,
-	RTL931X_TEMPLATE_FIELD_DIP1 = 21,
-	RTL931X_TEMPLATE_FIELD_IP_TOS_PROTO = 22,
-	RTL931X_TEMPLATE_FIELD_L4_SPORT = 23,
-	RTL931X_TEMPLATE_FIELD_L4_DPORT = 24,
-	RTL931X_TEMPLATE_FIELD_L34_HEADER = 25,
-	RTL931X_TEMPLATE_FIELD_TCP_INFO = 26,
-	RTL931X_TEMPLATE_FIELD_SIP2 = 34,
-	RTL931X_TEMPLATE_FIELD_SIP3 = 35,
-	RTL931X_TEMPLATE_FIELD_SIP4 = 36,
-	RTL931X_TEMPLATE_FIELD_SIP5 = 37,
-	RTL931X_TEMPLATE_FIELD_SIP6 = 38,
-	RTL931X_TEMPLATE_FIELD_SIP7 = 39,
-	RTL931X_TEMPLATE_FIELD_DIP2 = 42,
-	RTL931X_TEMPLATE_FIELD_DIP3 = 43,
-	RTL931X_TEMPLATE_FIELD_DIP4 = 44,
-	RTL931X_TEMPLATE_FIELD_DIP5 = 45,
-	RTL931X_TEMPLATE_FIELD_DIP6 = 46,
-	RTL931X_TEMPLATE_FIELD_DIP7 = 47,
-	RTL931X_TEMPLATE_FIELD_FLOW_LABEL = 49,
-	RTL931X_TEMPLATE_FIELD_DSAP_SSAP = 50,
-	RTL931X_TEMPLATE_FIELD_FWD_VID = 52,
-	RTL931X_TEMPLATE_FIELD_RANGE_CHK = 53,
-	RTL931X_TEMPLATE_FIELD_SLP = 55,
-	RTL931X_TEMPLATE_FIELD_DLP = 56,
-	RTL931X_TEMPLATE_FIELD_META_DATA = 57,
-	RTL931X_TEMPLATE_FIELD_FIRST_MPLS1 = 60,
-	RTL931X_TEMPLATE_FIELD_FIRST_MPLS2 = 61,
-	RTL931X_TEMPLATE_FIELD_DPM3 = 8,
-};
-
-/* The meaning of RTL931X_TEMPLATE_FIELD_VLAN depends on phase and the configuration in
- * RTL931X_PIE_CTRL. We use always the same definition and map to the inner VLAN tag:
+/* The templates predefined in the SoC. Their VLAN field can be another tag, depending on
+ * RTL931X_PIE_CTRL: we use the inner one.
  */
-#define RTL931X_TEMPLATE_FIELD_VLAN RTL931X_TEMPLATE_FIELD_ITAG
-
-/* Number of fixed templates predefined in the RTL9300 SoC */
-#define RTL931X_N_FIXED_TEMPLATES 5
-/* RTL931x specific predefined templates */
-static enum rtl931x_template_field_id rtl931x_fixed_templates[RTL931X_N_FIXED_TEMPLATES][N_FIXED_FIELDS_RTL931X] = {
+static const u8 rtl931x_fixed_templates[][N_FIXED_FIELDS_RTL931X] = {
 	{
-		RTL931X_TEMPLATE_FIELD_DMAC0, RTL931X_TEMPLATE_FIELD_DMAC1, RTL931X_TEMPLATE_FIELD_DMAC2,
-		RTL931X_TEMPLATE_FIELD_SMAC0, RTL931X_TEMPLATE_FIELD_SMAC1, RTL931X_TEMPLATE_FIELD_SMAC2,
-		RTL931X_TEMPLATE_FIELD_VLAN, RTL931X_TEMPLATE_FIELD_IP_TOS_PROTO, RTL931X_TEMPLATE_FIELD_DSAP_SSAP,
-		RTL931X_TEMPLATE_FIELD_ETHERTYPE, RTL931X_TEMPLATE_FIELD_SPM0, RTL931X_TEMPLATE_FIELD_SPM1,
-		RTL931X_TEMPLATE_FIELD_SPM2, RTL931X_TEMPLATE_FIELD_SPM3
+		PIE_FIELD_DMAC0, PIE_FIELD_DMAC1, PIE_FIELD_DMAC2, PIE_FIELD_SMAC0,
+		PIE_FIELD_SMAC1, PIE_FIELD_SMAC2, PIE_FIELD_ITAG, PIE_FIELD_IP_TOS_PROTO,
+		PIE_FIELD_DSAP_SSAP, PIE_FIELD_ETHERTYPE, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
+		PIE_FIELD_SPM2, PIE_FIELD_SPM3,
 	}, {
-		RTL931X_TEMPLATE_FIELD_SIP0, RTL931X_TEMPLATE_FIELD_SIP1, RTL931X_TEMPLATE_FIELD_DIP0,
-		RTL931X_TEMPLATE_FIELD_DIP1, RTL931X_TEMPLATE_FIELD_IP_TOS_PROTO, RTL931X_TEMPLATE_FIELD_TCP_INFO,
-		RTL931X_TEMPLATE_FIELD_L4_SPORT, RTL931X_TEMPLATE_FIELD_L4_DPORT, RTL931X_TEMPLATE_FIELD_VLAN,
-		RTL931X_TEMPLATE_FIELD_RANGE_CHK, RTL931X_TEMPLATE_FIELD_SPM0, RTL931X_TEMPLATE_FIELD_SPM1,
-		RTL931X_TEMPLATE_FIELD_SPM2, RTL931X_TEMPLATE_FIELD_SPM3
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_DIP0, PIE_FIELD_DIP1,
+		PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_TCP_INFO, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT,
+		PIE_FIELD_ITAG, PIE_FIELD_RANGE_CHK, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
+		PIE_FIELD_SPM2, PIE_FIELD_SPM3,
 	}, {
-		RTL931X_TEMPLATE_FIELD_DMAC0, RTL931X_TEMPLATE_FIELD_DMAC1, RTL931X_TEMPLATE_FIELD_DMAC2,
-		RTL931X_TEMPLATE_FIELD_VLAN, RTL931X_TEMPLATE_FIELD_ETHERTYPE, RTL931X_TEMPLATE_FIELD_IP_TOS_PROTO,
-		RTL931X_TEMPLATE_FIELD_SIP0, RTL931X_TEMPLATE_FIELD_SIP1, RTL931X_TEMPLATE_FIELD_DIP0,
-		RTL931X_TEMPLATE_FIELD_DIP1, RTL931X_TEMPLATE_FIELD_L4_SPORT, RTL931X_TEMPLATE_FIELD_L4_DPORT,
-		RTL931X_TEMPLATE_FIELD_META_DATA, RTL931X_TEMPLATE_FIELD_SLP
+		PIE_FIELD_DMAC0, PIE_FIELD_DMAC1, PIE_FIELD_DMAC2, PIE_FIELD_ITAG,
+		PIE_FIELD_ETHERTYPE, PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_SIP0, PIE_FIELD_SIP1,
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT,
+		PIE_FIELD_META_DATA, PIE_FIELD_SLP,
 	}, {
-		RTL931X_TEMPLATE_FIELD_DIP0, RTL931X_TEMPLATE_FIELD_DIP1, RTL931X_TEMPLATE_FIELD_DIP2,
-		RTL931X_TEMPLATE_FIELD_DIP3, RTL931X_TEMPLATE_FIELD_DIP4, RTL931X_TEMPLATE_FIELD_DIP5,
-		RTL931X_TEMPLATE_FIELD_DIP6, RTL931X_TEMPLATE_FIELD_DIP7, RTL931X_TEMPLATE_FIELD_IP_TOS_PROTO,
-		RTL931X_TEMPLATE_FIELD_TCP_INFO, RTL931X_TEMPLATE_FIELD_L4_SPORT, RTL931X_TEMPLATE_FIELD_L4_DPORT,
-		RTL931X_TEMPLATE_FIELD_RANGE_CHK, RTL931X_TEMPLATE_FIELD_SLP
+		PIE_FIELD_DIP0, PIE_FIELD_DIP1, PIE_FIELD_DIP2, PIE_FIELD_DIP3,
+		PIE_FIELD_DIP4, PIE_FIELD_DIP5, PIE_FIELD_DIP6, PIE_FIELD_DIP7,
+		PIE_FIELD_IP_TOS_PROTO, PIE_FIELD_TCP_INFO, PIE_FIELD_L4_SPORT, PIE_FIELD_L4_DPORT,
+		PIE_FIELD_RANGE_CHK, PIE_FIELD_SLP,
 	}, {
-		RTL931X_TEMPLATE_FIELD_SIP0, RTL931X_TEMPLATE_FIELD_SIP1, RTL931X_TEMPLATE_FIELD_SIP2,
-		RTL931X_TEMPLATE_FIELD_SIP3, RTL931X_TEMPLATE_FIELD_SIP4, RTL931X_TEMPLATE_FIELD_SIP5,
-		RTL931X_TEMPLATE_FIELD_SIP6, RTL931X_TEMPLATE_FIELD_SIP7, RTL931X_TEMPLATE_FIELD_META_DATA,
-		RTL931X_TEMPLATE_FIELD_VLAN, RTL931X_TEMPLATE_FIELD_SPM0, RTL931X_TEMPLATE_FIELD_SPM1,
-		RTL931X_TEMPLATE_FIELD_SPM2, RTL931X_TEMPLATE_FIELD_SPM3
+		PIE_FIELD_SIP0, PIE_FIELD_SIP1, PIE_FIELD_SIP2, PIE_FIELD_SIP3,
+		PIE_FIELD_SIP4, PIE_FIELD_SIP5, PIE_FIELD_SIP6, PIE_FIELD_SIP7,
+		PIE_FIELD_META_DATA, PIE_FIELD_ITAG, PIE_FIELD_SPM0, PIE_FIELD_SPM1,
+		PIE_FIELD_SPM2, PIE_FIELD_SPM3,
 	},
 };
-
-static void otto_pie_931x_lookup_enable(struct otto_dsa_priv *priv, int index)
-{
-	int block = index / PIE_BLOCK_SIZE;
-
-	regmap_write_bits(priv->map, RTL931X_PIE_BLK_LOOKUP_CTRL, BIT(block), BIT(block));
-}
-
-/* Fills the data in the intermediate representation in the pie_rule structure
- * into a data field for a given template field field_type
- * TODO: This function looks very similar to the function of the rtl9300, but
- * since it uses the physical template_field_id, which are different for each
- * SoC and there are other field types, it is actually not. If we would also use
- * an intermediate representation for a field type, we would could have one
- * pie_data_fill function for all SoCs, provided we have also for each SoC a
- * function to map between physical and intermediate field type
- */
-static int otto_pie_931x_data_fill(enum rtl931x_template_field_id field_type, struct pie_rule *pr, u16 *data, u16 *data_m)
-{
-	int word;
-
-	*data = *data_m = 0;
-
-	switch (field_type) {
-	case RTL931X_TEMPLATE_FIELD_SPM0:
-		*data = pr->spm;
-		*data_m = pr->spm_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_SPM1:
-		*data = pr->spm >> 16;
-		*data_m = pr->spm_m >> 16;
-		break;
-	case RTL931X_TEMPLATE_FIELD_OTAG:
-		*data = pr->otag;
-		*data_m = pr->otag_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_SMAC0:
-		*data = pr->smac[4];
-		*data = (*data << 8) | pr->smac[5];
-		*data_m = pr->smac_m[4];
-		*data_m = (*data_m << 8) | pr->smac_m[5];
-		break;
-	case RTL931X_TEMPLATE_FIELD_SMAC1:
-		*data = pr->smac[2];
-		*data = (*data << 8) | pr->smac[3];
-		*data_m = pr->smac_m[2];
-		*data_m = (*data_m << 8) | pr->smac_m[3];
-		break;
-	case RTL931X_TEMPLATE_FIELD_SMAC2:
-		*data = pr->smac[0];
-		*data = (*data << 8) | pr->smac[1];
-		*data_m = pr->smac_m[0];
-		*data_m = (*data_m << 8) | pr->smac_m[1];
-		break;
-	case RTL931X_TEMPLATE_FIELD_DMAC0:
-		*data = pr->dmac[4];
-		*data = (*data << 8) | pr->dmac[5];
-		*data_m = pr->dmac_m[4];
-		*data_m = (*data_m << 8) | pr->dmac_m[5];
-		break;
-	case RTL931X_TEMPLATE_FIELD_DMAC1:
-		*data = pr->dmac[2];
-		*data = (*data << 8) | pr->dmac[3];
-		*data_m = pr->dmac_m[2];
-		*data_m = (*data_m << 8) | pr->dmac_m[3];
-		break;
-	case RTL931X_TEMPLATE_FIELD_DMAC2:
-		*data = pr->dmac[0];
-		*data = (*data << 8) | pr->dmac[1];
-		*data_m = pr->dmac_m[0];
-		*data_m = (*data_m << 8) | pr->dmac_m[1];
-		break;
-	case RTL931X_TEMPLATE_FIELD_ETHERTYPE:
-		*data = pr->ethertype;
-		*data_m = pr->ethertype_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_ITAG:
-		*data = pr->itag;
-		*data_m = pr->itag_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_SIP0:
-		if (pr->is_ipv6) {
-			*data = ntohs(pr->sip6.s6_addr16[7]);
-			*data_m = ntohs(pr->sip6_m.s6_addr16[7]);
-		} else {
-			*data = pr->sip;
-			*data_m = pr->sip_m;
-		}
-		break;
-	case RTL931X_TEMPLATE_FIELD_SIP1:
-		if (pr->is_ipv6) {
-			*data = ntohs(pr->sip6.s6_addr16[6]);
-			*data_m = ntohs(pr->sip6_m.s6_addr16[6]);
-		} else {
-			*data = pr->sip >> 16;
-			*data_m = pr->sip_m >> 16;
-		}
-		break;
-	case RTL931X_TEMPLATE_FIELD_SIP2:
-	case RTL931X_TEMPLATE_FIELD_SIP3:
-	case RTL931X_TEMPLATE_FIELD_SIP4:
-	case RTL931X_TEMPLATE_FIELD_SIP5:
-	case RTL931X_TEMPLATE_FIELD_SIP6:
-	case RTL931X_TEMPLATE_FIELD_SIP7:
-		word = 5 - (field_type - RTL931X_TEMPLATE_FIELD_SIP2);
-		*data = ntohs(pr->sip6.s6_addr16[word]);
-		*data_m = ntohs(pr->sip6_m.s6_addr16[word]);
-		break;
-	case RTL931X_TEMPLATE_FIELD_DIP0:
-		if (pr->is_ipv6) {
-			*data = ntohs(pr->dip6.s6_addr16[7]);
-			*data_m = ntohs(pr->dip6_m.s6_addr16[7]);
-		} else {
-			*data = pr->dip;
-			*data_m = pr->dip_m;
-		}
-		break;
-	case RTL931X_TEMPLATE_FIELD_DIP1:
-		if (pr->is_ipv6) {
-			*data = ntohs(pr->dip6.s6_addr16[6]);
-			*data_m = ntohs(pr->dip6_m.s6_addr16[6]);
-		} else {
-			*data = pr->dip >> 16;
-			*data_m = pr->dip_m >> 16;
-		}
-		break;
-	case RTL931X_TEMPLATE_FIELD_DIP2:
-	case RTL931X_TEMPLATE_FIELD_DIP3:
-	case RTL931X_TEMPLATE_FIELD_DIP4:
-	case RTL931X_TEMPLATE_FIELD_DIP5:
-	case RTL931X_TEMPLATE_FIELD_DIP6:
-	case RTL931X_TEMPLATE_FIELD_DIP7:
-		word = 5 - (field_type - RTL931X_TEMPLATE_FIELD_DIP2);
-		*data = ntohs(pr->dip6.s6_addr16[word]);
-		*data_m = ntohs(pr->dip6_m.s6_addr16[word]);
-		break;
-	case RTL931X_TEMPLATE_FIELD_IP_TOS_PROTO:
-		*data = pr->tos_proto;
-		*data_m = pr->tos_proto_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_L4_SPORT:
-		/* Also the ICMP field of the RTL931x; an ICMP rule has no ports */
-		*data = pr->icmp_igmp_m ? pr->icmp_igmp : pr->sport;
-		*data_m = pr->icmp_igmp_m ? pr->icmp_igmp_m : pr->sport_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_L4_DPORT:
-		*data = pr->dport;
-		*data_m = pr->dport_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_DSAP_SSAP:
-		*data = pr->dsap_ssap;
-		*data_m = pr->dsap_ssap_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_TCP_INFO:
-		*data = pr->tcp_info;
-		*data_m = pr->tcp_info_m;
-		break;
-	case RTL931X_TEMPLATE_FIELD_RANGE_CHK:
-		pr_debug("RTL931X_TEMPLATE_FIELD_RANGE_CHK: not configured\n");
-		break;
-	default:
-		pr_debug("%s: unknown field %d\n", __func__, field_type);
-		return -1;
-	}
-
-	return 0;
-}
-
-/* The entry is a 704-bit vector, held in r[] from its most significant word down */
-static void otto_pie_931x_set_u16(u32 r[], unsigned int bit, u16 val)
-{
-	r[RTL931X_PIE_ENTRY_WORDS - 1 - bit / 32] |= (u32)val << (bit % 32);
-}
-
-/* Fills in the templated match fields of the entry from the pie_rule. The RTL931X has 14 of
- * them, two more than the other SoCs: field i takes bits 480 + 16 * i of the entry, and its
- * mask bits 240 + 16 * i.
- */
-static void otto_pie_931x_write_templated(u32 r[], struct pie_rule *pr, enum rtl931x_template_field_id t[])
-{
-	for (int i = 0; i < N_FIXED_FIELDS_RTL931X; i++) {
-		u16 data, data_m;
-
-		otto_pie_931x_data_fill(t[i], pr, &data, &data_m);
-		otto_pie_931x_set_u16(r, 480 + 16 * i, data);
-		otto_pie_931x_set_u16(r, 240 + 16 * i, data_m);
-	}
-}
 
 static void otto_pie_931x_write_fixed_fields(u32 r[],  struct pie_rule *pr)
 {
@@ -3435,7 +2125,7 @@ static void otto_pie_931x_write_fixed_fields(u32 r[],  struct pie_rule *pr)
 	r[15] |= pr->cond_and2 ? BIT(28) : 0;
 }
 
-static void otto_pie_931x_write_action(u32 r[],  struct pie_rule *pr)
+static int otto_pie_931x_write_action(u32 r[],  struct pie_rule *pr)
 {
 	/* Either drop or forward */
 	if (pr->drop) {
@@ -3458,128 +2148,28 @@ static void otto_pie_931x_write_action(u32 r[],  struct pie_rule *pr)
 	r[15] |= pr->mir_sel ? BIT(15) : 0;
 	r[15] |= pr->log_sel ? BIT(26) : 0;
 
-	r[16] |= ((u32)(pr->fwd_data & 0xfff)) << 9;
-	r[15] |= (u32)(pr->meter_data) >> 2;
-	r[16] |= (((u32)(pr->meter_data) >> 7) & 0x3) << 29;
+	r[15] |= (pr->meter_data >> 2) & 0x7f;
+	r[16] |= (u32)(pr->meter_data & 0x3) << 30;
+	r[16] |= (pr->mir_data & 0x3) << 3;
+	r[16] |= (pr->ivid_act & 0x3) << 1;
+	r[16] |= (pr->ivid_data >> 11) & 0x1;
+	r[17] |= (u32)(pr->ivid_data & 0x7ff) << 21;
+	r[17] |= (u32)(pr->ovid_act & 0x3) << 14;
+	r[17] |= (u32)(pr->ovid_data & 0xfff) << 2;
+	r[19] |= (u32)(pr->tagst_data & 0xf) << 27;
+	r[19] |= (u32)(pr->nopri_data & 0x7) << 24;
 
-	r[16] |= ((u32)(pr->ivid_act & 0x3)) << 21;
-	r[15] |= ((u32)(pr->ivid_data & 0xfff)) << 9;
-	r[16] |= ((u32)(pr->ovid_act & 0x3)) << 30;
-	r[16] |= ((u32)(pr->ovid_data & 0xfff)) << 16;
-	r[16] |= ((u32)(pr->mir_data & 0x3)) << 6;
-	r[17] |= ((u32)(pr->tagst_data & 0xf)) << 28;
-	r[17] |= ((u32)(pr->nopri_data & 0x7)) << 25;
-	r[17] |= pr->bypass_ibc_sc ? BIT(16) : 0;
-}
-
-static void otto_pie_931x_rule_dump_raw(u32 r[])
-{
-	pr_debug("Raw IACL table entry:\n");
-	pr_debug("r 0 - 7: %08x %08x %08x %08x %08x %08x %08x %08x\n",
-		 r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]);
-	pr_debug("r 8 - 15: %08x %08x %08x %08x %08x %08x %08x %08x\n",
-		 r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15]);
-	pr_debug("r 16 - 21: %08x %08x %08x %08x %08x %08x\n",
-		 r[16], r[17], r[18], r[19], r[20], r[21]);
-	pr_debug("Fixed  : %04x\n", r[7] >> 16);
-	pr_debug("Fixed M: %04x\n", r[14] & 0xffff);
-	pr_debug("Valid / not / and1 / and2 : %1x\n", r[15] >> 28);
-}
-
-static int otto_pie_931x_rule_write(struct otto_dsa_priv *priv, int idx, struct pie_rule *pr)
-{
-	int tbl = otto_table_acquire(RTL9310_TBL_IACL);
-	u32 r[RTL931X_PIE_ENTRY_WORDS];
-	int block = idx / PIE_BLOCK_SIZE;
-	u32 t_select;
-
-	regmap_read(priv->map, RTL931X_PIE_BLK_TMPLTE_CTRL(block), &t_select);
-
-	pr_debug("%s: %d, t_select: %08x\n", __func__, idx, t_select);
-
-	for (int i = 0; i < RTL931X_PIE_ENTRY_WORDS; i++)
-		r[i] = 0;
-
-	if (!pr->valid) {
-		__otto_table_write(tbl, idx, &r);
-		otto_table_release(tbl);
-		return 0;
+	if (pr->phase == PHASE_VACL) {
+		r[16] |= (u32)(pr->fwd_data & 0x7fff) << 6;
+		r[20] |= pr->bypass_ibc_sc ? BIT(29) : 0;
+		r[20] |= pr->bypass_igr_stp ? BIT(30) : 0;
+		r[20] |= pr->bypass_all ? BIT(31) : 0;	/* the ingress filter of the VLAN */
+	} else {
+		r[16] |= (u32)(pr->fwd_data & 0xfff) << 9;
+		r[20] |= pr->bypass_ibc_sc ? BIT(31) : 0;
 	}
-	otto_pie_931x_write_fixed_fields(r, pr);
-
-	pr_debug("%s: template %d\n", __func__, (t_select >> (pr->tid * 4)) & 0xf);
-	otto_pie_931x_write_templated(r, pr, rtl931x_fixed_templates[(t_select >> (pr->tid * 4)) & 0xf]);
-
-	otto_pie_931x_write_action(r, pr);
-
-	otto_pie_931x_rule_dump_raw(r);
-
-	__otto_table_write(tbl, idx, &r);
-	otto_table_release(tbl);
 
 	return 0;
-}
-
-static bool otto_pie_931x_templ_has(int t, enum rtl931x_template_field_id field_type)
-{
-	for (int i = 0; i < N_FIXED_FIELDS_RTL931X; i++) {
-		enum rtl931x_template_field_id ft = rtl931x_fixed_templates[t][i];
-
-		if (field_type == ft)
-			return true;
-	}
-
-	return false;
-}
-
-/* Verify that the rule pr is compatible with a given template t in block
- * Note that this function is SoC specific since the values of e.g. RTL931X_TEMPLATE_FIELD_SIP0
- * depend on the SoC
- */
-static bool otto_pie_931x_verify_template(const struct pie_rule *pr, int t)
-{
-	if (!pr->is_ipv6 && pr->sip_m && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_SIP0))
-		return false;
-
-	if (!pr->is_ipv6 && pr->dip_m && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_DIP0))
-		return false;
-
-	if (pr->is_ipv6) {
-		if ((pr->sip6_m.s6_addr32[0] ||
-		     pr->sip6_m.s6_addr32[1] ||
-		     pr->sip6_m.s6_addr32[2] ||
-		     pr->sip6_m.s6_addr32[3]) &&
-		    !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_SIP2))
-			return false;
-		if ((pr->dip6_m.s6_addr32[0] ||
-		     pr->dip6_m.s6_addr32[1] ||
-		     pr->dip6_m.s6_addr32[2] ||
-		     pr->dip6_m.s6_addr32[3]) &&
-		    !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_DIP2))
-			return false;
-	}
-
-	if (ether_addr_to_u64(pr->smac_m) && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_SMAC0))
-		return false;
-
-	if (ether_addr_to_u64(pr->dmac_m) && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_DMAC0))
-		return false;
-
-	if (pr->itag_m && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_VLAN))
-		return false;
-
-	if (pr->sport_m && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_L4_SPORT))
-		return false;
-
-	if (pr->dport_m && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_L4_DPORT))
-		return false;
-
-	if (pr->icmp_igmp_m && !otto_pie_931x_templ_has(t, RTL931X_TEMPLATE_FIELD_L4_SPORT))
-		return false;
-
-	/* TODO: Check more */
-
-	return true;
 }
 
 static int otto_pie_931x_rule_template(struct otto_dsa_priv *priv, const struct pie_rule *pr,
@@ -3589,60 +2179,11 @@ static int otto_pie_931x_rule_template(struct otto_dsa_priv *priv, const struct 
 	if (pr->icmp_igmp_m && pr->spn_m)
 		return -EOPNOTSUPP;
 
-	return otto_pie_rule_template(priv, pr, RTL931X_PIE_BLK_TMPLTE_CTRL(block), 2, 4,
-				      otto_pie_931x_verify_template);
-}
-
-/* See otto_pie_930x_rule_install() */
-static int otto_pie_931x_rule_install(struct otto_dsa_priv *priv, struct pie_rule *pr, int idx)
-{
-	int tid = otto_pie_931x_rule_template(priv, pr, idx / PIE_BLOCK_SIZE);
-
-	if (tid < 0)
-		return tid;
-
-	guard(mutex)(&priv->pie_mutex);
-
-	pr->valid = true;
-	pr->tid = tid;
-	pr->tid_m = 0x1;
-	pr->id = idx;
-
-	otto_pie_931x_lookup_enable(priv, idx);
-
-	return otto_pie_931x_rule_write(priv, idx, pr);
-}
-
-/* Delete a range of Packet Inspection Engine rules */
-static int otto_pie_931x_rule_del(struct otto_dsa_priv *priv, int index_from, int index_to)
-{
-	u32 v = (index_from << 1) | (index_to << 13) | BIT(0);
-	int err;
-
-	pr_debug("%s: from %d to %d\n", __func__, index_from, index_to);
-	lockdep_assert_held(&priv->pie_mutex);
-
-	/* Write from-to and execute bit into control register */
-	err = regmap_write(priv->map, RTL931X_PIE_CLR_CTRL, v);
-	if (err)
-		goto out;
-
-	err = regmap_read_poll_timeout(priv->map, RTL931X_PIE_CLR_CTRL, v,
-				       !(v & BIT(0)), 10, 100000);
-
-out:
-	if (err) {
-		/* The command may still be pending: do not reuse any affected ID. */
-		bitmap_set(priv->pie_use_bm, index_from, index_to - index_from + 1);
-		dev_err(priv->dev, "PIE rule deletion failed: %d\n", err);
-	}
-
-	return err;
+	return otto_pie_rule_template(priv, pr, block);
 }
 
 static int otto_pie_931x_init(struct otto_dsa_priv *priv)
 {
-	u32 template_selectors;
 	int err;
 
 	mutex_init(&priv->pie_mutex);
@@ -3658,7 +2199,7 @@ static int otto_pie_931x_init(struct otto_dsa_priv *priv)
 	regmap_write_bits(priv->map, RTL931X_METER_GLB_CTRL, 1, 1);
 
 	/* Delete all present rules, block size is 128 on all SoC families */
-	err = otto_pie_931x_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
+	err = otto_pie_rule_del(priv, 0, priv->pie->n_blocks * PIE_BLOCK_SIZE - 1);
 	if (err)
 		return err;
 
@@ -3677,36 +2218,37 @@ static int otto_pie_931x_init(struct otto_dsa_priv *priv)
 			regmap_write_bits(priv->map, r, 0x7 << pos, 1 << pos);
 	}
 
-	/* Enable predefined templates 0, 1 for first quarter of all blocks */
-	template_selectors = 0 | (1 << 4);
-	for (int i = 0; i < priv->pie->n_blocks / 4; i++)
-		regmap_write(priv->map, RTL931X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	/* Enable predefined templates 2, 3 for second quarter of all blocks */
-	template_selectors = 2 | (3 << 4);
-	for (int i = priv->pie->n_blocks / 4; i < priv->pie->n_blocks / 2; i++)
-		regmap_write(priv->map, RTL931X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	/* Enable predefined templates 0, 1 for third quater of all blocks */
-	template_selectors = 0 | (1 << 4);
-	for (int i = priv->pie->n_blocks / 2; i < priv->pie->n_blocks * 3 / 4; i++)
-		regmap_write(priv->map, RTL931X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	/* Enable predefined templates 2, 3 for fourth quater of all blocks */
-	template_selectors = 2 | (3 << 4);
-	for (int i = priv->pie->n_blocks * 3 / 4; i < priv->pie->n_blocks; i++)
-		regmap_write(priv->map, RTL931X_PIE_BLK_TMPLTE_CTRL(i), template_selectors);
-
-	return 0;
+	return otto_pie_block_templates_init(priv);
 }
+
+static const u8 rtl931x_block_templates[][2] = {
+	[0 ... 3] = { 0, 1 },
+	[4 ... 7] = { 2, 3 },
+	[8 ... 11] = { 0, 1 },
+	[12 ... 15] = { 2, 3 },
+};
 
 const struct otto_pie_cfg otto_pie_931x_cfg = {
 	.group_blocks = 1,
-	.n_blocks = 16,
+	.n_blocks = ARRAY_SIZE(rtl931x_block_templates),
 	.tc_blocks = 8,
+	.templates = rtl931x_fixed_templates[0],
+	.n_fields = ARRAY_SIZE(rtl931x_fixed_templates[0]),
+	.icmp_in_sport = true,
+	.blk_tmplte_ctrl = RTL931X_PIE_BLK_TMPLTE_CTRL(0),
+	.block_templates = rtl931x_block_templates[0],
+	.block_n_templates = ARRAY_SIZE(rtl931x_block_templates[0]),
+	.tmplte_bits = 4,
+	.table = RTL9310_TBL_IACL,
+	.entry_words = PIE_ENTRY_WORDS,
+	.data_bit = 480,
+	.mask_bit = 240,
+	.blk_lookup_ctrl = RTL931X_PIE_BLK_LOOKUP_CTRL,
+	.clr_ctrl = RTL931X_PIE_CLR_CTRL,
+	.clr_to_shift = 13,
 
 	.init = otto_pie_931x_init,
-	.rule_install = otto_pie_931x_rule_install,
 	.rule_template = otto_pie_931x_rule_template,
-	.rule_write = otto_pie_931x_rule_write,
+	.write_action = otto_pie_931x_write_action,
+	.write_fixed_fields = otto_pie_931x_write_fixed_fields,
 };

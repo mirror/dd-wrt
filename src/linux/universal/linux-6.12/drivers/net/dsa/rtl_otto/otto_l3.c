@@ -751,16 +751,12 @@ void otto_l3_route_update_hw(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r,
 	/* An RTL839x route routes with the switch MAC entry of its device's
 	 * MAC. One without, or whose device took another MAC, takes one here,
 	 * and gives the old one up only with the ROUTING row that names it.
-	 * With none free it keeps to the CPU, its next hop untouched.
 	 */
 	if (ctrl->cfg->smac_per_route &&
 	    (r->switch_mac_id < 0 || ctrl->switch_macs[r->switch_mac_id] != r->switch_mac)) {
 		sa = otto_l3pie_switch_mac_get(ctrl, r->switch_mac);
-		if (sa < 0) {
-			if (!otto_l3_route_trap_sw(ctrl, r))
-				otto_l3_fib4_trap_report(ctrl, r);
-			return;
-		}
+		if (sa < 0)
+			goto wait;
 		old_sa = r->switch_mac_id;
 		r->switch_mac_id = sa;
 		new_sa = true;
@@ -782,13 +778,7 @@ void otto_l3_route_update_hw(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r,
 					 otto_l3_route_dst(r, dst, sizeof(dst)));
 		}
 		r->l2_taken = true;
-		/* Nobody tells when the routes in its way are gone: wait, and try again */
-		r->nh.fdb.mac = mac;
-		r->l2_wait = true;
-		queue_delayed_work(priv->wq, &ctrl->l2_wait_work, OTTO_L3_L2_WAIT);
-		if (!otto_l3_route_trap_sw(ctrl, r))
-			otto_l3_fib4_trap_report(ctrl, r);
-		goto undo_sa;
+		goto wait;
 	}
 
 	if (ctrl->cfg->set_dmac) {
@@ -873,6 +863,17 @@ void otto_l3_route_update_hw(struct otto_l3_ctrl *ctrl, struct otto_l3_route *r,
 	r->hw_forward = otto_l3_route_offloaded(ctrl) && !trap && !shadowed;
 	return;
 
+wait:
+	/* Nobody tells when the routes in its way are gone: keep to the CPU, and try again.
+	 * RTL838x has only the switch's own MAC, no route can give up another.
+	 */
+	if (ctrl->cfg->n_switch_macs > 1) {
+		r->nh.fdb.mac = mac;
+		r->l2_wait = true;
+		queue_delayed_work(priv->wq, &ctrl->l2_wait_work, OTTO_L3_L2_WAIT);
+	}
+	if (!otto_l3_route_trap_sw(ctrl, r))
+		otto_l3_fib4_trap_report(ctrl, r);
 undo_sa:
 	if (new_sa) {
 		otto_l3pie_switch_mac_put(ctrl, r->switch_mac_id);
@@ -1593,7 +1594,7 @@ struct otto_l3_route *otto_l3_route_alloc(struct otto_l3_ctrl *ctrl,
 	r->id = host ? idx + MAX_ROUTES : idx;
 	r->row = -1;	/* no row until placed; a host route never has one */
 	r->gw_ip = *gw;
-	r->pr.packet_cntr = -1;
+	r->packet_cntr = -1;
 	r->nh.if_id = -1;
 	r->nh.dmac_id = -1;
 	r->switch_mac_id = -1;
@@ -1689,7 +1690,8 @@ static struct otto_l3_route *otto_l3_fib_trap_v4(struct otto_l3_ctrl *ctrl,
  * blackhole, unreachable or prohibit route has no device behind its
  * nexthop, a route with a lightweight tunnel (seg6, MPLS) needs the
  * CPU to encapsulate what the hardware would forward bare, a multipath
- * route would be forwarded through its first next hop alone, and a route
+ * route would be forwarded through its first next hop alone, an IPv6
+ * gateway cannot be resolved with ARP like the others, and a route
  * for one DSCP value would carry every other value too, since the entry
  * matches on the destination only. The MTU of a route limits what Linux
  * forwards through it, and the hardware does not look at it. None is
@@ -1700,7 +1702,7 @@ static bool otto_l3_fib_v4_requires_cpu(const struct fib_entry_notifier_info *in
 	struct fib_info *fi = info->fi;
 
 	return fi->nh || !fib_info_nh(fi, 0)->fib_nh_dev || fib_info_nh(fi, 0)->fib_nh_lws ||
-	       fib_info_num_path(fi) > 1 || info->dscp || fi->fib_mtu;
+	       fib_info_num_path(fi) > 1 || fi->fib_nh_is_v6 || info->dscp || fi->fib_mtu;
 }
 
 /* A link-scope /32 has just one ARP neighbour. Keep connected prefixes and
@@ -1751,7 +1753,7 @@ static int otto_l3_fib_add_v4(struct otto_l3_ctrl *ctrl, struct fib_entry_notifi
 	/* A route left out can replace one that is offloaded */
 	if (otto_l3_fib_v4_requires_cpu(info)) {
 		dev_dbg(ctrl->dev,
-			"route not offloaded: no device, nexthop object, tunnel, ECMP, DSCP or MTU\n");
+			"route not offloaded: no device, nexthop object, tunnel, ECMP, IPv6 gateway, DSCP or MTU\n");
 		route = otto_l3_route_find(ctrl, info->tb_id, ROUTE_TYPE_IP4UC, info->dst,
 					   NULL, info->dst_len);
 		if (route) {
@@ -3182,13 +3184,6 @@ static int otto_l3_fib_notifier(struct notifier_block *this, unsigned long event
 				return NOTIFY_DONE;
 			}
 
-			if (fen_info->fi->fib_nh_is_v6) {
-				NL_SET_ERR_MSG_MOD(info->extack,
-						   "IPv6 gateway with IPv4 route is not supported");
-				kfree(fib_work);
-				return notifier_from_errno(-EINVAL);
-			}
-
 			memcpy(&fib_work->fen_info, ptr, sizeof(fib_work->fen_info));
 			/* Take referece on fib_info to prevent it from being
 			 * freed while work is queued. Release it afterwards.
@@ -3378,7 +3373,7 @@ struct dentry *otto_l3_dbgfs_root(struct otto_l3_ctrl *ctrl)
 }
 
 const struct otto_l3_config otto_l3_838x_cfg = {
-	.fib_lookup = otto_pie_838x_l3_lookup,
+	.fib_lookup = otto_pie_83xx_l3_lookup,
 	.fib_replay = true,
 	.fib_guard = otto_l3pie_fib_guard,
 	.smac_per_route = true,
@@ -3398,7 +3393,7 @@ const struct otto_l3_config otto_l3_838x_cfg = {
 };
 
 const struct otto_l3_config otto_l3_839x_cfg = {
-	.fib_lookup = otto_pie_839x_l3_lookup,
+	.fib_lookup = otto_pie_83xx_l3_lookup,
 	.fib_replay = true,
 	.fib_guard = otto_l3pie_fib_guard,
 	.smac_per_route = true,
@@ -3837,7 +3832,9 @@ int otto_l3_probe(struct device *dev, struct otto_dsa_priv *priv)
 	disable_work(&ctrl->bridge_work);
 	INIT_DELAYED_WORK(&ctrl->l2_wait_work, otto_l3_l2_wait_work_do);
 	disable_delayed_work(&ctrl->l2_wait_work);
-	otto_l3pie_isolation_init(ctrl);
+	err = otto_l3pie_isolation_init(ctrl);
+	if (err)
+		return err;
 	INIT_WORK(&ctrl->fwd_report_work, otto_l3_fwd_report_work_do);
 	INIT_WORK(&ctrl->fwd_work, otto_l3_fwd_work_do);
 	disable_work(&ctrl->fwd_work);
