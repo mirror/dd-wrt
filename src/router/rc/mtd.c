@@ -1537,6 +1537,7 @@ fail:
 		close(mtd_fd);
 	if (fp)
 		fclose(fp);
+	killall("ledtool",SIGTERM);
 	return -1;
 }
 
