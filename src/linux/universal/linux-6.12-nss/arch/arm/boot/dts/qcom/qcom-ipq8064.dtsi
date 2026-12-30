@@ -32,7 +32,7 @@
 			qcom,saw = <&saw0>;
 			clocks = <&kraitcc 0>, <&kraitcc 4>;
 			clock-names = "cpu", "l2";
-			clock-latency = <256000>;
+			clock-latency = <100000>;
 			operating-points-v2 = <&opp_table0>;
 			voltage-tolerance = <5>;
 			cooling-min-state = <0>;
@@ -51,7 +51,7 @@
 			qcom,saw = <&saw1>;
 			clocks = <&kraitcc 1>, <&kraitcc 4>;
 			clock-names = "cpu", "l2";
-			clock-latency = <256000>;
+			clock-latency = <100000>;
 			operating-points-v2 = <&opp_table0>;
 			voltage-tolerance = <5>;
 			cooling-min-state = <0>;
@@ -722,13 +722,13 @@
 		};
 
 		l2cc: clock-controller@2011000 {
-			compatible = "qcom,kpss-gcc", "syscon";
+			compatible = "qcom,kpss-gcc-ipq8064", "qcom,kpss-gcc", "syscon";
 			reg = <0x02011000 0x1000>;
 			clocks = <&gcc PLL8_VOTE>, <&pxo_board>;
 			clock-names = "pll8_vote", "pxo";
-			clock-output-names = "acpu_l2_aux";
 			#clock-cells = <0>;
 		};
+
 
 		kraitcc: clock-controller {
 			compatible = "qcom,krait-cc-v1";
@@ -749,10 +749,9 @@
 			#clock-cells = <0>;
 		};
 
-		saw0: regulator@2089000 {
-			compatible = "qcom,saw2", "qcom,apq8064-saw2-v1.1-cpu", "syscon";
+		saw0: power-manager@2089000 {
+			compatible = "qcom,ipq8064-saw2-cpu", "qcom,saw2", "qcom,apq8064-saw2-v1.1-cpu", "syscon";
 			reg = <0x02089000 0x1000>, <0x02009000 0x1000>;
-			regulator;
 		};
 
 		acc1: clock-controller@2098000 {
@@ -1445,6 +1444,7 @@
 		L2: l2-cache {
 			compatible = "cache", "qcom,krait-cache";
 			cache-level = <2>;
+			cache-unified;
 			qcom,saw = <&saw_l2>;
 
 			clocks = <&kraitcc 4>;
@@ -1488,7 +1488,7 @@
 				 <&gcc SATA_A_CLK>,
 				 <&gcc SATA_RXOOB_CLK>,
 				 <&gcc SATA_PMALIVE_CLK>;
-			clock-names = "slave_face", "iface", "core",
+			clock-names = "slave_iface", "iface", "core",
 					"rxoob", "pmalive";
 
 			assigned-clocks = <&gcc SATA_RXOOB_CLK>, <&gcc SATA_PMALIVE_CLK>;
