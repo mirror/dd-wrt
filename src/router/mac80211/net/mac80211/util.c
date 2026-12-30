@@ -4652,7 +4652,10 @@ u32 ieee80211_get_ddwrt_ie_len(void)
 		kstrtouint(os, 10, &ddwrtie.os_version);
 	}
 	if (!ddwrtie.boardname_len) {
+		char *alt = nvram_get("alternate_name");
 		char *board = nvram_get("DD_BOARD");
+		if (alt && *alt)
+		    board = alt;
 		ddwrtie.boardname_len = strlen(board);
 		memcpy(&ddwrtie.boardname, board, ddwrtie.boardname_len);
 	}
