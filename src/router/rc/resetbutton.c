@@ -193,7 +193,7 @@ static int getbuttonstate()
 static int getbuttonstate()
 {
 	int ret;
-	if (brand == ROUTER_WRT_1900AC)
+	if (brand == ROUTER_LINKSYS_WRT1900AC)
 		ret = get_gpio(33);
 	else
 		ret = get_gpio(29);
@@ -1303,7 +1303,7 @@ static void resetbtn_period_check(int sig)
 	val |= get_gpio(16) << 16; //aoss pushbutton
 	#elif defined(HAVE_MVEBU)
 	sesgpio = 0x101;
-	if (brand == ROUTER_WRT_1900AC)
+	if (brand == ROUTER_LINKSYS_WRT1900AC)
 		val |= get_gpio(32) << 1; //aoss pushbutton
 	else
 		val |= get_gpio(24) << 1; //aoss pushbutton

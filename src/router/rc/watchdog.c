@@ -139,7 +139,7 @@ static void check_fan(int brand)
 	default:
 		break;
 	#ifdef HAVE_MVEBU
-	case ROUTER_WRT_1900AC:
+	case ROUTER_LINKSYS_WRT1900AC:
 		setpwm(11, calcrpm_max(getsensor(0), nvram_default_geti("hwmon_temp_max", 51)));
 		break;
 	#endif

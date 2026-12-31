@@ -2615,7 +2615,7 @@ void start_restore_defaults(void)
 
 		if (!nvram_exists("vlan1ports") || nvram_match("vlan1ports", "")) {
 			switch (brand) {
-				//                      case ROUTER_WRT_1900AC:
+				//                      case ROUTER_LINKSYS_WRT1900AC:
 				//                              nvram_set("vlan2ports", "4 5");
 				//                              break;
 			case ROUTER_NETGEAR_WNR3500L:
@@ -3104,40 +3104,42 @@ void load_drivers(int boot)
 	if (nvram_matchi("usb_enable", 1)) {
 		int brand = getRouterBrand();
 		insmod("ledtrig-usbport");
-		if (brand == ROUTER_WRT_1900AC) {
+		switch (brand) {
+		case ROUTER_LINKSYS_WRT1900AC:
 			set_led_usbport("mamba\\:white\\:usb3_2", "usb3-port2");
 			set_led_usbport("mamba\\:white\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("mamba\\:white\\:usb2", "usb1-port1");
-		}
+		break
 
-		if (brand == ROUTER_WRT_1200AC) {
+			case ROUTER_LINKSYS_WRT1200AC:
 			set_led_usbport("pca963x\\:caiman\\:white\\:usb3_2", "usb3-port1");
 			set_led_usbport("pca963x\\:caiman\\:white\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("pca963x\\:caiman\\:white\\:usb2", "usb1-port1");
-		}
+		break
 
-		if (brand == ROUTER_WRT_1900ACV2) {
+			case ROUTER_LINKSYS_WRT1900ACV2:
 			set_led_usbport("pca963x\\:cobra\\:white\\:usb3_2", "usb3-port2");
 			set_led_usbport("pca963x\\:cobra\\:white\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("pca963x\\:cobra\\:white\\:usb2", "usb1-port1");
-		}
+			break;
 
-		if (brand == ROUTER_WRT_1900ACS) {
+		case ROUTER_LINKSYS_WRT1900ACS:
 			set_led_usbport("pca963x\\:shelby\\:white\\:usb3_2", "usb3-port2");
 			set_led_usbport("pca963x\\:shelby\\:white\\:usb3_1", "usb2-port1 usb3port1");
 			set_led_usbport("pca963x\\:shelby\\:white\\:usb2", "usb1-port1");
-		}
+			break;
 
-		if (brand == ROUTER_WRT_3200ACM) {
+		case ROUTER_LINKSYS_WRT3200ACM:
 			set_led_usbport("pca963x\\:rango\\:white\\:usb3_2", "usb3-port2");
 			set_led_usbport("pca963x\\:rango\\:white\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("pca963x\\:rango\\:white\\:usb2", "usb1-port1");
-		}
+			break;
 
-		if (brand == ROUTER_WRT_32X) {
+		case ROUTER_LINKSYS_WRT32X:
 			set_led_usbport("pca963x\\:venom\\:blue\\:usb3_2", "usb3-port2");
 			set_led_usbport("pca963x\\:venom\\:blue\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("pca963x\\:venom\\:blue\\:usb2", "usb1-port1");
+			break;
 		}
 	}
 #endif

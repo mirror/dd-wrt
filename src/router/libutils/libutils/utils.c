@@ -1340,7 +1340,7 @@ int sv_valid_hwaddr(char *value)
 char *cpustring(void)
 {
 #ifdef HAVE_MVEBU
-	if (getRouterBrand() == ROUTER_WRT_1900AC) {
+	if (getRouterBrand() == ROUTER_LINKSYS_WRT1900AC) {
 		return "Marvell Armada 370/XP";
 	} else {
 		return "Marvell Armada 385";

@@ -1681,7 +1681,7 @@ generic:;
 	if (!fp) {
 		fprintf(stderr, "error opening device tree\n");
 		setRouter("Linksys WRT1900AC");
-		return ROUTER_WRT_1900AC;
+		return ROUTER_LINKSYS_WRT1900AC;
 	}
 	char vendorstr[32];
 	char modelstr[32];
@@ -1689,31 +1689,31 @@ generic:;
 	fclose(fp);
 	if (!strcmp(modelstr, "WRT1200AC")) {
 		setRouter("Linksys WRT1200AC");
-		return ROUTER_WRT_1200AC;
+		return ROUTER_LINKSYS_WRT1200AC;
 	}
 	if (!strcmp(modelstr, "WRT1900ACv2")) {
 		setRouter("Linksys WRT1900ACv2");
-		return ROUTER_WRT_1900ACV2; // similar
+		return ROUTER_LINKSYS_WRT1900ACV2; // similar
 	}
 	if (!strcmp(modelstr, "WRT1900AC")) {
 		setRouter("Linksys WRT1900AC");
-		return ROUTER_WRT_1900AC; // similar
+		return ROUTER_LINKSYS_WRT1900AC; // similar
 	}
 
 	if (!strcmp(modelstr, "WRT1900ACS")) {
 		setRouter("Linksys WRT1900ACS");
-		return ROUTER_WRT_1900ACS; // similar
+		return ROUTER_LINKSYS_WRT1900ACS; // similar
 	}
 	if (!strcmp(modelstr, "WRT3200ACM")) {
 		setRouter("Linksys WRT3200ACM");
-		return ROUTER_WRT_3200ACM;
+		return ROUTER_LINKSYS_WRT3200ACM;
 	}
 	if (!strcmp(modelstr, "WRT32X")) {
 		setRouter("Linksys WRT32X");
-		return ROUTER_WRT_32X;
+		return ROUTER_LINKSYS_WRT32X;
 	}
 	setRouter("Linksys WRTXXXXACM");
-	return ROUTER_WRT_3200ACM;
+	return ROUTER_LINKSYS_WRT3200ACM;
 #elif HAVE_R9000
 	setRouter("Netgear Nighthawk X10");
 	return ROUTER_NETGEAR_R9000;

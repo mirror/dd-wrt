@@ -171,12 +171,12 @@ static void getledconfig(struct ledconfig *cfg)
 		break;
 	#endif
 	#ifdef HAVE_WRT1900AC
-	case ROUTER_WRT_1200AC:
-	case ROUTER_WRT_1900ACS:
+	case ROUTER_LINKSYS_WRT1200AC:
+	case ROUTER_LINKSYS_WRT1900ACS:
 
-	case ROUTER_WRT_1900ACV2:
+	case ROUTER_LINKSYS_WRT1900ACV2:
 		cfg->usb_power = 0x32;
-	case ROUTER_WRT_1900AC:
+	case ROUTER_LINKSYS_WRT1900AC:
 		cfg->power_gpio = 0x0;
 		cfg->diag_gpio = GPIO_LOW | 0x0;
 		cfg->connected_gpio = 0x6;
@@ -185,8 +185,8 @@ static void getledconfig(struct ledconfig *cfg)
 		//              cfg->usb_gpio1 = 0x5;
 		cfg->ses_gpio = 0x9;
 		break;
-	case ROUTER_WRT_3200ACM:
-	case ROUTER_WRT_32X:
+	case ROUTER_LINKSYS_WRT3200ACM:
+	case ROUTER_LINKSYS_WRT32X:
 		cfg->usb_power = 0x2f;
 		cfg->usb_power1 = 0x2c;
 		cfg->power_gpio = 0x0;

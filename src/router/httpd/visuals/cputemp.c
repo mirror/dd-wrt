@@ -710,7 +710,7 @@ static int get_cputemp(webs_t wp, int argc, char_t **argv)
 	char *path;
 	sensorreset();
 	#ifdef HAVE_MVEBU
-	if (getRouterBrand() == ROUTER_WRT_1900AC) {
+	if (getRouterBrand() == ROUTER_LINKSYS_WRT1900AC) {
 		cpufound |= show_temp(wp, 0, 1, "CPU", 0);
 		cpufound |= show_temp(wp, 2, 1, "DDR", 0);
 		cpufound |= show_temp(wp, 2, 2, "WLAN", 0);

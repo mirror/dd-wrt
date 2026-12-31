@@ -146,7 +146,7 @@ void set_gpio(int gpio, int value)
 		value = 255;
 	//fprintf(stderr, "GPIO %d value %d\n", gpio, value);
 	int brand = getRouterBrand();
-	if (brand == ROUTER_WRT_1900AC) {
+	if (brand == ROUTER_LINKSYS_WRT1900AC) {
 		switch (gpio) {
 		case 0: // power
 			writeint("/sys/class/leds/mamba:white:power/brightness", value);
@@ -187,7 +187,7 @@ void set_gpio(int gpio, int value)
 		}
 	}
 
-	if (brand == ROUTER_WRT_1200AC) {
+	if (brand == ROUTER_LINKSYS_WRT1200AC) {
 		switch (gpio) {
 		case 0: // power
 			writeint("/sys/class/leds/caiman:white:power/brightness", value);
@@ -228,7 +228,7 @@ void set_gpio(int gpio, int value)
 		}
 	}
 
-	if (brand == ROUTER_WRT_1900ACV2) {
+	if (brand == ROUTER_LINKSYS_WRT1900ACV2) {
 		switch (gpio) {
 		case 0: // power
 			writeint("/sys/class/leds/cobra:white:power/brightness", value);
@@ -269,7 +269,7 @@ void set_gpio(int gpio, int value)
 		}
 	}
 
-	if (brand == ROUTER_WRT_1900ACS) {
+	if (brand == ROUTER_LINKSYS_WRT1900ACS) {
 		switch (gpio) {
 		case 0: // power
 			writeint("/sys/class/leds/shelby:white:power/brightness", value);
@@ -310,7 +310,7 @@ void set_gpio(int gpio, int value)
 		}
 	}
 
-	if (brand == ROUTER_WRT_3200ACM) {
+	if (brand == ROUTER_LINKSYS_WRT3200ACM) {
 		switch (gpio) {
 		case 0: // power
 			writeint("/sys/class/leds/rango:white:power/brightness", value);
@@ -345,7 +345,7 @@ void set_gpio(int gpio, int value)
 		}
 	}
 
-	if (brand == ROUTER_WRT_32X) {
+	if (brand == ROUTER_LINKSYS_WRT32X) {
 		switch (gpio) {
 		case 0: // power
 			writeint("/sys/class/leds/venom:blue:power/brightness", value);

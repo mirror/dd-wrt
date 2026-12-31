@@ -149,7 +149,7 @@ void start_sysinit(void)
 	eval("ifconfig", "eth0", "up");
 	eval("ifconfig", "eth1", "up");
 
-	/*     if (brand == ROUTER_WRT_1900AC) {
+	/*     if (brand == ROUTER_LINKSYS_WRT1900AC) {
 	   set_smp_affinity(27, 2);
 	   set_smp_affinity(42, 2);
 	   } else {
@@ -161,22 +161,22 @@ void start_sysinit(void)
 	set_gpio(5, 0); //disable usb 2 led as initial value
 	set_gpio(8, 0); //disable usb ss led as initial value
 
-	if (brand == ROUTER_WRT_1900AC) {
+	if (brand == ROUTER_LINKSYS_WRT1900AC) {
 		writestr("/sys/class/leds/mamba\\:white\\:esata/trigger", "disk-activity");
 	}
-	if (brand == ROUTER_WRT_1200AC) {
+	if (brand == ROUTER_LINKSYS_WRT1200AC) {
 		writestr("/sys/class/leds/caiman\\:white\\:sata/trigger", "disk-activity");
 	}
-	if (brand == ROUTER_WRT_1900ACV2) {
+	if (brand == ROUTER_LINKSYS_WRT1900ACV2) {
 		writestr("/sys/class/leds/cobra\\:white\\:sata/trigger", "disk-activity");
 	}
-	if (brand == ROUTER_WRT_1900ACS) {
+	if (brand == ROUTER_LINKSYS_WRT1900ACS) {
 		writestr("/sys/class/leds/shelby\\:white\\:sata/trigger", "disk-activity");
 	}
-	if (brand == ROUTER_WRT_3200ACM) {
+	if (brand == ROUTER_LINKSYS_WRT3200ACM) {
 		writestr("/sys/class/leds/rango\\:white\\:sata/trigger", "disk-activity");
 	}
-	if (brand == ROUTER_WRT_32X) {
+	if (brand == ROUTER_LINKSYS_WRT32X) {
 		writestr("/sys/class/leds/venom\\:blue\\:sata/trigger", "disk-activity");
 	}
 	if (nvram_geti("nvram_ver") < 11 || nvram_match("wan_ifname2", "eth0") || nvram_match("wan_ifname2", "eth1") ||
@@ -245,7 +245,7 @@ void start_wifi_drivers(void)
 		eval("modprobe", "bluetooth");
 		eval("modprobe", "btmrvl");
 		eval("modprobe", "btmrvl_sdio");
-		if (brand == ROUTER_WRT_3200ACM)
+		if (brand == ROUTER_LINKSYS_WRT3200ACM)
 			wait_for_wifi(3);
 		else
 			wait_for_wifi(2);

@@ -2183,7 +2183,7 @@ void mac80211_setuphostap(char *maininterface, int isfirst, int vapid, int aoss)
 		char *wifimac = nvram_nget("%s_hwaddr", ifname);
 		if (!*wifimac) {
 			int brand = getRouterBrand();
-			if (brand == ROUTER_WRT_3200ACM || brand == ROUTER_WRT_32X) {
+			if (brand == ROUTER_LINKSYS_WRT3200ACM || brand == ROUTER_LINKSYS_WRT32X) {
 				hwbuff[0] |= 0x2;
 				hwbuff[5] += vapid & 0xf;
 			} else {
