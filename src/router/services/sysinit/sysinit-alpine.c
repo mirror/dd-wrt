@@ -166,7 +166,7 @@ void start_sysinit(void)
 		break;
 	}
 
-	set_envtools(1, "0x0", "0x4000", "0x20000", 1, "0x20000", NULL);
+	set_envtools(1, "0x0", "0x4000", "0x20000", 1, "0x20000");
 
 	/*
 	   ","*","Set","a","sane","date","
