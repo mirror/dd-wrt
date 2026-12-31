@@ -177,7 +177,7 @@ static int otto_dsa_83xx_setup(struct dsa_switch *ds)
 	 */
 	regmap_write(priv->map, priv->l2->self_mac_trap_ctrl, 0x2);
 
-	err = priv->pie->init(priv);
+	err = otto_pie_init(priv);
 	if (err)
 		return err;
 
@@ -238,7 +238,7 @@ static int otto_dsa_93xx_setup(struct dsa_switch *ds)
 	otto_l2_port_set_salrn(priv, priv->r->cpu_port, false);
 	ds->assisted_learning_on_cpu_port = true;
 
-	err = priv->pie->init(priv);
+	err = otto_pie_init(priv);
 	if (err)
 		return err;
 
@@ -1123,6 +1123,9 @@ static int otto_dsa_sw_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	}
 
+	/* The error path cancels it even if setup() never queued it */
+	INIT_DELAYED_WORK(&priv->counters_work, otto_stats_poll_counters);
+
 	err = dsa_register_switch(priv->ds);
 	if (err) {
 		dev_err(dev, "Error registering switch: %d\n", err);
@@ -1197,9 +1200,9 @@ err_register_l3:
 	otto_dsa_switch_irq_disable(priv);
 	if (priv->link_state_irq_requested)
 		free_irq(priv->link_state_irq, priv->ds);
-	cancel_delayed_work_sync(&priv->counters_work);
 	dsa_unregister_switch(priv->ds);
 err_register_switch:
+	cancel_delayed_work_sync(&priv->counters_work);
 	otto_tc_cleanup(priv);
 	destroy_workqueue(priv->wq);
 
@@ -1366,6 +1369,7 @@ static const struct otto_dsa_cfg otto_dsa_931x_cfg = {
 	.pie = &otto_pie_931x_cfg,
 	.qos = &otto_qos_931x_cfg,
 	.stats = &otto_stats_931x_cfg,
+	.storm = &otto_storm_931x_cfg,
 	.rma = &otto_rma_931x_cfg,
 	.stp = &otto_stp_931x_cfg,
 	.tc = &otto_tc_931x_cfg,
