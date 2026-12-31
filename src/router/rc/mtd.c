@@ -297,7 +297,6 @@ struct etrx_header {
 
 #define WRITE_BLOCKSIZE 65536
 
-
 static int mmc_write_main(int argc, char *argv[])
 {
 	size_t erase_info_start;
@@ -745,21 +744,20 @@ static int write_main(int argc, char *argv[])
 	int brand = getRouterBrand();
 
 #if defined(HAVE_X86)
-	return mmc_write_main(argc,argv);
+	return mmc_write_main(argc, argv);
 #elif defined(HAVE_VENICE)
-	return mmc_write_main(argc,argv);
+	return mmc_write_main(argc, argv);
 #elif defined(HAVE_EROUTER)
-	return mmc_write_main(argc,argv);
+	return mmc_write_main(argc, argv);
 #elif defined(HAVE_IPQ95XX)
 	switch (brand) {
 	case ROUTER_8DEVICES_KIWI:
 	case ROUTER_LINKSYS_LN6001:
-		return mmc_write_main(argc,argv);
+		return mmc_write_main(argc, argv);
 		break;
 	}
-		
-#endif
 
+#endif
 
 	if (argc < 3) {
 		fprintf(stderr, "usage: write [path] [device]\n");
@@ -842,7 +840,7 @@ rewrite:;
 	case ROUTER_ASROCK_G10:
 		if (nvram_matchi("bootpartition", 0)) {
 			mtd = "linux2";
-		}		
+		}
 		break;
 	case ROUTER_BUFFALO_WZR900DHP:
 	case ROUTER_BUFFALO_WZR600DHP2:
@@ -958,8 +956,6 @@ rewrite:;
 		dd_logerror("%s: File is too small (%d bytes)", path, count);
 		goto fail;
 	}
-
-
 
 	sysinfo(&info);
 #ifndef HAVE_CAMBRIA
@@ -1450,7 +1446,6 @@ again:;
 		}
 
 		break;
-	}
 #endif
 	case ROUTER_DYNALINK_DLWRX36:
 		eval("startservice", "finishupgrade", "-f");
@@ -1547,7 +1542,7 @@ fail:
 		close(mtd_fd);
 	if (fp)
 		fclose(fp);
-	killall("ledtool",SIGTERM);
+	killall("ledtool", SIGTERM);
 	return -1;
 }
 
