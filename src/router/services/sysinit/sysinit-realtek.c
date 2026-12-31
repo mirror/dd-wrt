@@ -54,7 +54,7 @@
 #include "devices/wireless.c"
 #include "devices/ethtools.c"
 #include <services.h>
-#include <tools/env.c>
+#include "tools/env.c"
 
 void start_sysinit(void)
 {

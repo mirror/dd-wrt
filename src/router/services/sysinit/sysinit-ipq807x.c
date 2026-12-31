@@ -59,6 +59,7 @@
 #include "devices/ethernet.c"
 #include "devices/wireless.c"
 #include <services.h>
+#include "tools/env.c"
 
 static int wifi_devicecount = 3;
 
