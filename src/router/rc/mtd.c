@@ -776,9 +776,11 @@ static int write_main(int argc, char *argv[])
 	unsigned int trxhd = STORE32_LE(TRX_MAGIC);
 
 	char *part;
+rewrite:;
+	count = off = 0;
 
-#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
 	switch (brand) {
+#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
 	case ROUTER_WRT_1900AC:
 	case ROUTER_WRT_1200AC:
 	case ROUTER_WRT_1900ACV2:
@@ -812,9 +814,6 @@ static int write_main(int argc, char *argv[])
 	case ROUTER_DYNALINK_DLWRX36:
 		writeubiformat = 1;
 		mtd = "rootfs";
-		eval("startservice", "finishupgrade", "-f");
-		fprintf(stderr, "set fw env to mtdparts=mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)\n");
-		eval("fw_setenv", "mtdparts", "mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)");
 		break;
 	case ROUTER_FORTINET_FAP231F:
 		writeubiformat = 1;
@@ -832,11 +831,7 @@ static int write_main(int argc, char *argv[])
 		writeubiformat = 1;
 		mtd = "rootfs";
 		break;
-	}
 #endif
-rewrite:;
-	count = off = 0;
-	switch (brand) {
 	case ROUTER_ASUS_AX89X:
 		writeubifs = 1;
 		break;
@@ -847,11 +842,7 @@ rewrite:;
 	case ROUTER_ASROCK_G10:
 		if (nvram_matchi("bootpartition", 0)) {
 			mtd = "linux2";
-			eval("startservice", "bootsecondary", "-f");
-		} else {
-			eval("startservice", "bootprimary", "-f");
-		}
-		eval("startservice", "finishupgrade", "-f");
+		}		
 		break;
 	case ROUTER_BUFFALO_WZR900DHP:
 	case ROUTER_BUFFALO_WZR600DHP2:
@@ -863,12 +854,8 @@ rewrite:;
 	case ROUTER_TRENDNET_TEW828:
 		if (nvram_matchi("bootpartition", 1)) {
 			mtd = "linux2";
-			nvram_seti("bootpartition", 0);
-			_nvram_commit();
 		} else {
 			mtd = "linux2";
-			nvram_seti("bootpartition", 1);
-			_nvram_commit();
 		}
 		break;
 	case ROUTER_NETGEAR_WGR614L:
@@ -971,6 +958,9 @@ rewrite:;
 		dd_logerror("%s: File is too small (%d bytes)", path, count);
 		goto fail;
 	}
+
+
+
 	sysinfo(&info);
 #ifndef HAVE_CAMBRIA
 	#ifdef HAVE_SNMP
@@ -1430,8 +1420,8 @@ again:;
 		dd_loginfoverbose("flash", "Write Belkin magic...done.");
 	} // end
 #endif
-#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
 	switch (brand) {
+#if defined(HAVE_MVEBU) || defined(HAVE_IPQ806X) || defined(HAVE_IPQ6018)
 	case ROUTER_LINKSYS_EA8500:
 	case ROUTER_LINKSYS_MR7350:
 	case ROUTER_LINKSYS_MR7500:
@@ -1442,17 +1432,6 @@ again:;
 	case ROUTER_LINKSYS_MX5300:
 	case ROUTER_LINKSYS_MR5500:
 	case ROUTER_LINKSYS_MX5500:
-		part = getUEnv("boot_part");
-		if (part) {
-			dd_loginfoverbose("flash", "boot partition is %s", part);
-			if (!strcmp(part, "2")) {
-				eval("fw_setenv", "boot_part", "1");
-			} else {
-				eval("fw_setenv", "boot_part", "2");
-			}
-		}
-
-		break;
 	case ROUTER_WRT_1900AC:
 	case ROUTER_WRT_1200AC:
 	case ROUTER_WRT_1900ACV2:
@@ -1464,14 +1443,45 @@ again:;
 		if (part) {
 			dd_loginfoverbose("flash", "boot partition is %s", part);
 			if (!strcmp(part, "2")) {
-				eval("ubootenv", "set", "boot_part", "1");
+				eval("fw_setenv", "boot_part", "1");
 			} else {
-				eval("ubootenv", "set", "boot_part", "2");
+				eval("fw_setenv", "boot_part", "2");
 			}
 		}
+
 		break;
 	}
 #endif
+	case ROUTER_DYNALINK_DLWRX36:
+		eval("startservice", "finishupgrade", "-f");
+		fprintf(stderr, "set fw env to mtdparts=mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)\n");
+		eval("fw_setenv", "mtdparts", "mtdparts=nand0:0x6100000@0x1000000(fs),0x6100000@0x7a00000(fs_1)");
+	case ROUTER_TRENDNET_TEW827:
+	case ROUTER_ASROCK_G10:
+		if (nvram_matchi("bootpartition", 0)) {
+			eval("startservice", "bootsecondary", "-f");
+		} else {
+			eval("startservice", "bootprimary", "-f");
+		}
+		eval("startservice", "finishupgrade", "-f");
+		break;
+	case ROUTER_BUFFALO_WZR900DHP:
+	case ROUTER_BUFFALO_WZR600DHP2:
+	case ROUTER_LINKSYS_EA6900:
+	case ROUTER_LINKSYS_EA6700:
+	case ROUTER_LINKSYS_EA6350:
+	case ROUTER_LINKSYS_EA6400:
+	case ROUTER_LINKSYS_EA6500V2:
+	case ROUTER_TRENDNET_TEW828:
+		if (nvram_matchi("bootpartition", 1)) {
+			nvram_seti("bootpartition", 0);
+			_nvram_commit();
+		} else {
+			nvram_seti("bootpartition", 1);
+			_nvram_commit();
+		}
+		break;
+	}
 
 	ret = 0;
 	nvram_seti("flash_active", 0);
