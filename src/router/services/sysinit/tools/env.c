@@ -27,5 +27,5 @@ void set_envtools(int mtd, char *offset, char *envsize, char *blocksize, int num
 {
 	char m[32];
 	sprintf(m, "/dev/mtd%d", mtd);
-	_setenvtools(m, offset, envsize, blocksize, nums, offset2);
+	_set_envtools(m, offset, envsize, blocksize, nums, offset2);
 }
