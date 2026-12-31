@@ -3109,15 +3109,15 @@ void load_drivers(int boot)
 			set_led_usbport("mamba\\:white\\:usb3_2", "usb3-port2");
 			set_led_usbport("mamba\\:white\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("mamba\\:white\\:usb2", "usb1-port1");
-		break
+			break;
 
-			case ROUTER_LINKSYS_WRT1200AC:
+		case ROUTER_LINKSYS_WRT1200AC:
 			set_led_usbport("pca963x\\:caiman\\:white\\:usb3_2", "usb3-port1");
 			set_led_usbport("pca963x\\:caiman\\:white\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("pca963x\\:caiman\\:white\\:usb2", "usb1-port1");
-		break
+			break;
 
-			case ROUTER_LINKSYS_WRT1900ACV2:
+		case ROUTER_LINKSYS_WRT1900ACV2:
 			set_led_usbport("pca963x\\:cobra\\:white\\:usb3_2", "usb3-port2");
 			set_led_usbport("pca963x\\:cobra\\:white\\:usb3_1", "usb2-port1 usb3-port1");
 			set_led_usbport("pca963x\\:cobra\\:white\\:usb2", "usb1-port1");
