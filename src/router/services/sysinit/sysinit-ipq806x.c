@@ -50,6 +50,7 @@
 #include <linux/mii.h>
 #include "devices/wireless.c"
 #include <services.h>
+#include "tools/env.c"
 
 #define ALT_PART_NAME_LENGTH 16
 struct per_part_info {
@@ -84,16 +85,6 @@ typedef struct {
 	uint32_t magic_end;
 } ipq_smem_bootconfig_v2_info_t;
 
-void set_envtools(int mtd, char *offset, char *envsize, char *blocksize)
-{
-	char m[32];
-	sprintf(m, "/dev/mtd%d", mtd);
-	FILE *fp = fopen("/tmp/fw_env.config", "wb");
-	if (fp) {
-		fprintf(fp, "%s\t%s\t%s\t%s\n", m, offset, envsize, blocksize);
-		fclose(fp);
-	}
-}
 void start_finishupgrade(void)
 {
 	char mtdpath[64];
@@ -729,7 +720,7 @@ void start_sysinit(void)
 	if (mtd == -1)
 		mtd = getMTD("u_env");
 	if (mtd != -1)
-		set_envtools(mtd, "0x0", "0x20000", "0x20000");
+		set_envtools(mtd, "0x0", "0x20000", "0x20000", 0, NULL);
 
 	switch (board) {
 	case ROUTER_TRENDNET_TEW827:
@@ -751,7 +742,7 @@ void start_sysinit(void)
 		else
 			nvram_seti("bootpartition", 0);
 		eval("mount", "-t", "ubifs", "-o", "sync", "ubi0:rootfs_data", "/jffs");
-		set_envtools(3, "0x0", "0x40000", "0x20000");
+		set_envtools(3, "0x0", "0x40000", "0x20000", 0, NULL);
 		break;
 	case ROUTER_ASROCK_G10:
 		if (maddr) {
@@ -774,7 +765,7 @@ void start_sysinit(void)
 		eval("mount", "-t", "ubifs", "-o", "sync", "ubi0:rootfs_data", "/jffs");
 		break;
 	case ROUTER_LINKSYS_EA8300:
-		set_envtools(7, "0x0", "0x40000", "0x20000");
+		set_envtools(7, "0x0", "0x40000", "0x20000", 0, NULL);
 		break;
 	case ROUTER_LINKSYS_EA8500:
 		if (maddr) {
@@ -791,15 +782,15 @@ void start_sysinit(void)
 			nvram_set("lan_hwaddr", maddr);
 			nvram_commit();
 		}
-		set_envtools(10, "0x0", "0x20000", "0x20000");
+		set_envtools(10, "0x0", "0x20000", "0x20000", 0, NULL);
 		break;
 	case ROUTER_NETGEAR_R7500V2:
 	case ROUTER_NETGEAR_R7800:
-		set_envtools(2, "0x0", "0x40000", "0x20000");
+		set_envtools(2, "0x0", "0x40000", "0x20000", 0, NULL);
 		break;
 
 	case ROUTER_NETGEAR_R7500:
-		set_envtools(10, "0x0", "0x20000", "0x20000");
+		set_envtools(10, "0x0", "0x20000", "0x20000", 0, NULL);
 	default:
 		break;
 	}

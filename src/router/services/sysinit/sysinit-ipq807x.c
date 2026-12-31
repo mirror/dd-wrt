@@ -133,30 +133,6 @@ void start_finishupgrade(void)
 	fclose(fp);
 	free(smem);
 }
-void set_emmc_envtools(const char *path, char *offset, char *envsize, char *blocksize, int nums)
-{
-	if (!path || !offset || !envsize)
-		return;
-	FILE *fp = fopen("/tmp/fw_env.config", "wb");
-	if (fp) {
-		if (!blocksize) {
-			fprintf(fp, "%s\t%s\t%s\t%s\n", path, offset, envsize);
-		} else {
-			if (nums)
-				fprintf(fp, "%s\t%s\t%s\t%s\t%d\n", path, offset, envsize, blocksize, nums);
-			else
-				fprintf(fp, "%s\t%s\t%s\t%s\n", path, offset, envsize, blocksize);
-		}
-		fclose(fp);
-	}
-}
-
-void set_envtools(int mtd, char *offset, char *envsize, char *blocksize, int nums)
-{
-	char m[32];
-	sprintf(m, "/dev/mtd%d", mtd);
-	set_emmc_envtools(m, offset, envsize, blocksize, nums);
-}
 
 void *get_deviceinfo(char *partname, char *var)
 {
@@ -1354,7 +1330,7 @@ void start_sysinit(void)
 		nvram_set("wlan1_hwaddr", ethaddr);
 		MAC_ADD(ethaddr);
 		nvram_set("wlan2_hwaddr", ethaddr);
-		set_emmc_envtools(getgptpartitionbyname("/dev/mmcblk0", "u_env"), "0x0", "0x40000", NULL, 1);
+		set_emmc_envtools(getgptpartitionbyname("/dev/mmcblk0", "u_env"), "0x0", "0x40000");
 		break;
 
 	case ROUTER_XIAOMI_BE7000:
@@ -1373,7 +1349,7 @@ void start_sysinit(void)
 			patch(ethaddr, 14);
 			nvram_set("wlan1_hwaddr", ethaddr);
 		}
-		set_envtools(getMTD("appsblenv"), "0x0", "0x10000", "0x20000", 1);
+		set_envtools(getMTD("appsblenv"), "0x0", "0x10000", "0x20000", 1, NULL);
 		break;
 	case ROUTER_LINKSYS_MR7350:
 		MAC_ADD(ethaddr);
@@ -1384,7 +1360,7 @@ void start_sysinit(void)
 		patch(ethaddr, 20);
 		removeregdomain("/tmp/caldata.bin", IPQ6018);
 		removeregdomain("/tmp/board.bin", IPQ6018);
-		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_GLINET_AX1800:
 		MAC_ADD(ethaddr);
@@ -1397,7 +1373,7 @@ void start_sysinit(void)
 		patch(ethaddr, 20);
 		removeregdomain("/tmp/caldata.bin", IPQ6018);
 		removeregdomain("/tmp/board.bin", IPQ6018);
-		set_envtools(getMTD("appsblenv"), "0x0", "0x40000", "0x20000", 1);
+		set_envtools(getMTD("appsblenv"), "0x0", "0x40000", "0x20000", 1, NULL);
 		break;
 	case ROUTER_LINKSYS_MR7500:
 		MAC_ADD(ethaddr);
@@ -1419,7 +1395,7 @@ void start_sysinit(void)
 		removeregdomain("/tmp/caldata2.bin", QCN9000);
 		removeregdomain("/tmp/board2.bin", QCN9000);
 		removeregdomain("/tmp/cal-pci-0000:01:00.0.bin", QCN9000);
-		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_FORTINET_FAP231F:
 		MAC_ADD(ethaddr);
@@ -1430,7 +1406,7 @@ void start_sysinit(void)
 		patch(ethaddr, 20);
 		removeregdomain("/tmp/caldata.bin", IPQ6018);
 		removeregdomain("/tmp/board.bin", IPQ6018);
-		set_envtools(getMTD("APPSBLENV"), "0x0", "0x10000", "0x10000", 1);
+		set_envtools(getMTD("APPSBLENV"), "0x0", "0x10000", "0x10000", 1, NULL);
 		break;
 	case ROUTER_LINKSYS_MX5500:
 	case ROUTER_LINKSYS_MR5500:
@@ -1454,7 +1430,7 @@ void start_sysinit(void)
 		/*              set6g("/tmp/caldata2.bin");
 		   set6g("/tmp/board2.bin");
 		   set6g("/tmp/cal-pci-0001:01:00.0.bin"); */
-		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_LINKSYS_MX4200V2:
 		MAC_ADD(ethaddr);
@@ -1472,7 +1448,7 @@ void start_sysinit(void)
 		patchvht160("/tmp/caldata.bin", 2);
 		patchvht160("/tmp/board.bin", 0);
 		patchvht160("/tmp/board.bin", 2);
-		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_LINKSYS_MX4300:
 		MAC_ADD(ethaddr);
@@ -1490,7 +1466,7 @@ void start_sysinit(void)
 		patchvht160("/tmp/caldata.bin", 2);
 		patchvht160("/tmp/board.bin", 0);
 		patchvht160("/tmp/board.bin", 2);
-		set_envtools(uenv, "0x0", "0x40000", "0x40000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x40000", 2, NULL);
 		break;
 	case ROUTER_LINKSYS_MX8500:
 		MAC_ADD(ethaddr);
@@ -1512,7 +1488,7 @@ void start_sysinit(void)
 		removeregdomain("/tmp/caldata2.bin", QCN9000);
 		removeregdomain("/tmp/board2.bin", QCN9000);
 		removeregdomain("/tmp/cal-pci-0000:01:00.0.bin", QCN9000);
-		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_LINKSYS_MX5300:
 		MAC_ADD(ethaddr);
@@ -1525,7 +1501,7 @@ void start_sysinit(void)
 		nvram_set("wlan2_hwaddr", ethaddr);
 		removeregdomain("/tmp/caldata.bin", IPQ8074);
 		removeregdomain("/tmp/board.bin", IPQ8074);
-		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_LINKSYS_MX4200V1:
 		MAC_ADD(ethaddr);
@@ -1543,7 +1519,7 @@ void start_sysinit(void)
 		patchvht160("/tmp/caldata.bin", 2);
 		patchvht160("/tmp/board.bin", 0);
 		patchvht160("/tmp/board.bin", 2);
-		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2);
+		set_envtools(uenv, "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_DYNALINK_DLWRX36:
 		MAC_ADD(ethaddr);
@@ -1555,7 +1531,7 @@ void start_sysinit(void)
 		patch(ethaddr, 14);
 		removeregdomain("/tmp/caldata.bin", IPQ8074);
 		removeregdomain("/tmp/board.bin", IPQ8074);
-		set_envtools(getMTD("appsblenv"), "0x0", "0x40000", "0x20000", 2);
+		set_envtools(getMTD("appsblenv"), "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_BUFFALO_WXR5950AX12:
 		char *wlan0mac = get_deviceinfo_wxr("wlan0addr");
@@ -1567,10 +1543,10 @@ void start_sysinit(void)
 		patch(wlan1mac, 26);
 		removeregdomain("/tmp/caldata.bin", IPQ8074);
 		removeregdomain("/tmp/board.bin", IPQ8074);
-		set_envtools(getMTD("appsblenv"), "0x0", "0x40000", "0x20000", 2);
+		set_envtools(getMTD("appsblenv"), "0x0", "0x40000", "0x20000", 2, NULL);
 		break;
 	case ROUTER_ASUS_AX89X:
-		set_envtools(getMTD("appsblenv"), "0x0", "0x20000", "0x20000", 2);
+		set_envtools(getMTD("appsblenv"), "0x0", "0x20000", "0x20000", 2, NULL);
 		break;
 	}
 

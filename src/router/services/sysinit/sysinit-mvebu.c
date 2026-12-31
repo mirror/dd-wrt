@@ -53,6 +53,7 @@
 #include <linux/mii.h>
 #include "devices/wireless.c"
 #include <services.h>
+#include "tools/env.c"
 
 void start_sysinit(void)
 {
@@ -123,6 +124,8 @@ void start_sysinit(void)
 	nvram_set("wl1_ifname", "wlan1");
 
 	writeint("/sys/class/hwmon/hwmon0/pwm1", 0);
+	set_envtools(1, "0x0", "0x20000", "0x20000", 2, NULL);
+
 	char line[256];
 	char *mac;
 	if ((fp = fopen("/dev/mtdblock3", "r"))) {

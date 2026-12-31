@@ -50,26 +50,7 @@
 #include <linux/mii.h>
 #include "devices/wireless.c"
 #include <services.h>
-
-void set_envtools(int mtd, char *offset, char *envsize, char *blocksize, int nums, char *offset2)
-{
-	char m[32];
-	sprintf(m, "/dev/mtd%d", mtd);
-	FILE *fp = fopen("/tmp/fw_env.config", "wb");
-	if (fp) {
-		if (nums)
-			fprintf(fp, "%s\t%s\t%s\t%s\t%d\n", m, offset, envsize, blocksize, nums);
-		else
-			fprintf(fp, "%s\t%s\t%s\t%s\n", m, offset, envsize, blocksize);
-		if (offset2) {
-			if (nums)
-				fprintf(fp, "%s\t%s\t%s\t%s\t%d\n", m, offset2, envsize, blocksize, nums);
-			else
-				fprintf(fp, "%s\t%s\t%s\t%s\n", m, offset2, envsize, blocksize);
-		}
-		fclose(fp);
-	}
-}
+#include "tools/env.c"
 
 void start_sysinit(void)
 {
@@ -185,7 +166,7 @@ void start_sysinit(void)
 		break;
 	}
 
-	set_envtools(1, "0x0", "0x4000", "0x20000", 1, "0x20000");
+	set_envtools(1, "0x0", "0x4000", "0x20000", 1, "0x20000", NULL);
 
 	/*
 	   ","*","Set","a","sane","date","

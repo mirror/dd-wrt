@@ -54,20 +54,7 @@
 #include "devices/wireless.c"
 #include "devices/ethtools.c"
 #include <services.h>
-
-void set_envtools(int mtd, char *offset, char *envsize, char *blocksize, int nums)
-{
-	char m[32];
-	sprintf(m, "/dev/mtd%d", mtd);
-	FILE *fp = fopen("/tmp/fw_env.config", "wb");
-	if (fp) {
-		if (nums)
-			fprintf(fp, "%s\t%s\t%s\t%s\t%d\n", m, offset, envsize, blocksize, nums);
-		else
-			fprintf(fp, "%s\t%s\t%s\t%s\n", m, offset, envsize, blocksize);
-		fclose(fp);
-	}
-}
+#include <tools/env.c>
 
 void start_sysinit(void)
 {
@@ -115,7 +102,7 @@ void start_sysinit(void)
 	case ROUTER_ZYXEL_XGS1250:
 		mtd = getMTD("u-boot-env");
 		if (mtd != -1)
-			set_envtools(mtd, "0x0", "0x10000", "0x10000", 0);
+			set_envtools(mtd, "0x0", "0x10000", "0x10000", 0, NULL);
 		bootcmd = getUEnv("bootcmd");
 		if (!bootcmd || !strstr(bootcmd, "rtk network on")) {
 			fprintf(stderr, "change bootcmd to fix networking\n");
@@ -139,7 +126,7 @@ void start_sysinit(void)
 	case ROUTER_ZYXEL_XGS1010:
 		mtd = getMTD("u-boot-env");
 		if (mtd != -1)
-			set_envtools(mtd, "0x0", "0x10000", "0x10000", 0);
+			set_envtools(mtd, "0x0", "0x10000", "0x10000", 0, NULL);
 		bootcmd = getUEnv("bootcmd");
 		mac = getUEnv("ethaddr");
 		if (!bootcmd || !strstr(bootcmd, "rtk network on")) {
@@ -171,7 +158,7 @@ void start_sysinit(void)
 	case ROUTER_EDGECORE_ECS4125:
 		mtd = getMTD("u-boot-env");
 		if (mtd != -1)
-			set_envtools(mtd, "0x0", "0x10000", "0x10000", 0);
+			set_envtools(mtd, "0x0", "0x10000", "0x10000", 0, NULL);
 		//		bootcmd = getUEnv("bootcmd");
 		//		if (!bootcmd || !strstr(bootcmd, "rtk network on")) {
 		//			fprintf(stderr, "change bootcmd to fix networking\n");
@@ -194,7 +181,7 @@ void start_sysinit(void)
 	case ROUTER_HASIVO_S1100W8XGT:
 		mtd = getMTD("u-boot-env");
 		if (mtd != -1)
-			set_envtools(mtd, "0x0", "0x400", "0x10000", 0);
+			set_envtools(mtd, "0x0", "0x400", "0x10000", 0, NULL);
 		eval("fw_setenv", "bootcmd", "rtk network on;boota");
 		mac = getUEnv("mac_start");
 		if (mac) {
@@ -211,7 +198,7 @@ void start_sysinit(void)
 	default:
 		mtd = getMTD("u-boot-env");
 		if (mtd != -1)
-			set_envtools(mtd, "0x0", "0x400", "0x10000", 0);
+			set_envtools(mtd, "0x0", "0x400", "0x10000", 0, NULL);
 		mac = getUEnv("mac_start");
 		if (mac) {
 			sleep(4);
