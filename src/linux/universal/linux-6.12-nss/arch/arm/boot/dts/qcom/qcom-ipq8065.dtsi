@@ -97,6 +97,20 @@
 	};
 };
 
+&nss_core_common {
+	compatible = "qcom,nss-common";
+	reg = <0x03000000 0x00001000>;
+	reg-names = "nss_fpb_base";
+	clocks = <&gcc NSS_CORE_CLK>, <&gcc NSSTCM_CLK>,
+		<&rpmcc RPM_NSS_FABRIC_0_CLK>, <&rpmcc RPM_NSS_FABRIC_1_CLK>;
+	clock-names = "nss_core_clk", "nss_tcm_clk",
+		"nss-fab0-clk", "nss-fab1-clk";
+	nss_core-supply = <&smb208_s1b>;
+	nss_core_vdd_nominal = <1100000>;
+	nss_core_vdd_high = <1150000>;
+	nss_core_threshold_freq = <800000000>;
+};
+
  &nss0 {
 	qcom,low-frequency = <110000000>;
 	qcom,mid-frequency = <600000000>;
