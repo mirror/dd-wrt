@@ -69,6 +69,10 @@ int dns_packet_save(const char *dir, const char *type, const char *from, const v
 	struct timeval tm_val;
 	struct stat sb;
 
+	if (dir == NULL || type == NULL || from == NULL || packet == NULL || packet_len < 0) {
+		return -1;
+	}
+
 	if (stat(dir, &sb) != 0) {
 		mkdir(dir, 0750);
 	}
@@ -100,6 +104,12 @@ int dns_packet_save(const char *dir, const char *type, const char *from, const v
 						"packet-len: %d\n",
 						type, from, time_s, packet_len);
 	if (data_len <= 0 || data_len >= PACKET_BUF_SIZE) {
+		goto out;
+	}
+
+	size_t extra_len = 1 + sizeof(uint32_t) + sizeof(int32_t);
+	if ((size_t)data_len + extra_len > (size_t)PACKET_BUF_SIZE ||
+		(size_t)packet_len > (size_t)PACKET_BUF_SIZE - (size_t)data_len - extra_len) {
 		goto out;
 	}
 

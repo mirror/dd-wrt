@@ -27,6 +27,10 @@
 #include "dns_client/client_http3.h"
 #include "smartdns/lib/atomic.h"
 #include "smartdns/http_parse.h"
+#include "smartdns/util.h"
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 class ClientHTTP3 : public ::testing::Test
 {
@@ -625,4 +629,31 @@ TEST_F(ClientHTTP3, quic_poll_reference_keeps_stream_alive_until_poll_done)
 	ASSERT_EQ(atomic_read(&stream->refcnt), 1);
 
 	_dns_client_conn_stream_put(stream);
+}
+
+TEST_F(ClientHTTP3, dns_packet_save_rejects_oversized_packet)
+{
+	char dir_tmpl[] = "/tmp/smartdns-pkt-save-XXXXXX";
+	char *dir = mkdtemp(dir_tmpl);
+	ASSERT_NE(dir, nullptr);
+
+	std::vector<unsigned char> oversized(10000, 0x41);
+	EXPECT_EQ(dns_packet_save(dir, "client", "127.0.0.1", oversized.data(), (int)oversized.size()), -1);
+	EXPECT_EQ(dns_packet_save(dir, "client", "127.0.0.1", oversized.data(), -1), -1);
+
+	std::vector<unsigned char> small_pkt(12, 0x00);
+	EXPECT_EQ(dns_packet_save(dir, "client", "127.0.0.1", small_pkt.data(), (int)small_pkt.size()), 0);
+
+	DIR *dp = opendir(dir);
+	ASSERT_NE(dp, nullptr);
+	struct dirent *ent;
+	while ((ent = readdir(dp)) != nullptr) {
+		if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0) {
+			continue;
+		}
+		std::string p = std::string(dir) + "/" + ent->d_name;
+		unlink(p.c_str());
+	}
+	closedir(dp);
+	rmdir(dir);
 }

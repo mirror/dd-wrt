@@ -479,3 +479,38 @@ TEST_F(SpeedCheck, InvalidModePreservesPreviousCheckOrder)
 	EXPECT_EQ(orders.orders[0].tcp_port, 6001);
 	EXPECT_EQ(orders.orders[1].tcp_port, 6002);
 }
+
+TEST_F(SpeedCheck, late_slow_probe_keeps_best_delay)
+{
+	smartdns::MockServer server_upstream;
+	smartdns::Server server;
+
+	server_upstream.Start("udp://0.0.0.0:61053", [&](struct smartdns::ServerRequestContext *request) {
+		if (request->qtype == DNS_T_A) {
+			smartdns::MockServer::AddIP(request, request->domain.c_str(), "1.2.3.4", 611);
+			smartdns::MockServer::AddIP(request, request->domain.c_str(), "5.6.7.8", 611);
+			return smartdns::SERVER_REQUEST_OK;
+		}
+		return smartdns::SERVER_REQUEST_SOA;
+	});
+
+	server.MockPing(PING_TYPE_ICMP, "1.2.3.4", 60, 700);
+	server.MockPing(PING_TYPE_ICMP, "5.6.7.8", 60, 750);
+	server.MockPing(PING_TYPE_TCP, "1.2.3.4:80", 60, 200);
+	server.MockPing(PING_TYPE_TCP, "5.6.7.8:80", 60, 200);
+	server.Start(R"""(bind [::]:60053
+server 127.0.0.1:61053
+speed-check-mode ping,tcp:80
+response-mode fastest-ip
+dualstack-ip-selection no
+)""");
+
+	smartdns::Client client;
+	ASSERT_TRUE(client.Query("a.com", 60053));
+	EXPECT_EQ(client.GetStatus(), "NOERROR");
+
+	/* The cached answer is written after the last probe. The slower ICMP results must not remove an address. */
+	usleep(1200 * 1000);
+	ASSERT_TRUE(client.Query("a.com", 60053));
+	EXPECT_EQ(client.GetAnswerNum(), 2);
+}

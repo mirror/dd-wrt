@@ -91,3 +91,45 @@ TEST_F(ConfServer, scheme_and_keyword_type)
 		EXPECT_EQ(server->port, c.port);
 	}
 }
+
+TEST_F(ConfServer, set_mark_decimal_and_hex)
+{
+	struct {
+		const char *mark;
+		bool valid;
+		long long expected;
+	} cases[] = {
+		{"0", true, 0},
+		{"255", true, 255},
+		{"0x10", true, 0x10},
+		{"0X1a2b", true, 0x1a2b},
+		{"0xffffffff", true, 0xffffffffLL},
+		{"077", true, 077},
+		{"", false, -1},
+		{"-1", false, -1},
+		{"0x", false, -1},
+		{"0x1g", false, -1},
+		{"123abc", false, -1},
+		{"0x100000000", false, -1},
+	};
+
+	for (auto &c : cases) {
+		SCOPED_TRACE(c.mark);
+		std::string keyword = "server";
+		std::string url = "127.0.0.1";
+		std::string opt = "-set-mark";
+		std::string val = c.mark;
+		char *argv[] = {&keyword[0], &url[0], &opt[0], &val[0], nullptr};
+		int num = dns_conf.server_num;
+		int ret = _config_server_udp(nullptr, 4, argv);
+		if (!c.valid) {
+			EXPECT_NE(ret, 0);
+			EXPECT_EQ(dns_conf.server_num, num);
+			continue;
+		}
+
+		ASSERT_EQ(ret, 0);
+		ASSERT_EQ(dns_conf.server_num, num + 1);
+		EXPECT_EQ(dns_conf.servers[num].set_mark, c.expected);
+	}
+}

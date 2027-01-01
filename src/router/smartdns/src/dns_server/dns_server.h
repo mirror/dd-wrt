@@ -238,6 +238,7 @@ struct dns_ip_address {
 	int hitnum;
 	unsigned long recv_tick;
 	int ping_time;
+	int is_measured; /* 0: ping_time comes from the request or the cache */
 	dns_type_t addr_type;
 	char cname[DNS_MAX_CNAME_LEN];
 	unsigned char ip_addr[DNS_RR_AAAA_LEN];

@@ -90,7 +90,10 @@ static void _dns_server_ping_result(struct ping_host_struct *ping_host, const ch
 		dns_server_test_ip_rule_cname_event(request, IP_RULE_CNAME_TEST_PING_LOOKUP);
 	}
 #endif
-	addr_map->ping_time = rtt;
+	if (addr_map->is_measured == 0 || rtt < addr_map->ping_time) {
+		addr_map->ping_time = rtt;
+		addr_map->is_measured = 1;
+	}
 	if (request->ping_time > rtt || request->ping_time == -1) {
 		memcpy(request->ip_addr, ip, type == DNS_T_A ? DNS_RR_A_LEN : DNS_RR_AAAA_LEN);
 		request->ip_addr_type = type;

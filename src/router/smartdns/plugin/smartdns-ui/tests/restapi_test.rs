@@ -588,6 +588,7 @@ fn test_rest_api_stats_metrics() {
     assert!(server.start().is_ok());
 
     let mut client = common::TestClient::new(&server.get_host());
+    assert_eq!(client.get("/api/stats/prometheus").unwrap().0, 401);
     let res = client.login("admin", "password");
     assert!(res.is_ok());
 
@@ -620,6 +621,23 @@ fn test_rest_api_stats_metrics() {
     assert_eq!(metrics.cache_hit_rate, 0 as f64);
     assert_eq!(metrics.total_query_count, 1024);
     assert_eq!(metrics.block_query_count, 1024 / 2);
+
+    let token = http_api_msg::api_msg_parse_auth_token(&res.unwrap()).unwrap();
+    let response = reqwest::blocking::Client::new()
+        .get(format!("{}/api/stats/prometheus", server.get_host()))
+        .bearer_auth(token.token)
+        .send()
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(
+        response.headers()["content-type"],
+        "text/plain; version=0.0.4; charset=utf-8"
+    );
+    let body = response.text().unwrap();
+    assert!(body.contains("# TYPE smartdns_queries_total counter\nsmartdns_queries_total 1024\n"));
+    assert!(body.contains("smartdns_blocked_queries_total 512\n"));
+    assert!(body.contains("smartdns_average_query_duration_seconds 0.022\n"));
+    assert!(body.ends_with('\n'));
 }
 
 #[test]

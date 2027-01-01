@@ -100,6 +100,7 @@ impl API {
         api.register(Method::PUT, "/api/config/settings", true, APIRoute!(API::api_config_set_settings));
         api.register(Method::GET, "/api/stats/top/client", true, APIRoute!(API::api_stats_get_top_client));
         api.register(Method::GET, "/api/stats/top/domain", true, APIRoute!(API::api_stats_get_top_domain));
+        api.register(Method::GET, "/api/stats/prometheus", true, APIRoute!(API::api_stats_get_prometheus));
         api.register(Method::GET, "/api/stats/metrics", true, APIRoute!(API::api_stats_get_metrics));
         api.register(Method::GET, "/api/stats/overview", true, APIRoute!(API::api_stats_get_overview));
         api.register(Method::GET, "/api/stats/hourly-query-count", true, APIRoute!(API::api_stats_get_hourly_query_count));
@@ -1071,6 +1072,21 @@ impl API {
 
         let body = api_msg_gen_top_domain_list(&ret.unwrap());
         API::response_build(StatusCode::OK, body)
+    }
+
+    async fn api_stats_get_prometheus(
+        this: Arc<HttpServer>,
+        _param: APIRouteParam,
+        _req: Request<body::Incoming>,
+    ) -> Result<Response<Full<Bytes>>, HttpError> {
+        let metrics = this.get_data_server().get_metrics()?;
+        let body = api_msg_gen_prometheus_metrics(&metrics);
+        let mut response = Response::new(Full::new(Bytes::from(body)));
+        response.headers_mut().insert(
+            hyper::header::CONTENT_TYPE,
+            hyper::header::HeaderValue::from_static("text/plain; version=0.0.4; charset=utf-8"),
+        );
+        Ok(response)
     }
 
     async fn api_stats_get_metrics(

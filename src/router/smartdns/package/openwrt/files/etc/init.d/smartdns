@@ -29,8 +29,9 @@ SMARTDNS_DOWNLOAD_TMP_DIR="/tmp/smartdns-download"
 SMARTDNS_DEFAULT_FORWARDING_FILE="/etc/smartdns/domain-forwarding.list"
 SMARTDNS_DEFAULT_DOMAIN_BLOCK_FILE="/etc/smartdns/domain-block.list"
 SMARTDNS_DOMAIN_ALLOW_FILE="/etc/smartdns/domain-allow.list"
-SMARTDNS_SUBSCRIPTION="/usr/share/smartdns/subscription.sh"
 SMARTDNS_SUBSCRIPTION_DIR="/etc/smartdns/subscription"
+SMARTDNS_SUBSCRIPTION_UPDATING="/var/run/smartdns.updating"
+SMARTDNS_SUBSCRIPTION_LOCK="/var/run/smartdns.subscription.lock"
 SMARTDNS_CRONTAB="/etc/crontabs/root"
 SMARTDNS_CRON_ENTRY_FILE="$SMARTDNS_CONF_DIR/.auto-update-cron"
 SMARTDNS_CONF_DOWNLOAD_DIR="$SMARTDNS_CONF_DIR/conf.d"
@@ -49,8 +50,9 @@ SMARTDNS_CONF_TMP="${SMARTDNS_CONF}.tmp"
 #           the line stays until SmartDNS answers after a retry.
 # <since>:  seconds since the epoch (date +%s) of the change. No file: the service is stopped or has not answered yet.
 SMARTDNS_STATE_FILE="/var/run/smartdns.state"
-EXTRA_COMMANDS="updatefiles healthcheck"
-EXTRA_HELP="        updatefiles      Update files"
+EXTRA_COMMANDS="updatefiles update_subscriptions healthcheck"
+EXTRA_HELP="        updatefiles          Update files
+        update_subscriptions Update subscription lists"
 COREDUMP="0"
 RESPAWN="1"
 DO_RELOAD="0"
@@ -1298,14 +1300,16 @@ download_file() {
 	[ -z "$filetype" ] && return 0
 
 	echo "download $filetype file $name from $url"
-	[ "$use_proxy" = "1" ] && {
-		proxy="$(uci -q get smartdns.@smartdns[0].proxy_server)"
-		[ ! -z "$proxy" ] && {
-			export http_proxy="$proxy"
-			export https_proxy="$proxy"
+	(
+		[ "$use_proxy" = "1" ] && {
+			proxy="$(uci -q get smartdns.@smartdns[0].proxy_server)"
+			[ ! -z "$proxy" ] && {
+				export http_proxy="$proxy"
+				export https_proxy="$proxy"
+			}
 		}
-	}
-	wget --timeout 120 -q -O "$SMARTDNS_DOWNLOAD_TMP_DIR/$name" "$url"
+		wget --timeout 120 -q -O "$SMARTDNS_DOWNLOAD_TMP_DIR/$name" "$url"
+	)
 	if [ $? -ne 0 ]; then
 		echo "download file $name failed"
 		return 1
@@ -1362,6 +1366,167 @@ check_and_add_entry() {
 	fi
 }
 
+# Plain domain lists, hosts files, AdGuard rules and SmartDNS address rules. Prints count; exits 2 for HTML.
+SUBSCRIPTION_CONVERT='
+function take(domain, file) {
+	domain = tolower(domain)
+	sub(/\.$/, "", domain)
+	if (domain !~ /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/ || domain ~ /^[0-9.]+$/ ||
+		domain ~ /^(localhost|localhost\.localdomain|local|broadcasthost|ip6-.*)$/)
+		return
+	print domain > file
+	if (file == block)
+		count++
+}
+function adguard(rule, file,    at) {
+	at = index(rule, "$")
+	if (at) {
+		if (substr(rule, at + 1) !~ /^(important|all)(,(important|all))*$/)
+			return
+		rule = substr(rule, 1, at - 1)
+	}
+	if (sub(/\^$/, "", rule))
+		take(rule, file)
+}
+{ sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
+/^$/ || /^[!#[]/ { next }
+/^</ {
+	if (tolower($0) ~ /^<(!doctype|html|head|\?xml)/) { html = 1; exit }
+	next
+}
+/^@@\|\|/ { adguard(substr($0, 5), allow); next }
+/^\|\|/ { adguard(substr($0, 3), block); next }
+/^address[ \t]+\/[^\/]+\// {
+	split($0, a, "/")
+	if (a[3] ~ /^#(4|6)?([ \t]|$)/) { take(a[2], block); next }
+	if (a[3] ~ /^-(4|6)?([ \t]|$)/) { take(a[2], allow); next }
+	next
+}
+NF > 1 && ($1 == "0.0.0.0" || $1 == "127.0.0.1" || $1 == "::" || $1 == "::1") {
+	for (i = 2; i <= NF && $i !~ /^#/; i++)
+		take($i, block)
+	next
+}
+{
+	sub(/[ \t]+#.*$/, "")
+	if (NF == 1 && index($0, "."))
+		take($0, block)
+}
+END {
+	if (html)
+		exit 2
+	print count + 0
+}'
+
+_subscription_fetch_list() {
+	local id="$1" url="$2"
+	local tmp="$SMARTDNS_SUBSCRIPTION_DIR/.$1" count="0" old_count="0" old_time="0" old_url="" error="-" part ret
+
+	[ ! -f "$SMARTDNS_SUBSCRIPTION_DIR/$id.status" ] || read -r old_count old_time _ old_url < "$SMARTDNS_SUBSCRIPTION_DIR/$id.status"
+	[ "$SUB_NEW_ONLY" != "1" ] || [ "$url" != "$old_url" ] || [ ! -f "$SMARTDNS_SUBSCRIPTION_DIR/$id.list" ] || return
+
+	echo "$id" > "$SMARTDNS_SUBSCRIPTION_UPDATING"
+	case "$url" in
+	http://* | https://*)
+		rm -f "$tmp".*
+		: > "$tmp.list"
+		: > "$tmp.allow"
+		count="$({ wget -q -T 20 -O - "$url" || : > "$tmp.failed"; } | awk -v block="$tmp.list" -v allow="$tmp.allow" "$SUBSCRIPTION_CONVERT")"
+		ret=$?
+		if [ "$ret" = 2 ]; then
+			error="html"
+		elif [ "$ret" != 0 ] || [ -e "$tmp.failed" ]; then
+			error="download"
+		elif [ "$count" = 0 ]; then
+			error="empty"
+		fi
+		;;
+	*)
+		error="url"
+		;;
+	esac
+
+	if [ "$error" = "-" ]; then
+		for part in list allow; do
+			cmp -s "$tmp.$part" "$SMARTDNS_SUBSCRIPTION_DIR/$id.$part" && continue
+			mv "$tmp.$part" "$SMARTDNS_SUBSCRIPTION_DIR/$id.$part" && SUB_CHANGED="1"
+		done
+		old_count="$count"
+		old_time="$(date +%s)"
+	else
+		logger -t smartdns "cannot update the list of $id ($error), the old one stays"
+	fi
+	rm -f "$tmp".*
+	echo "$old_count $old_time $error $url" > "$SMARTDNS_SUBSCRIPTION_DIR/$id.status"
+}
+
+_subscription_block_source() {
+	local section="$1" url enabled
+
+	config_get url "$section" "url" ""
+	config_get_bool enabled "$section" "enabled" "1"
+	[ -n "$url" ] || return
+	SUB_WANTED="$SUB_WANTED $section "
+	[ "$enabled" != "1" ] || [ "$SUB_SERVICE_ENABLED" != "1" ] || _subscription_fetch_list "$section" "$url"
+}
+
+_subscription_group_source() {
+	local section="$1" url match enabled
+
+	config_get url "$section" "domain_url" ""
+	config_get match "$section" "match" "client"
+	config_get_bool enabled "$section" "enabled" "0"
+	[ -n "$url" ] && [ "$match" = "domain" ] || return
+	SUB_WANTED="$SUB_WANTED $section "
+	[ "$enabled" != "1" ] || [ "$SUB_SERVICE_ENABLED" != "1" ] || _subscription_fetch_list "$section" "$url"
+}
+
+_subscription_main_section() {
+	config_get_bool SUB_SERVICE_ENABLED "$1" "enabled" "0"
+}
+
+_subscription_fetch() {
+	local file name
+
+	SUB_NEW_ONLY="0"
+	[ "$1" != "new" ] || SUB_NEW_ONLY="1"
+	SUB_CHANGED="0"
+	SUB_WANTED=""
+	SUB_SERVICE_ENABLED="0"
+
+	exec 9> "$SMARTDNS_SUBSCRIPTION_LOCK"
+	flock 9
+	trap 'rm -f "$SMARTDNS_SUBSCRIPTION_UPDATING"' EXIT INT TERM
+	mkdir -p "$SMARTDNS_SUBSCRIPTION_DIR"
+	config_load "smartdns"
+	config_foreach _subscription_main_section "smartdns"
+	config_foreach _subscription_block_source "block-subscription"
+	config_foreach _subscription_group_source "client-rule"
+
+	for file in "$SMARTDNS_SUBSCRIPTION_DIR"/*; do
+		[ -e "$file" ] || continue
+		name="${file##*/}"
+		case "$SUB_WANTED" in
+		*" ${name%%.*} "*) ;;
+		*) rm -f "$file" ;;
+		esac
+	done
+	rm -f "$SMARTDNS_SUBSCRIPTION_UPDATING"
+	trap - EXIT INT TERM
+	exec 9>&-
+	[ "$SUB_CHANGED" = "1" ]
+}
+
+update_subscriptions() {
+	flock -u 1000
+	if [ "$1" = "run" ]; then
+		exec 1000>&-
+		_subscription_fetch "$2" && [ -n "$(smartdns_pid)" ] && /etc/init.d/smartdns reload
+		return
+	fi
+	start-stop-daemon -S -b -x /etc/init.d/smartdns -- update_subscriptions run "$1" 1000>&-
+}
+
 updatefiles() {
 	# downloads do not hold the service lock
 	flock -u 1000
@@ -1369,7 +1534,7 @@ updatefiles() {
 	[ ! -d "$SMARTDNS_DOWNLOAD_TMP_DIR" ] && mkdir -p "$SMARTDNS_DOWNLOAD_TMP_DIR"
 	config_foreach download_file "download-file"
 	rm -rf "$SMARTDNS_DOWNLOAD_TMP_DIR" >/dev/null 2>&1
-	"$SMARTDNS_SUBSCRIPTION" fetch
+	_subscription_fetch
 	flock 1000
 	reload_service
 }
@@ -1469,7 +1634,7 @@ start_service()
 	config_load "smartdns"
 	config_foreach load_service "smartdns"
 	# downloads new lists and removes those of removed subscriptions; without the service lock
-	"$SMARTDNS_SUBSCRIPTION" apply new >/dev/null 2>&1 1000>&- &
+	start-stop-daemon -S -b -x /etc/init.d/smartdns -- update_subscriptions run new 1000>&-
 }
 
 reload_service()

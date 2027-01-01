@@ -1171,6 +1171,9 @@ int smartdns_main(int argc, char *argv[])
 	sigprocmask(SIG_SETMASK, &empty_sigblock, NULL);
 	smartdns_close_allfds();
 
+	/* getopt state is global; reset it so in-process/forked test starts parse their own argv */
+	optind = 0;
+
 	while ((opt = getopt_long(argc, argv, "fhc:p:SvxN:R", long_options, NULL)) != -1) {
 		switch (opt) {
 		case 'f':

@@ -693,6 +693,87 @@ pub fn api_msg_parse_top_domain_list(data: &str) -> Result<Vec<DomainQueryCount>
     Ok(domain_list)
 }
 
+pub fn api_msg_gen_prometheus_metrics(data: &MetricsData) -> String {
+    use std::fmt::Write;
+
+    let mut body = String::new();
+    macro_rules! metric {
+        ($name:literal, $kind:literal, $help:literal, $value:expr) => {
+            writeln!(body, "# HELP smartdns_{} {}", $name, $help).unwrap();
+            writeln!(body, "# TYPE smartdns_{} {}", $name, $kind).unwrap();
+            writeln!(body, "smartdns_{} {}", $name, $value).unwrap();
+        };
+    }
+
+    metric!(
+        "queries_total",
+        "counter",
+        "DNS queries received.",
+        data.total_query_count
+    );
+    metric!(
+        "blocked_queries_total",
+        "counter",
+        "DNS queries blocked.",
+        data.block_query_count
+    );
+    metric!(
+        "failed_queries_total",
+        "counter",
+        "DNS queries that failed.",
+        data.fail_query_count
+    );
+    metric!(
+        "dropped_requests_total",
+        "counter",
+        "Requests dropped by the dashboard.",
+        data.request_drop_count
+    );
+    metric!(
+        "queries_per_second",
+        "gauge",
+        "Current DNS queries per second.",
+        data.qps
+    );
+    metric!(
+        "average_query_duration_seconds",
+        "gauge",
+        "Average DNS query time in seconds.",
+        data.avg_query_time / 1000.0
+    );
+    metric!(
+        "cache_hit_ratio",
+        "gauge",
+        "Fraction of cache lookups that hit.",
+        data.cache_hit_rate / 100.0
+    );
+    metric!(
+        "cache_entries",
+        "gauge",
+        "Current DNS cache entries.",
+        data.cache_number
+    );
+    metric!(
+        "cache_memory_bytes",
+        "gauge",
+        "Memory used by the DNS cache in bytes.",
+        data.cache_memory_size
+    );
+    metric!(
+        "resident_memory_bytes",
+        "gauge",
+        "Resident memory used by SmartDNS in bytes.",
+        data.memory_usage
+    );
+    metric!(
+        "metrics_suspended",
+        "gauge",
+        "Whether dashboard collection is suspended.",
+        u8::from(data.is_metrics_suspended)
+    );
+    body
+}
+
 pub fn api_msg_gen_metrics_data(data: &MetricsData) -> String {
     let json_str = json!({
         "total_query_count": data.total_query_count,

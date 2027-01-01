@@ -48,7 +48,11 @@ ui_address() {
 }
 
 list_status() {
-	[ ! -f /var/run/smartdns.updating ] || echo updating
+	if [ -f /var/run/smartdns.updating ] && ! flock -n /var/run/smartdns.subscription.lock true 2>/dev/null; then
+		local cur_id=""
+		read -r cur_id _ < /var/run/smartdns.updating
+		echo "updating $cur_id"
+	fi
 	for file in /etc/smartdns/subscription/*.status; do
 		[ -f "$file" ] || continue
 		read -r count time error _ < "$file"
