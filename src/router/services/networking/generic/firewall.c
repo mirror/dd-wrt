@@ -3143,11 +3143,12 @@ static void filter_table(char *wanface, char *lanface, char *wanaddr, char *lan_
 				"-i %s -p tcp -m tcp --syn -m recent --set --name synflood -mrecent --rcheck --seconds 60 --hitcount %s -j %s",
 				wanface, nvram_default_get("tcp_maxhit", "100"), log_drop);
 		}
-		if (nvram_matchi("block_udpflood", 1)) { // be aware. if you need udp forwards, this should be disabled
+		if (nvram_matchi("block_udpflood", 1)) {
 			/* UDP flooding */
-			save2file_A_security("-i %s -p udp -m limit --limit %s/s -j RETURN", wanface,
-					     nvram_default_get("udp_maxhit", "5"));
-			save2file_A_security("-i %s -p udp -j %s", wanface, log_drop);
+			char *udp_maxhit = nvram_default_get("udp_maxhit", "5");
+			save2file_A_security("-i %s -p udp -m state --state NEW -m limit --limit %s/s --limit-burst %s -j RETURN",
+					     wanface, udp_maxhit, udp_maxhit);
+			save2file_A_security("-i %s -p udp -m state --state NEW -j %s", wanface, log_drop);
 		}
 		if (nvram_matchi("block_pod", 1)) {
 			/* Ping of death */
@@ -3411,11 +3412,13 @@ static void run_firewall6(char *vifs)
 		     "-j", log_drop);
 	}
 	char pps[32];
-	if (nvram_matchi("block_udpflood", 1)) { // be aware. if you need udp forwards, this should be disabled
+	if (nvram_matchi("block_udpflood", 1)) {
 		/* UDP flooding */
-		snprintf(pps, sizeof(pps), "%s/s", nvram_safe_get("udp_maxhit"));
-		eval(IP6TABLES, "-A", "SECURITY", "-i", wanface, "-p", "udp", "-m", "limit", "--limit", pps, "-j", "RETURN");
-		eval(IP6TABLES, "-A", "SECURITY", "-i", wanface, "-p", "udp", "-j", log_drop);
+		char *udp_maxhit = nvram_default_get("udp_maxhit", "5");
+		snprintf(pps, sizeof(pps), "%s/s", udp_maxhit);
+		eval(IP6TABLES, "-A", "SECURITY", "-i", wanface, "-p", "udp", "-m", "conntrack", "--ctstate", "NEW",
+		     "-m", "limit", "--limit", pps, "--limit-burst", udp_maxhit, "-j", "RETURN");
+		eval(IP6TABLES, "-A", "SECURITY", "-i", wanface, "-p", "udp", "-m", "conntrack", "--ctstate", "NEW", "-j", log_drop);
 	}
 
 	if (nvram_matchi("block_pod", 1)) { // be aware. if you need udp forwards, this should be disabled
