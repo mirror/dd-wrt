@@ -553,7 +553,7 @@ int hostapd_set_freq_params(struct hostapd_freq_params *data,
 
 			if (bw < 0) {
 				wpa_printf(MSG_ERROR,
-					   "Invalid center frequency index for 6 GHz");
+					   "Invalid center frequency index for 6 GHz (%d)", center_segment0);
 				return -1;
 			}
 
