@@ -798,7 +798,8 @@ int hostapd_check_ht_capab(struct hostapd_iface *iface)
 		return -1;
 #endif /* CONFIG_IEEE80211AC */
 #ifdef CONFIG_IEEE80211AH
-	iface->conf->no_pri_sec_switch = 1;
+	if (iface->conf->ieee80211ah)
+		iface->conf->no_pri_sec_switch = 1;
 #endif /* CONFIG_IEEE80211AH */
 	ret = ieee80211n_check_40mhz(iface);
 	if (ret)
