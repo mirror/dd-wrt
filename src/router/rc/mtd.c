@@ -621,12 +621,12 @@ rewrite:;
 
 		erase_info_length = WRITE_BLOCKSIZE;
 
-		int length = ROUNDUP(count, WRITE_BLOCKSIZE);
-		int base = erase_info_start;
+		size_t length = ROUNDUP(count, WRITE_BLOCKSIZE);
+		size_t base = erase_info_start;
 		for (i = 0; i < (length / WRITE_BLOCKSIZE); i++) {
 			int redo = 0;
 again:;
-			dd_loginfoverbose("flash", "write block [%d] at [0x%08X]", (base + (i * WRITE_BLOCKSIZE)),
+			dd_loginfoverbose("flash", "write block [%zu] at [0x%08zx]", (base + (i * WRITE_BLOCKSIZE)),
 					  base + (i * WRITE_BLOCKSIZE) + badblocks);
 			erase_info_start = base + (i * WRITE_BLOCKSIZE);
 
